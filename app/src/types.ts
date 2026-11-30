@@ -451,8 +451,16 @@ export interface LancamentoPonto {
     | "att_doc"
     | "ferramenta_aut"
     | "chamado_falha"
-    | "desconto_suporte";
+    | "desconto_suporte"
+    // Lançados pela API (ver server/src/domain/pontuacaoGamificacao.ts).
+    | "gol_no_prazo"
+    | "gol_fora_prazo"
+    | "validacao_aprovada"
+    // Ações criadas pelo Master na configuração de pontuações.
+    | `custom_${string}`;
   pontos: number;
+  /** Lançamento criado pela API (Gol, Validação aprovada). */
+  automatico?: boolean;
   descricao: string;
   dataLancamento: number;
   /** Necessário para a sincronização incremental da coleção. */

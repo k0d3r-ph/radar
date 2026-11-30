@@ -1,0 +1,79 @@
+/* Complementa EditarMetasPainelModal.css (mesmas variáveis e tema). */
+.pontuacao-dialog { width: min(720px, calc(100% - 32px)); }
+.pontuacao-dialog h3.pontuacao-secao { margin: 22px 0 0; font-size: 0.95rem; color: inherit; }
+body .pontuacao-dialog p.pontuacao-ajuda { margin-top: 6px; font-size: 0.8rem; }
+.pontuacao-linha {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px 16px;
+  align-items: center;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--metas-borda);
+}
+.pontuacao-linha:last-child { border-bottom: 0; padding-bottom: 0; }
+.pontuacao-linha--inativa { opacity: 0.7; }
+.pontuacao-linha > .metas-painel-erro { grid-column: 1 / -1; }
+.pontuacao-linha-nome { display: grid; gap: 4px; min-width: 0; }
+.pontuacao-linha-nome label { font-size: 0.9rem; font-weight: 600; }
+.pontuacao-linha-nome small { font-size: 0.78rem; color: var(--metas-suave); }
+.pontuacao-linha-campos { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; }
+.pontuacao-dialog .metas-painel-entrada input { width: 6em; }
+.pontuacao-linha-nome input,
+.pontuacao-vigencia input,
+.pontuacao-nova input[type="text"] {
+  min-height: 38px;
+  box-sizing: border-box;
+  padding: 7px 10px;
+  border: 1px solid var(--metas-borda);
+  border-radius: 8px;
+  background: var(--metas-campo);
+  color: var(--metas-texto);
+  font: inherit;
+  font-size: 0.9rem;
+}
+.pontuacao-linha-nome input { width: 100%; font-weight: 600; }
+.pontuacao-vigencia,
+.pontuacao-ativa { display: flex; align-items: center; gap: 6px; font-size: 0.8rem; color: var(--metas-suave); }
+.pontuacao-vigencia input:disabled { opacity: 0.5; }
+.pontuacao-nova {
+  display: grid;
+  grid-template-columns: 2fr 3fr 1fr;
+  gap: 10px;
+  margin: 22px 0 0;
+  padding: 14px;
+  border: 1px dashed var(--metas-borda);
+  border-radius: 12px;
+}
+.pontuacao-nova legend { padding: 0 6px; font-size: 0.9rem; font-weight: 600; }
+.pontuacao-nova label { display: grid; gap: 4px; font-size: 0.8rem; color: var(--metas-suave); min-width: 0; }
+.pontuacao-nova input[type="text"] { width: 100%; }
+.pontuacao-nova .metas-painel-erro { grid-column: 1 / -1; }
+.pontuacao-incluir {
+  grid-column: 1 / -1;
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 8px 12px;
+  border: 1px solid var(--metas-borda);
+  border-radius: 8px;
+  background: var(--metas-campo);
+  color: var(--metas-texto);
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+.pontuacao-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+@media (max-width: 560px) {
+  .pontuacao-linha { grid-template-columns: 1fr; }
+  .pontuacao-linha-campos { justify-content: flex-start; }
+  .pontuacao-nova { grid-template-columns: 1fr; }
+}

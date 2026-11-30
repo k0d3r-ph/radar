@@ -1,7 +1,12 @@
 import type { Empresa, Ocorrencia } from "../types";
+import {
+  encontrarOcorrenciaGol as encontrarOcorrenciaGolDominio,
+  pertenceEsteirasElegiveisGol as pertenceEsteirasElegiveisGolDominio,
+  PRAZO_DIAS_GOL,
+} from "../../../server/src/domain/pontuacaoGamificacao";
 
-/** Mesmo prazo de 30 dias corridos usado pela meta de Gol, contados a partir da data de entrada. */
-export const PRAZO_DIAS_GOL = 30;
+/** Mesmo prazo de 30 dias corridos usado pela meta de Gol (e pela pontuação automática do Gol). */
+export { PRAZO_DIAS_GOL };
 
 /**
  * Mesmo corte usado no Relatório de Aging (RelatorioAging.tsx): antes dessa data o Gol não
@@ -15,10 +20,6 @@ export function estaRetiradoDoIndicadorGol(empresa: Empresa): boolean {
   return empresa.excluidoIndicadorGol === true;
 }
 
-function normalizarNomeEmpresa(nome: string): string {
-  return nome.trim().toLowerCase();
-}
-
 /**
  * Só entram no indicador de Gol os clientes nas esteiras "Em andamento", "Suspenso" ou
  * "Concluído" — mesmos buckets exibidos na Home (ver `dadosAtivos`/`dadosSuspensos`/
@@ -27,12 +28,7 @@ function normalizarNomeEmpresa(nome: string): string {
  * Também fica fora quem o Master retirou manualmente do indicador ({@link Empresa.excluidoIndicadorGol}).
  */
 function pertenceEsteirasElegiveisGol(empresa: Empresa): boolean {
-  return (
-    !estaRetiradoDoIndicadorGol(empresa) &&
-    empresa.conclusaoUnilateralCapacitacao !== true &&
-    !empresa.isOngoing &&
-    !empresa.isCancelled
-  );
+  return pertenceEsteirasElegiveisGolDominio(empresa);
 }
 
 function parseDataLocalISO(iso?: string): Date | null {
@@ -45,14 +41,7 @@ function parseDataLocalISO(iso?: string): Date | null {
 
 /** Primeira ocorrência marcada como Gol para o cliente, a mais antiga. Mesmo critério do RelatorioAging. */
 function encontrarOcorrenciaGol(ocorrencias: Ocorrencia[], nomeEmpresa: string): Ocorrencia | undefined {
-  return ocorrencias
-    .filter(
-      (o) =>
-        o.tipo === "Gol" &&
-        o.dataOcorrencia > 0 &&
-        normalizarNomeEmpresa(o.empresa) === normalizarNomeEmpresa(nomeEmpresa),
-    )
-    .sort((a, b) => a.dataOcorrencia - b.dataOcorrencia)[0];
+  return encontrarOcorrenciaGolDominio(ocorrencias, nomeEmpresa);
 }
 
 export interface ResultadoGolTreinamento {

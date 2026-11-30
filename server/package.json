@@ -19,6 +19,7 @@
     "emulators": "firebase emulators:start --only auth --config ../firebase.json --import ../.emulator-data --export-on-exit",
     "seed:emulador": "tsx scripts/seedEmulador.ts",
     "seed:jornada": "tsx scripts/seedJornadaEmulador.ts",
+    "test:gamificacao": "npm run build && node --test tests/pontosAutomaticos.test.mjs tests/pontoTreinamentoExcedente.test.mjs",
     "test:validacao": "npm run build && node --test tests/validacaoConhecimento.test.mjs tests/tarefasAutomaticas.test.mjs tests/excluirTarefaConcluida.test.mjs tests/csat.test.mjs",
     "test:profile-photos": "npm run build && node --test tests/profilePhotos.test.mjs",
     "test:ssx-desk": "npm run build && node --test tests/ssxDesk.test.mjs",

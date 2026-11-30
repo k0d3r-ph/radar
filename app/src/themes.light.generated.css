@@ -401,6 +401,9 @@ body.light-theme .tarefas-painel :is(form input, form textarea, form select) {
     background: #f8fafc;
     color: #0f172a
 }
+body.light-theme .tarefa-opcoes-erro {
+    color: #eb1313
+}
 body.light-theme .tarefa-opcoes-acoes button {
     border: 1px solid #cbd5e1;
     background: #ffffff;
@@ -1382,6 +1385,90 @@ body.light-theme .aplicacao-grafico-tooltip span {
     color: rgba(238, 243, 255, 0.75)
 }
 
+/* ── pages/Esteira/SelecionarClientesPdfModal.css ── */
+body.light-theme .pdf-clientes-dialog {
+    border: 1px solid #e2e8f0;
+    background: #ffffff;
+    box-shadow: 0 20px 60px rgba(15, 23, 42, 0.088);
+    color: #0f172a
+}
+body.light-theme .pdf-clientes-dialog::backdrop {
+    background: rgba(15, 23, 42, 0.4)
+}
+body.light-theme .pdf-clientes-cabecalho h3 {
+    color: #0f172a
+}
+body.light-theme .pdf-clientes-ajuda {
+    color: #475569
+}
+body.light-theme .pdf-clientes-busca {
+    border: 1px solid #cbd5e1;
+    background: #f8fafc;
+    color: #475569
+}
+body.light-theme .pdf-clientes-busca input {
+    color: #0f172a
+}
+body.light-theme .pdf-clientes-busca:focus-within {
+    outline: 2px solid #60a5fa
+}
+body.light-theme .pdf-clientes-filtros select {
+    border: 1px solid #cbd5e1;
+    background: #f8fafc;
+    color: #0f172a
+}
+body.light-theme .pdf-clientes-check {
+    color: #334155
+}
+body.light-theme .pdf-clientes-abas {
+    border: 1px solid #cbd5e1;
+    background: #f8fafc
+}
+body.light-theme .pdf-clientes-abas button {
+    color: #334155
+}
+body.light-theme .pdf-clientes-abas button span {
+    background: #f1f5f9;
+    color: #0f172a
+}
+body.light-theme .pdf-clientes-abas button[aria-pressed="true"] {
+    background: #2563eb;
+    color: #ffffff
+}
+body.light-theme .pdf-clientes-abas button[aria-pressed="true"] span {
+    background: #cbd5e1;
+    color: #ffffff
+}
+body.light-theme .pdf-clientes-barra button {
+    border: 1px solid #cbd5e1;
+    color: #1271db
+}
+body.light-theme .pdf-clientes-lista {
+    border-top: 1px solid #e2e8f0;
+    border-bottom: 1px solid #e2e8f0
+}
+body.light-theme .pdf-clientes-lista label:hover {
+    background: #ffffff
+}
+body.light-theme .pdf-clientes-lista label.selecionado {
+    background: rgba(59, 130, 246, 0.14)
+}
+body.light-theme .pdf-clientes-nome {
+    color: #0f172a
+}
+body.light-theme .pdf-clientes-info {
+    color: #475569
+}
+body.light-theme .pdf-clientes-vazio {
+    color: #475569
+}
+body.light-theme .pdf-clientes-rodape {
+    color: #334155
+}
+body.light-theme .pdf-clientes-dialog :focus-visible {
+    outline: 2px solid #60a5fa
+}
+
 /* ── pages/Gamificacao/Gamificacao.css ── */
 body.light-theme .gamificacao-page {
     color: #0f172a
@@ -2170,6 +2257,24 @@ body.light-theme .carga-subtotal {
 }
 body.light-theme .distribuicao-score {
     color: #4b67f0
+}
+body.light-theme .gamificacao-config-pontuacoes {
+    border: 1px solid #e2e8f0;
+    background: #ffffff
+}
+body.light-theme .gamificacao-config-pontuacoes p {
+    color: #475569
+}
+body.light-theme .gamificacao-config-pontuacoes button {
+    border: 1px solid rgba(59, 130, 246, 0.4);
+    background: rgba(59, 130, 246, 0.12);
+    color: #1271db
+}
+body.light-theme .gamificacao-config-pontuacoes button:hover {
+    background: rgba(59, 130, 246, 0.22)
+}
+body.light-theme .gamificacao-config-pontuacoes button:focus-visible {
+    outline: 3px solid #60a5fa
 }
 
 /* ── pages/Gamificacao/PainelGamificacao.css ── */

@@ -16,6 +16,7 @@ import {
   Settings,
   AlertOctagon,
   Edit2,
+  SlidersHorizontal,
   Eye,
   Shuffle,
   BarChart3,
@@ -38,6 +39,15 @@ import {
 } from "../../services/gamificacao";
 import type { LancamentoPonto, Empresa, Ocorrencia } from "../../types";
 import { listarEmpresas } from "../../services/empresas";
+import { obterConfigPontuacao, salvarConfigPontuacao } from "../../services/pontuacaoGamificacao";
+import {
+  lerConfigPontuacao,
+  montarAcoesPontuacao,
+  pontosTreinamento,
+  ROTULOS_ACOES_SISTEMA,
+  type ConfigPontuacaoGamificacao,
+} from "../../../../server/src/domain/pontuacaoGamificacao";
+import { ConfigurarPontuacoesModal } from "./ConfigurarPontuacoesModal";
 import {
   listarMetasIndicadores,
   salvarMetasIndicadores,
@@ -53,60 +63,16 @@ import { PainelGamificacao } from "./PainelGamificacao";
 import { listarFotosPerfil } from "../../services/profilePhotos";
 import "./Gamificacao.css";
 
-const ACOES_DISPONIVEIS = [
-  {
-    tipo: "treinamento",
-    label: "Treinamento realizado",
-    pontos: 1,
-    descricao: "Realização de treinamento para a equipe ou clientes.",
-    icon: Star,
-    colorClass: "ponto-positivo",
-  },
-  {
-    tipo: "nova_doc",
-    label: "Nova documentação aprovada",
-    pontos: 3,
-    descricao: "Criação de novos artigos, playbooks ou bases de conhecimento.",
-    icon: FileText,
-    colorClass: "ponto-destaque",
-  },
-  {
-    tipo: "att_doc",
-    label: "Atualização relevante de documentação",
-    pontos: 1,
-    descricao:
-      "Melhorias ou correções significativas em documentos existentes.",
-    icon: FileText,
-    colorClass: "ponto-positivo",
-  },
-  {
-    tipo: "ferramenta_aut",
-    label: "Ferramenta ou automação aprovada",
-    pontos: 5,
-    descricao:
-      "Desenvolvimento e aprovação de scripts, automações ou ferramentas internas.",
-    icon: Settings,
-    colorClass: "ponto-premium",
-  },
-  {
-    tipo: "chamado_falha",
-    label: "Chamado decorrente de falha de treinamento comprovada",
-    pontos: -1,
-    descricao:
-      "Incidente ou problema gerado por gap direto de treinamento comprovado.",
-    icon: AlertOctagon,
-    colorClass: "ponto-negativo",
-  },
-] as const;
-
-/**
- * Rótulos de ações lançadas automaticamente pelo sistema (não aparecem no seletor
- * manual de {@link ACOES_DISPONIVEIS}), usados apenas para exibir um texto amigável
- * no histórico de lançamentos.
- */
-const LABELS_TIPO_ACAO_SISTEMA: Partial<Record<string, string>> = {
-  desconto_suporte: "Desconto por contato do cliente com o Suporte",
+/** Ícone e cor de cada ação; valores, nomes e ações novas vêm da configuração do Master. */
+const VISUAL_ACOES: Record<string, { icon: typeof Star; colorClass: string }> = {
+  treinamento: { icon: Star, colorClass: "ponto-positivo" },
+  nova_doc: { icon: FileText, colorClass: "ponto-destaque" },
+  att_doc: { icon: FileText, colorClass: "ponto-positivo" },
+  ferramenta_aut: { icon: Settings, colorClass: "ponto-premium" },
+  chamado_falha: { icon: AlertOctagon, colorClass: "ponto-negativo" },
 };
+const visualAcao = (tipo: string, pontos: number) =>
+  VISUAL_ACOES[tipo] ?? { icon: pontos < 0 ? AlertOctagon : Star, colorClass: pontos < 0 ? "ponto-negativo" : "ponto-positivo" };
 
 // Parâmetros do sistema de distribuição de próximos clientes entre treinadores.
 // O peso de um treinamento decai conforme ele envelhece.
@@ -721,31 +687,32 @@ export const Gamificacao: React.FC = () => {
   const [filtroTreinadorId, setFiltroTreinadorId] = useState("");
   const [filtroTipoAcao, setFiltroTipoAcao] = useState("");
 
+  // Sem configuração salva valem os valores de fábrica; recarregada em carregarDados.
+  const [configPontuacao, setConfigPontuacao] = useState<ConfigPontuacaoGamificacao>(() => lerConfigPontuacao(undefined));
+  const [configurandoPontuacoes, setConfigurandoPontuacoes] = useState(false);
+  const acoesPontuacao = useMemo(() => montarAcoesPontuacao(configPontuacao), [configPontuacao]);
+  const rotulosAcoes = useMemo<Record<string, string>>(
+    () => ({ ...ROTULOS_ACOES_SISTEMA, ...Object.fromEntries(acoesPontuacao.map((a) => [a.tipo, a.label])) }),
+    [acoesPontuacao],
+  );
+
   const acoesFiltradas = useMemo(() => {
-    const baseList = ACOES_DISPONIVEIS.filter((a) => a.tipo !== "treinamento");
-    if (role === "treinador") {
-      return [];
-    }
-    return baseList;
-  }, [role]);
+    if (role === "treinador") return [];
+    // Treinamento entra pelo Histórico; automáticas, pela API.
+    return acoesPontuacao
+      .filter((a): a is typeof a & { pontos: number } => a.tipo !== "treinamento" && !a.automatica && a.ativa && a.pontos !== null)
+      .map((a) => ({ ...a, tipo: a.tipo as LancamentoPonto["tipoAcao"], ...visualAcao(a.tipo, a.pontos) }));
+  }, [role, acoesPontuacao]);
 
   // Form states
   const [selectedTrainerUid, setSelectedTrainerUid] = useState("");
-  const [selectedActionType, setSelectedActionType] = useState<
-    | "treinamento"
-    | "nova_doc"
-    | "att_doc"
-    | "ferramenta_aut"
-    | "chamado_falha"
-    | ""
-  >("");
+  const [selectedActionType, setSelectedActionType] = useState<LancamentoPonto["tipoAcao"] | "">("");
 
   useEffect(() => {
-    if (acoesFiltradas.length > 0) {
-      setSelectedActionType(acoesFiltradas[0].tipo);
-    } else {
-      setSelectedActionType("");
-    }
+    // Mantém a escolha atual se ela continuar disponível depois de recarregar a configuração.
+    setSelectedActionType((atual) =>
+      atual && acoesFiltradas.some((a) => a.tipo === atual) ? atual : acoesFiltradas[0]?.tipo ?? "",
+    );
   }, [acoesFiltradas]);
 
   const [descricao, setDescricao] = useState("");
@@ -823,7 +790,7 @@ export const Gamificacao: React.FC = () => {
     try {
       setLoading(true);
       setErroCarregamento(null);
-      const [listaUsuarios, listaPontos, listaEmpresas, listaOcorrencias] =
+      const [listaUsuarios, listaPontos, listaEmpresas, listaOcorrencias, config] =
         await Promise.all([
           listarUsuarios(true),
           // Sem `forceRefresh`: estas duas coleções passaram a usar
@@ -836,7 +803,13 @@ export const Gamificacao: React.FC = () => {
             console.error("Erro ao listar ocorrências para mapeamento:", err);
             return [];
           }),
+          obterConfigPontuacao().catch((err) => {
+            console.error("Erro ao carregar as pontuações configuradas:", err);
+            toast.error("Não foi possível carregar as pontuações configuradas; usando os valores padrão.");
+            return lerConfigPontuacao(undefined);
+          }),
         ]);
+      setConfigPontuacao(config);
 
       // Filter only users who act as trainers and completed their first access
       const apenasTreinadores = listaUsuarios.filter(
@@ -893,13 +866,13 @@ export const Gamificacao: React.FC = () => {
   // e em quaisquer tipos que já existam nos lançamentos (garante que nada fique de fora).
   const motivoOptions = useMemo(() => {
     const map = new Map<string, string>();
-    ACOES_DISPONIVEIS.forEach((a) => map.set(a.tipo, a.label));
+    acoesPontuacao.filter((a) => !a.personalizada || a.ativa).forEach((a) => map.set(a.tipo, a.label));
     entries.forEach((e) => {
       if (e.tipoAcao && !map.has(e.tipoAcao))
-        map.set(e.tipoAcao, LABELS_TIPO_ACAO_SISTEMA[e.tipoAcao] || e.tipoAcao);
+        map.set(e.tipoAcao, rotulosAcoes[e.tipoAcao] || e.tipoAcao);
     });
     return Array.from(map.entries()).map(([tipo, label]) => ({ tipo, label }));
-  }, [entries]);
+  }, [entries, acoesPontuacao, rotulosAcoes]);
 
   // Filtro de lançamentos por período (usado no cálculo do ranking, que deve
   // sempre considerar todos os treinadores e motivos do período selecionado)
@@ -1932,10 +1905,8 @@ export const Gamificacao: React.FC = () => {
           normalizedEditTemas.includes("cancelado") ||
           normalizedEditTemas.includes("ausente");
 
-        const actionConfig = ACOES_DISPONIVEIS.find(
-          (a) => a.tipo === "treinamento",
-        );
-        pontosAAplicar = isZeroPoints ? 0 : (actionConfig?.pontos ?? 1);
+        // Mantém o valor já lançado; só muda ao zerar (cancelado/ausente) ou reativar.
+        pontosAAplicar = pontosTreinamento(configPontuacao, isZeroPoints, editingEntry.pontos);
 
         const formatarDataInput = (dataStr: string) => {
           if (!dataStr) return "";
@@ -2156,7 +2127,7 @@ export const Gamificacao: React.FC = () => {
             periodo={filtroDataInicio || filtroDataFim
               ? `${filtroDataInicio ? filtroDataInicio.split("-").reverse().join("/") : "Início"} a ${filtroDataFim ? filtroDataFim.split("-").reverse().join("/") : "hoje"}`
               : "Todo o período"}
-            rotulosAcoes={{ ...Object.fromEntries(ACOES_DISPONIVEIS.map((acao) => [acao.tipo, acao.label])), ...LABELS_TIPO_ACAO_SISTEMA }}
+            rotulosAcoes={rotulosAcoes}
             onVerAtividades={(treinadorId) => {
               setFiltroTreinadorId(treinadorId);
               setFiltroTipoAcao("");
@@ -2167,6 +2138,15 @@ export const Gamificacao: React.FC = () => {
               });
             }}
           />
+
+          {role === "master" && (
+            <div className="gamificacao-config-pontuacoes">
+              <p>Valores de cada ação, pontos automáticos de Gol e Validação e novas ações manuais.</p>
+              <button type="button" onClick={() => setConfigurandoPontuacoes(true)}>
+                <SlidersHorizontal size={16} aria-hidden="true" /> Configurar pontuações
+              </button>
+            </div>
+          )}
 
           <div className="gamificacao-grid gamificacao-operacao-grid">
             {/* Coluna da Direita: Lançar e Histórico */}
@@ -2392,9 +2372,6 @@ export const Gamificacao: React.FC = () => {
                       </thead>
                       <tbody>
                         {historyEntries.map((entry) => {
-                          const actionConfig = ACOES_DISPONIVEIS.find(
-                            (a) => a.tipo === entry.tipoAcao,
-                          );
                           const ocInfo = pontoOcorrenciaMap[entry.id || ""];
                           const ocorrenciaId = ocInfo?.id || entry.ocorrenciaId;
                           const isAlerta = ocInfo?.alerta || entry.isAlerta;
@@ -2414,10 +2391,7 @@ export const Gamificacao: React.FC = () => {
                               </td>
                               <td className="action-cell">
                                 <span className="action-label-text">
-                                  {actionConfig
-                                    ? actionConfig.label
-                                    : LABELS_TIPO_ACAO_SISTEMA[entry.tipoAcao] ||
-                                      entry.tipoAcao}
+                                  {rotulosAcoes[entry.tipoAcao] || entry.tipoAcao}
                                 </span>
                               </td>
                               <td className="desc-cell" title={entry.descricao}>
@@ -2505,6 +2479,19 @@ export const Gamificacao: React.FC = () => {
       )}
 
       {/* Modal de Confirmação de Exclusão de Lançamento */}
+      {configurandoPontuacoes && role === "master" && (
+        <ConfigurarPontuacoesModal
+          config={configPontuacao}
+          onCancelar={() => setConfigurandoPontuacoes(false)}
+          onSalvar={async (nova) => {
+            await salvarConfigPontuacao(nova);
+            setConfigPontuacao(await obterConfigPontuacao());
+            setConfigurandoPontuacoes(false);
+            toast.success("Pontuações salvas. Valem para os próximos lançamentos.");
+          }}
+        />
+      )}
+
       {confirmarExclusaoId && entryParaExcluir && (
         <div
           className="confirm-overlay"

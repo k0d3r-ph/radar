@@ -1,0 +1,35 @@
+# Pontuações da Gamificação
+
+## Configuração (Master)
+
+Na tela **Gamificação**, o Master usa **Configurar pontuações** para:
+
+- alterar os pontos das ações existentes (Treinamento realizado, Nova documentação, Atualização de documentação, Ferramenta/automação, Chamado por falha de treinamento);
+- definir os pontos das ações automáticas (Gol no prazo, Gol fora do prazo, Validação do conhecimento aprovada) e a data a partir da qual elas valem;
+- criar ações manuais novas (nome, descrição, pontos) e desativá-las no lançamento. Uma ação criada não é apagada, só desativada, para os lançamentos antigos manterem o nome.
+
+A configuração fica em `configuracoes/pontuacaoGamificacao` (gravação só do Master, conforme `regrasAcessoDados.ts`). A leitura e a validação estão em `server/src/domain/pontuacaoGamificacao.ts`, usado pelo navegador e pela API. Sem documento, valem os valores de fábrica.
+
+**Os valores novos valem só para os próximos lançamentos.** Editar um treinamento já lançado mantém os pontos dele; só cancelado/ausente zera.
+
+O "Treinamento realizado" configurado é usado pelo Histórico, pela tela de Gamificação e pela conclusão da Validação do conhecimento (`GerenciarValidacaoConhecimento`). O desconto por contato do Suporte (`desconto_suporte`) segue a regra própria do SSX Desk e não é configurado aqui.
+
+## Lançamentos automáticos
+
+`LancarPontosAutomaticos` roda no processo da API a cada 5 minutos (junto das tarefas automáticas) e lê empresas, ocorrências e tentativas de validação do índice de sincronização.
+
+| Ação | Quando | Para quem |
+| --- | --- | --- |
+| `gol_no_prazo` | Primeira ocorrência de Gol do cliente em até 30 dias corridos da entrada | Treinador responsável pelo cliente |
+| `gol_fora_prazo` | Primeira ocorrência de Gol depois dos 30 dias | Treinador responsável pelo cliente |
+| `validacao_aprovada` | Primeira tentativa concluída com ≥ 80% (em qualquer tentativa) | Treinador que aplicou a tentativa |
+
+Regras:
+
+- Elegibilidade do Gol igual ao indicador Gol no Prazo: sem cancelados, ongoing, conclusão unilateral ou clientes retirados do indicador pelo Master.
+- Ação sem valor (ou 0) não lança nada. Só eventos a partir de `vigenteDesde` pontuam; ao salvar um valor sem data, vale a partir do dia do salvamento. Assim, definir o valor não pontua o histórico inteiro de uma vez.
+- Uma vez por cliente e motivo. O controle fica em `integracoes/pontosAutomaticos` (`lancados[chave] = id do lançamento`). Se o Master excluir um lançamento automático, ele **não** é recriado.
+- O lançamento usa a data do evento (`dataLancamento`), para cair no período certo do ranking.
+- Responsável sem treinador ativo correspondente (ou ambíguo pelo primeiro nome) gera aviso no log e o Gol não pontua até o cadastro ser corrigido.
+
+Testes: em `server/`, `npm run test:gamificacao`.

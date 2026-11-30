@@ -29,6 +29,7 @@ Leia a documentação correspondente quando a tarefa envolver essas funcionalida
 - `server/MIGRACAO_POSTGRES.md`: dados no PostgreSQL (Firebase só na autenticação), API `/api/dados`, banco local, cópia do Firestore e virada.
 - `server/CSAT.md`: reservas, sequências, respostas e acesso público.
 - `server/SSX_DESK.md`: importação, vínculos e deduplicação.
+- `server/GAMIFICACAO.md`: pontuações configuráveis pelo Master e lançamentos automáticos (Gol e Validação).
 - `server/EMULADOR.md`: ambiente local (PostgreSQL local e Auth Emulator), sem tocar em produção.
 - `app/TEMA_CLARO.md`: modo claro gerado a partir do CSS escuro; rode `npm run tema:claro` em `app/` após alterar cores.
 

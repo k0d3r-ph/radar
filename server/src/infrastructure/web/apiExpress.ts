@@ -14,6 +14,7 @@ import { banco, poolPostgres } from '../postgres/bancoDados.js';
 import { ValidacaoConhecimentoController } from '../../adapters/controllers/ValidacaoConhecimentoController.js';
 import { IndiceSincronizacao } from '../postgres/IndiceSincronizacao.js';
 import { SincronizarTarefasAutomaticas } from '../../application/use-cases/SincronizarTarefasAutomaticas.js';
+import { LancarPontosAutomaticos } from '../../application/use-cases/LancarPontosAutomaticos.js';
 import { LimparTarefasConcluidas } from '../../application/use-cases/LimparTarefasConcluidas.js';
 import { ProfilePhotosController } from '../../adapters/controllers/ProfilePhotosController.js';
 import { UsuariosController } from '../../adapters/controllers/UsuariosController.js';
@@ -109,8 +110,16 @@ export function createApiApp({ tarefasAutomaticas = false }: { tarefasAutomatica
     const atualizar = () => tarefas.execute().catch(() => console.error('[Tarefas automáticas] Não foi possível atualizar as tarefas. Nova tentativa em um minuto.'));
     const timer = setInterval(atualizar, 60_000);
     timer.unref();
-    app.locals.encerrarTarefasAutomaticas = () => { clearInterval(timer); indice.encerrar(); };
+    // Pontos automáticos da Gamificação (Gol e Validação aprovada), ver server/GAMIFICACAO.md.
+    const pontosAutomaticos = new LancarPontosAutomaticos(banco, indice);
+    const lancarPontos = () => pontosAutomaticos.execute()
+      .then(n => { if (n) console.log(`[Pontos automáticos] ${n} lançamento(s) criado(s).`); })
+      .catch(() => console.error('[Pontos automáticos] Não foi possível lançar os pontos. Nova tentativa em cinco minutos.'));
+    const timerPontos = setInterval(lancarPontos, 5 * 60_000);
+    timerPontos.unref();
+    app.locals.encerrarTarefasAutomaticas = () => { clearInterval(timer); clearInterval(timerPontos); indice.encerrar(); };
     void atualizar();
+    void lancarPontos();
 
     // Toda sexta-feira às 19h (horário de Brasília), limpa as tarefas concluídas em massa.
     // Marcador em `integracoes/limpezaTarefasConcluidas` evita repetir no mesmo dia após reinícios.

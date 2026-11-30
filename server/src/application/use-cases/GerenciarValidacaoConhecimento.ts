@@ -7,6 +7,7 @@ import { CsatError, prepararReservaCsat } from '../../infrastructure/web/csat.js
 import { timestampBrasilia } from '../../domain/acompanhamentoEsteira.js';
 import { duracaoAgendaValida } from '../../domain/duracaoAgenda.js';
 import { limparTextoAnalise, montarPromptAnaliseValidacao } from './analiseDesempenhoValidacao.js';
+import { DOC_CONFIG_PONTUACAO, lerConfigPontuacao, pontosTreinamento } from '../../domain/pontuacaoGamificacao.js';
 
 export interface UsuarioValidacao { uid: string; nome: string; role: string }
 export const LIMITE_ANALISE_DESEMPENHO = 4000;
@@ -276,6 +277,8 @@ export class GerenciarValidacaoConhecimento {
       try { resultado = calcularResultadoValidacao(t!.questoes); } catch { throw new CsatError(400, 'Responda todas as perguntas antes de concluir.'); }
       const empresaRef = this.db.collection('empresas').doc(t!.empresaId);
       const empresa = (await tx.get(empresaRef)).data();
+      // Valor de "Treinamento realizado" definido pelo Master (padrão 1).
+      const configPontuacao = lerConfigPontuacao((await tx.get(this.db.doc(`configuracoes/${DOC_CONFIG_PONTUACAO}`))).data());
       if (!empresa || empresa.isCancelled) throw new CsatError(409, 'Cliente indisponível para treinamento.');
       let preparada: Awaited<ReturnType<typeof prepararReservaCsat>>;
       try {
@@ -340,7 +343,7 @@ export class GerenciarValidacaoConhecimento {
       preparada.aplicar({ status: 'concluida', validacaoTentativaId: id, gamificacaoPontoId: pontoId }, alteracoesEsteira);
       tx.set(this.db.collection('ocorrencias').doc(id), ocorrencia);
       tx.set(this.db.collection('gamificacao_pontos').doc(pontoId), {
-        treinadorId: t!.treinadorId, treinadorNome: t!.treinadorNome, tipoAcao: 'treinamento', pontos: 1, descricao,
+        treinadorId: t!.treinadorId, treinadorNome: t!.treinadorNome, tipoAcao: 'treinamento', pontos: pontosTreinamento(configPontuacao, false), descricao,
         criadoPorId: user.uid, criadoPorNome: user.nome, dataLancamento: agora, updatedAt: agora,
         treinamentoEmpresa: empresa.nomeEmpresa, treinamentoTema: TEMA_VALIDACAO, treinamentoDataSolicitacao: t!.treinamentoDataSolicitacao,
         treinamentoDataRealizacao: data, treinamentoTempoAgenda: t!.treinamentoTempoAgenda, treinamentoSolicitante: t!.treinamentoSolicitante, treinamentoResultados: [],

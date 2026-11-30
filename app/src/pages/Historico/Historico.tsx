@@ -95,7 +95,13 @@ import {
   salvarLancamentoPonto,
   atualizarLancamentoPonto,
   removerLancamentoPonto,
+  listarLancamentosPontos,
 } from "../../services/gamificacao";
+import { obterConfigPontuacao } from "../../services/pontuacaoGamificacao";
+import {
+  lerConfigPontuacao,
+  pontosTreinamento,
+} from "../../../../server/src/domain/pontuacaoGamificacao";
 import type {
   Ocorrencia,
   Empresa,
@@ -2565,7 +2571,17 @@ Score atual: ${novoScore !== null ? novoScore : "Neutro"}${linhaAjustePercepcao}
           t.trim().toLowerCase() === "cancelado" ||
           t.trim().toLowerCase() === "ausente",
       );
-      const pontosAAplicar = isZeroPoints ? 0 : 1;
+      // Valor de "Treinamento realizado" configurado pelo Master; numa edição, o valor
+      // já lançado é mantido (mudar a configuração não reescreve o passado).
+      const [configPontuacao, pontosAnteriores] = await Promise.all([
+        obterConfigPontuacao().catch(() => lerConfigPontuacao(undefined)),
+        pontoId
+          ? listarLancamentosPontos()
+              .then((lista) => lista.find((p) => p.id === pontoId)?.pontos)
+              .catch(() => undefined)
+          : Promise.resolve(undefined),
+      ]);
+      const pontosAAplicar = pontosTreinamento(configPontuacao, isZeroPoints, pontosAnteriores);
 
       const formatarDataInput = (dataStr: string) => {
         if (!dataStr) return "";

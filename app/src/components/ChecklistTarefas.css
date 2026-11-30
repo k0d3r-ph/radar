@@ -98,6 +98,7 @@
 .tarefas-painel :is(form input, form textarea, form select) { width: 100%; min-width: 0; padding: 9px 10px; border: 1px solid #475569; border-radius: 7px; background: #0f172a; color: #e2e8f0; font: inherit; font-size: 12px; line-height: 1.5; }
 .tarefas-painel form textarea { resize: vertical; min-height: 65px; }
 .tarefas-painel form input[type=datetime-local] { max-width: 100%; }
+.tarefa-opcoes-erro { margin: -8px 0 0; color: #fca5a5; font-size: 11px; }
 .tarefa-opcoes-acoes { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
 .tarefa-opcoes-acoes button { display: inline-flex; align-items: center; gap: 4px; padding: 7px 9px; border: 1px solid #475569; border-radius: 6px; background: #1e293b; color: #e2e8f0; font-size: 11px; }
 .tarefas-painel .tarefa-excluir { border-color: transparent; background: transparent; color: #f87171; }

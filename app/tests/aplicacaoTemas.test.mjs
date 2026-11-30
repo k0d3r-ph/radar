@@ -33,6 +33,7 @@ const {
   lerAjustesAplicacaoTemas,
   atualizacoesMarcacaoAplicacao,
   isSemAplicacaoMarcada,
+  resumirAplicacaoTemas,
 } = modulo.namespace;
 
 const dia = (d, h = 10) => new Date(2026, 10, d, h).getTime();
@@ -283,4 +284,16 @@ test("vermelho só para tema ensinado, com D-1 alcançado e sem marcação", () 
     ["Cliente", false],
     ["Pessoas", false],
   ]);
+});
+
+test("resumo da aplicação: não aplicado conta 0 na média, mas não é o mais rápido", () => {
+  const linhas = [
+    { chave: "a", temas: ["A"], itens: [], data: "01/11", realizado: true, diaMarcado: 2, diasDecorridos: 10 },
+    { chave: "b", temas: ["B"], itens: [], data: "02/11", realizado: true, diaMarcado: 6, diasDecorridos: 9 },
+    { chave: "c", temas: ["C"], itens: [], data: "03/11", realizado: true, diasDecorridos: 8 },
+    { chave: "d", temas: ["D"], itens: [], data: "30/11", realizado: true, diasDecorridos: 0 },
+    { chave: "pendente-e", temas: ["E"], itens: [], data: "", realizado: false },
+  ];
+  assert.deepEqual(resumirAplicacaoTemas(linhas), { media: 8 / 3, menor: 2, maior: 6, naoAplicados: 1, aplicados: 2 });
+  assert.equal(resumirAplicacaoTemas(linhas.slice(2)), null);
 });

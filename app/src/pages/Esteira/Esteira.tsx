@@ -37,7 +37,7 @@ import { TabelaAplicacaoTemas } from "./TabelaAplicacaoTemas";
 import { GraficoAplicacaoTemas } from "./GraficoAplicacaoTemas";
 import { AjustesTemasAplicacao } from "./AjustesTemasAplicacao";
 import {
-  montarLinhasAplicacaoTemas,
+  linhasAplicacaoDoCliente,
   atualizacoesMarcacaoAplicacao,
   adicionarTemaAplicacao,
   chaveTemaAplicacao,
@@ -49,6 +49,12 @@ import {
 } from "../../utils/aplicacaoTemas";
 import type { ItemTemaAplicacao, LinhaAplicacaoTema } from "../../utils/aplicacaoTemas";
 import type { AjustesAplicacaoTemas } from "../../types";
+import {
+  imprimirRelatorioAplicacaoTemas,
+  montarHtmlRelatorioAplicacaoTemas,
+  type ClienteRelatorioAplicacao,
+} from "../../utils/relatorioAplicacaoTemas";
+import { SelecionarClientesPdfModal } from "./SelecionarClientesPdfModal";
 
 function normalizarNome(nome: string) {
   return nome
@@ -114,7 +120,7 @@ const TEMPLATES_ESTEIRA: TemplateEsteira[] = [
 function Esteira() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { role } = useAuth();
+  const { role, userName } = useAuth();
   const isTreinador = role === "treinador" || role === "master";
 
   const [empresaId, setEmpresaId] = useState("");
@@ -210,15 +216,7 @@ function Esteira() {
   // ocorrências se ligam ao cliente pelo nome já registrado.
   const linhasAplicacaoTemas = useMemo(() => {
     if (!empresaSelecionada) return [];
-    return montarLinhasAplicacaoTemas({
-      nomeEmpresa: empresaSelecionada.nomeEmpresa,
-      ocorrencias,
-      temaText: empresaSelecionada.temaText,
-      dataText: empresaSelecionada.dataText,
-      blocoText: empresaSelecionada.blocoText,
-      marcacoes: empresaSelecionada.aplicacaoTemasDias,
-      ajustes: empresaSelecionada.aplicacaoTemasAjustes,
-    });
+    return linhasAplicacaoDoCliente(empresaSelecionada, ocorrencias);
   }, [empresaSelecionada, ocorrencias]);
 
   const temasRemovidosAplicacao = useMemo(
@@ -243,6 +241,27 @@ function Esteira() {
   }, [empresaSelecionada, linhasAplicacaoTemas, temasRemovidosAplicacao]);
 
   const [salvandoAjusteAplicacao, setSalvandoAjusteAplicacao] = useState(false);
+
+  // PDF da aplicação dos temas: um ou vários clientes escolhidos no modal.
+  const [pdfAberto, setPdfAberto] = useState(false);
+  const [gerandoPdf, setGerandoPdf] = useState(false);
+  const gerarPdfAplicacao = async (clientes: ClienteRelatorioAplicacao[]) => {
+    if (gerandoPdf || clientes.length === 0) return;
+    setGerandoPdf(true);
+    try {
+      const html = montarHtmlRelatorioAplicacaoTemas({ clientes, emitidoPor: userName || undefined });
+      const nomeArquivo =
+        clientes.length === 1
+          ? `Aplicação dos temas - ${clientes[0].nomeEmpresa}`
+          : `Aplicação dos temas - ${clientes.length} clientes`;
+      setPdfAberto(false);
+      await imprimirRelatorioAplicacaoTemas(html, nomeArquivo);
+    } catch {
+      toast.error("Não foi possível gerar o PDF. Tente novamente.");
+    } finally {
+      setGerandoPdf(false);
+    }
+  };
 
   /** Grava um ajuste da tabela de aplicação; resolve `true` quando deu certo. */
   const ajustarAplicacaoTemas = async (
@@ -976,6 +995,15 @@ function Esteira() {
           >
             Baixar imagem
           </button>
+
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={() => setPdfAberto(true)}
+            title="Escolha um ou mais clientes para o PDF da aplicação dos temas"
+          >
+            PDF da aplicação
+          </button>
         </div>
 
         <div className="control-row">
@@ -1250,6 +1278,13 @@ function Esteira() {
         >
           <div className="temas-secao-header">
             <h2 id="aplicacao-temas-titulo">Aplicação dos temas na base</h2>
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={() => setPdfAberto(true)}
+            >
+              Gerar PDF
+            </button>
           </div>
           <p className="aplicacao-temas-ajuda">
             Marque com ✕ depois de quantos dias do treinamento o cliente aplicou
@@ -1296,6 +1331,17 @@ function Esteira() {
           </h3>
           <GraficoAplicacaoTemas linhas={linhasAplicacaoTemas} />
         </section>
+      )}
+
+      {pdfAberto && (
+        <SelecionarClientesPdfModal
+          empresas={empresas}
+          ocorrencias={ocorrencias}
+          preSelecionadoId={empresaSelecionada?.id ? String(empresaSelecionada.id) : undefined}
+          gerando={gerandoPdf}
+          onCancelar={() => setPdfAberto(false)}
+          onGerar={(clientes) => void gerarPdfAplicacao(clientes)}
+        />
       )}
 
       <GestaoNotificacaoModal

@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { calcularEscalaEixoY } from "../../utils/escalaGrafico";
-import { isSemAplicacaoMarcada } from "../../utils/aplicacaoTemas";
+import { linhasNoGraficoAplicacao, resumirAplicacaoTemas } from "../../utils/aplicacaoTemas";
 import type { LinhaAplicacaoTema } from "../../utils/aplicacaoTemas";
 
 type Props = {
@@ -68,12 +68,13 @@ export function GraficoAplicacaoTemas({ linhas }: Props) {
   // Estes contam como não aplicados (valor 0, rótulo em vermelho) — a mesma regra da linha
   // vermelha da tabela, em qualquer posição (inclusive o primeiro tema da esteira). Só
   // ficam fora os ensinados hoje, que ainda não chegaram ao D-1.
-  const pontos = linhas.filter((l) => l.diaMarcado !== undefined || isSemAplicacaoMarcada(l));
+  const pontos = linhasNoGraficoAplicacao(linhas);
   const marcados = pontos.filter(
     (l): l is LinhaAplicacaoTema & { diaMarcado: number } => l.diaMarcado !== undefined,
   );
+  const resumoAplicacao = resumirAplicacaoTemas(linhas);
 
-  if (marcados.length === 0) {
+  if (marcados.length === 0 || !resumoAplicacao) {
     return (
       <p className="aplicacao-temas-vazio" ref={scrollRef}>
         O gráfico aparece quando houver ao menos uma aplicação marcada na tabela acima.
@@ -91,11 +92,8 @@ export function GraficoAplicacaoTemas({ linhas }: Props) {
 
   // Não aplicado conta como 0, inclusive na média.
   const valor = (p: LinhaAplicacaoTema) => p.diaMarcado ?? 0;
-  const naoAplicados = pontos.length - marcados.length;
-  const media = pontos.reduce((soma, p) => soma + valor(p), 0) / pontos.length;
   // Mais rápido/demorado só entre os aplicados: um 0 de "não aplicado" não é o mais rápido.
-  const menor = Math.min(...marcados.map((p) => p.diaMarcado));
-  const maior = Math.max(...marcados.map((p) => p.diaMarcado));
+  const { naoAplicados, media, menor, maior } = resumoAplicacao;
   const indiceMenor = pontos.findIndex((p) => p.diaMarcado === menor);
   const indiceMaior = pontos.findIndex((p) => p.diaMarcado === maior);
   const caminho = pontos.map((p, i) => `${i === 0 ? "M" : "L"} ${xPara(i)} ${yPara(valor(p))}`).join(" ");

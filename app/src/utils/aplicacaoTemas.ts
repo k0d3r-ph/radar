@@ -1,5 +1,6 @@
 import type {
   AjustesAplicacaoTemas,
+  Empresa,
   Ocorrencia,
   TemaAplicacaoAdicionado,
 } from "../types";
@@ -286,6 +287,36 @@ export function isSemAplicacaoMarcada(linha: LinhaAplicacaoTema): boolean {
   );
 }
 
+/** Linhas que entram no gráfico e no resumo: com marcação ou já sem aplicação após o D-1. */
+export function linhasNoGraficoAplicacao(linhas: LinhaAplicacaoTema[]): LinhaAplicacaoTema[] {
+  return linhas.filter((l) => l.diaMarcado !== undefined || isSemAplicacaoMarcada(l));
+}
+
+export type ResumoAplicacaoTemas = {
+  media: number;
+  menor: number;
+  maior: number;
+  naoAplicados: number;
+  aplicados: number;
+};
+
+/**
+ * Média, mais rápido e mais demorado do gráfico de aplicação. Não aplicado conta como 0
+ * na média, mas não entra no mais rápido/demorado. `null` sem nenhuma marcação.
+ */
+export function resumirAplicacaoTemas(linhas: LinhaAplicacaoTema[]): ResumoAplicacaoTemas | null {
+  const pontos = linhasNoGraficoAplicacao(linhas);
+  const dias = pontos.flatMap((p) => (p.diaMarcado !== undefined ? [p.diaMarcado] : []));
+  if (dias.length === 0) return null;
+  return {
+    media: dias.reduce((soma, d) => soma + d, 0) / pontos.length,
+    menor: Math.min(...dias),
+    maior: Math.max(...dias),
+    naoAplicados: pontos.length - dias.length,
+    aplicados: dias.length,
+  };
+}
+
 /**
  * Monta as linhas da tabela, uma por tema, a partir das ocorrências de Treinamento
  * realizadas do cliente (ausências e cancelamentos ficam de fora). Cada tema entra apenas
@@ -447,4 +478,20 @@ export function montarLinhasAplicacaoTemas(params: {
   );
 
   return [...realizadas, ...pendentes, ...futurasIncluidas];
+}
+
+/** Linhas da tabela de um cliente a partir do cadastro salvo (Esteira e PDF de vários clientes). */
+export function linhasAplicacaoDoCliente(
+  empresa: Pick<Empresa, "nomeEmpresa" | "temaText" | "dataText" | "blocoText" | "aplicacaoTemasDias" | "aplicacaoTemasAjustes">,
+  ocorrencias: Ocorrencia[],
+): LinhaAplicacaoTema[] {
+  return montarLinhasAplicacaoTemas({
+    nomeEmpresa: empresa.nomeEmpresa,
+    ocorrencias,
+    temaText: empresa.temaText,
+    dataText: empresa.dataText,
+    blocoText: empresa.blocoText,
+    marcacoes: empresa.aplicacaoTemasDias,
+    ajustes: empresa.aplicacaoTemasAjustes,
+  });
 }

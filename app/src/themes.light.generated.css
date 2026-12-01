@@ -1007,6 +1007,25 @@ body.light-theme .conversas-mensagem.de-mim {
     background: #eafaf1;
     color: #0f172a
 }
+body.light-theme .conversas-pagina .conversas-midia-ampliar:focus-visible {
+    outline: 2px solid #60a5fa
+}
+body.light-theme .conversas-midia-imagem {
+    background: #f8fafc
+}
+body.light-theme .conversas-midia-video {
+    background: #f4f6fa
+}
+body.light-theme .conversas-midia-documento {
+    background: #f8fafc
+}
+body.light-theme .conversas-pagina .conversas-midia-botao {
+    border: 1px solid #cbd5e1;
+    background: #f1f5f9
+}
+body.light-theme .conversas-pagina .conversas-midia-botao:hover:not(:disabled) {
+    background: #e2e8f0
+}
 body.light-theme .conversas-envio {
     border-top: 1px solid #e2e8f0;
     background: #f8fafc
@@ -1025,6 +1044,22 @@ body.light-theme .conversas-botao-enviar {
 }
 body.light-theme .conversas-botao-enviar:hover:not(:disabled) {
     background: #15803d
+}
+body.light-theme .conversas-botao-anexar {
+    border: 1px solid #d5dce5;
+    background: #ffffff;
+    color: #334155
+}
+body.light-theme .conversas-botao-anexar:hover:not(:disabled) {
+    background: #f1f5f9
+}
+body.light-theme .conversas-anexo {
+    border: 1px solid rgba(96, 165, 250, 0.4);
+    background: rgba(37, 99, 235, 0.12);
+    color: #0f172a
+}
+body.light-theme .conversas-anexo-tamanho {
+    color: #1271db
 }
 body.light-theme .conversas-envio-erro {
     color: #e61313
@@ -3799,6 +3834,15 @@ body.light-theme .cliente-modal .contato-remover {
     color: #e61313
 }
 body.light-theme .cliente-modal .contato-remover:hover {
+    background: rgba(220, 38, 38, 0.22);
+    border-color: rgba(220, 38, 38, 0.6)
+}
+body.light-theme .cliente-modal .contato-remover-contato {
+    border: 1px solid rgba(220, 38, 38, 0.35);
+    background: rgba(220, 38, 38, 0.12);
+    color: #e61313
+}
+body.light-theme .cliente-modal .contato-remover-contato:hover {
     background: rgba(220, 38, 38, 0.22);
     border-color: rgba(220, 38, 38, 0.6)
 }

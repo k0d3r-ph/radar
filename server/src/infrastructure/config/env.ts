@@ -41,4 +41,6 @@ export const config = {
    * conectado é pessoal (teste local), para não guardar conversas particulares.
    */
   whatsappChatSomenteClientes: process.env.WHATSAPP_CHAT_SOMENTE_CLIENTES === 'true',
+  /** Pasta dos arquivos do chat (imagens, áudios, documentos), apagados após 90 dias. */
+  whatsappMidiaDir: process.env.WHATSAPP_MIDIA_DIR || path.resolve(process.cwd(), 'data/whatsapp-midia'),
 };

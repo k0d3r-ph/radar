@@ -39,9 +39,12 @@ services:
       PORT: "5000"
       FIREBASE_SERVICE_ACCOUNT_PATH: /app/secrets/serviceAccountKey.json
       WWEBJS_AUTH_PATH: /app/.wwebjs_auth
+      WHATSAPP_MIDIA_DIR: /app/data/whatsapp-midia
     volumes:
       - ./secrets/serviceAccountKey.json:/app/secrets/serviceAccountKey.json:ro
       - whatsapp:/app/.wwebjs_auth
+      # Arquivos do chat (imagens, áudios, documentos); apagados após 90 dias.
+      - whatsapp-midia:/app/data/whatsapp-midia
     ports:
       - "127.0.0.1:5000:5000"
     restart: unless-stopped
@@ -55,6 +58,7 @@ services:
 volumes:
   fotos:
   whatsapp:
+  whatsapp-midia:
 
 # Sub-rede fixa: o pg_hba.conf da VPS libera o usuário radar só a partir desta faixa.
 networks:

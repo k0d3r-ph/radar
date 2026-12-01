@@ -21,6 +21,117 @@ export interface MensagemChatWhatsApp {
   texto: string;
   /** Milissegundos desde 1970. */
   enviadaEm: number;
+  /** Arquivo anexado (imagem, áudio, vídeo, documento, figurinha); ausente em texto. */
+  midia?: InfoMidiaWhatsApp | null;
+}
+
+/** O que o WhatsApp informa do arquivo antes de baixá-lo. */
+export interface InfoMidiaWhatsApp {
+  mime: string | null;
+  nome: string | null;
+  /** Bytes, quando o WhatsApp informa. */
+  tamanho: number | null;
+}
+
+/**
+ * Situação do arquivo no Radar: `pendente` (ainda baixando), `disponivel` (guardado),
+ * `indisponivel` (o WhatsApp não entregou), `grande` (acima do limite, só no celular),
+ * `expirada` (apagado depois do prazo de guarda).
+ */
+export type StatusMidiaChat = 'pendente' | 'disponivel' | 'indisponivel' | 'grande' | 'expirada';
+
+/** Arquivo recebido acima disso fica só no celular (o bot baixa tudo em memória). */
+export const TAMANHO_MAXIMO_MIDIA_RECEBIDA = 25 * 1024 * 1024;
+/** Limite de anexo enviado pelo Radar (o WhatsApp aceita 16 MB em imagem e vídeo). */
+export const TAMANHO_MAXIMO_MIDIA_ENVIO = 16 * 1024 * 1024;
+/** Arquivos guardados são apagados depois desse prazo; a mensagem continua no histórico. */
+export const DIAS_GUARDA_MIDIA = 90;
+
+/** Status inicial do arquivo de uma mensagem nova. */
+export function statusInicialMidia(midia: InfoMidiaWhatsApp | null | undefined): StatusMidiaChat | null {
+  if (!midia) return null;
+  return midia.tamanho !== null && midia.tamanho > TAMANHO_MAXIMO_MIDIA_RECEBIDA ? 'grande' : 'pendente';
+}
+
+const EXTENSOES_MIME: Record<string, string> = {
+  'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif',
+  'video/mp4': 'mp4', 'video/3gpp': '3gp', 'video/quicktime': 'mov',
+  'audio/ogg': 'ogg', 'audio/mpeg': 'mp3', 'audio/mp4': 'm4a', 'audio/aac': 'aac', 'audio/amr': 'amr', 'audio/wav': 'wav',
+  'application/pdf': 'pdf', 'text/plain': 'txt', 'text/csv': 'csv', 'application/zip': 'zip',
+  'application/msword': 'doc', 'application/vnd.ms-excel': 'xls',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'pptx',
+};
+
+/** Tipo MIME sem parâmetros (ex.: "audio/ogg; codecs=opus" → "audio/ogg"). */
+export function mimeBase(mime: string | null | undefined): string {
+  return (mime || '').split(';')[0].trim().toLowerCase();
+}
+
+/** Extensão segura para gravar o arquivo em disco (só letras e números). */
+export function extensaoMidia(mime: string | null | undefined, nome: string | null | undefined): string {
+  const conhecida = EXTENSOES_MIME[mimeBase(mime)];
+  if (conhecida) return conhecida;
+  const doNome = /\.([a-z0-9]{1,8})$/i.exec(nome || '')?.[1];
+  return doNome ? doNome.toLowerCase() : 'bin';
+}
+
+/** Nome exibido e usado no download: sem caminho, sem caracteres de controle, até 120 caracteres. */
+export function nomeArquivoSeguro(nome: string | null | undefined, padrao: string): string {
+  const limpo = String(nome ?? '')
+    .replace(/^.*[\\/]/, '')
+    .replace(/[\u0000-\u001f\u007f"<>|:*?]/g, '')
+    .trim()
+    .slice(0, 120);
+  return limpo || padrao;
+}
+
+export type ModoEnvioMidia = 'imagem' | 'video' | 'documento';
+
+export interface AnexoEnvio {
+  /** Conteúdo em base64 (sem o prefixo `data:`). */
+  base64: string;
+  mime: string;
+  nome: string;
+  tamanho: number;
+  modo: ModoEnvioMidia;
+}
+
+/**
+ * Valida o anexo enviado pela tela. Imagens e vídeos comuns vão como mídia (aparecem
+ * no chat do cliente); o resto vai como documento, inclusive áudio, que assim mantém a
+ * legenda com o nome de quem enviou.
+ */
+export function validarAnexoEnvio(entrada: unknown): AnexoEnvio {
+  const dados = (entrada && typeof entrada === 'object' ? entrada : {}) as Record<string, unknown>;
+  let base64 = typeof dados.base64 === 'string' ? dados.base64.trim() : '';
+  const prefixo = /^data:([^;,]+)(;[^,]*)?,/.exec(base64);
+  if (prefixo) base64 = base64.slice(prefixo[0].length);
+  if (!base64 || !/^[A-Za-z0-9+/]+={0,2}$/.test(base64)) {
+    throw new ErroChatWhatsApp(400, 'Escolha um arquivo para enviar.');
+  }
+  const tamanho = Math.floor((base64.length * 3) / 4) - (base64.endsWith('==') ? 2 : base64.endsWith('=') ? 1 : 0);
+  if (tamanho <= 0) throw new ErroChatWhatsApp(400, 'O arquivo está vazio.');
+  if (tamanho > TAMANHO_MAXIMO_MIDIA_ENVIO) {
+    throw new ErroChatWhatsApp(413, 'O arquivo passa de 16 MB. Envie um arquivo menor ou mande pelo celular.');
+  }
+  const mime = mimeBase(typeof dados.mime === 'string' ? dados.mime : prefixo?.[1]) || 'application/octet-stream';
+  const nome = nomeArquivoSeguro(typeof dados.nome === 'string' ? dados.nome : '', `arquivo.${extensaoMidia(mime, null)}`);
+  const modo: ModoEnvioMidia = ['image/jpeg', 'image/png', 'image/webp'].includes(mime)
+    ? 'imagem'
+    : mime === 'video/mp4' ? 'video' : 'documento';
+  return { base64, mime, nome, tamanho, modo };
+}
+
+/**
+ * Assinatura das mensagens enviadas pelo Radar, no mesmo formato do WhatsCRM:
+ * `*Pedro Henrique:* Olá!`. Sem nome cadastrado, a mensagem sai sem assinatura.
+ */
+export function assinarMensagem(nome: string | null | undefined, texto: string): string {
+  const limpo = (nome || '').replace(/[*\r\n]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!limpo) return texto;
+  return texto ? `*${limpo}:* ${texto}` : `*${limpo}:*`;
 }
 
 /** Vínculo de um telefone com um contato de cliente do cadastro. */
@@ -164,5 +275,5 @@ export function validarTextoEnvio(texto: unknown): string {
 }
 
 export class ErroChatWhatsApp extends Error {
-  constructor(public readonly status: 400 | 403 | 404 | 503, message: string) { super(message); }
+  constructor(public readonly status: 400 | 403 | 404 | 410 | 413 | 503, message: string) { super(message); }
 }

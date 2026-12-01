@@ -35,6 +35,22 @@ export interface ConversaChat {
   vinculos: VinculoClienteChat[];
 }
 
+/**
+ * Situação do arquivo no Radar: `pendente` (baixando), `disponivel`, `indisponivel` (o
+ * WhatsApp não entregou), `grande` (só no celular) ou `expirada` (apagado após 90 dias).
+ */
+export type StatusMidiaChat = "pendente" | "disponivel" | "indisponivel" | "grande" | "expirada";
+
+export interface MidiaMensagemChat {
+  status: StatusMidiaChat;
+  mime: string | null;
+  nome: string | null;
+  tamanho: number | null;
+}
+
+/** Mesmo limite do servidor para anexos enviados pelo Radar. */
+export const TAMANHO_MAXIMO_ANEXO = 16 * 1024 * 1024;
+
 export interface MensagemChat {
   id: string;
   conversaId: string;
@@ -44,6 +60,8 @@ export interface MensagemChat {
   enviadaEm: number;
   enviadoPorUid: string | null;
   enviadoPorNome: string | null;
+  /** Arquivo da mensagem; `null` em texto e em mensagens gravadas antes dos anexos. */
+  midia: MidiaMensagemChat | null;
 }
 
 export type EventoChat =
@@ -101,6 +119,40 @@ export async function enviarMensagemChat(conversaId: string, texto: string): Pro
     "Não foi possível enviar a mensagem pelo WhatsApp.",
   );
   return dados.mensagem;
+}
+
+export interface AnexoChat {
+  /** Conteúdo em base64, sem o prefixo `data:`. */
+  base64: string;
+  mime: string;
+  nome: string;
+}
+
+export async function enviarMidiaChat(conversaId: string, arquivo: AnexoChat, legenda: string): Promise<MensagemChat> {
+  const dados = await requisitar<{ mensagem: MensagemChat }>(
+    `${caminhoConversa(conversaId)}/midias`,
+    { method: "POST", body: JSON.stringify({ arquivo, legenda }) },
+    "Não foi possível enviar o arquivo pelo WhatsApp.",
+  );
+  return dados.mensagem;
+}
+
+/** Baixa o arquivo de uma mensagem com o token do usuário (a tela exibe como blob). */
+export async function baixarMidiaChat(mensagemId: string): Promise<Blob> {
+  let resposta: Response;
+  try {
+    resposta = await fetch(`${WHATSAPP_API_URL}/api/whatsapp/midias/${encodeURIComponent(mensagemId)}`, {
+      headers: await cabecalhosAutenticados(),
+    });
+  } catch (erro) {
+    throw new Error("Sem conexão com o serviço de WhatsApp. Verifique a internet e tente de novo.", { cause: erro });
+  }
+  if (!resposta.ok) {
+    const dados = await resposta.json().catch(() => ({}));
+    if (resposta.status === 403) throw new Error("Seu perfil não tem acesso às conversas do WhatsApp.");
+    throw new Error(dados.error || "Não foi possível abrir o arquivo.");
+  }
+  return resposta.blob();
 }
 
 export async function marcarConversaChatComoLida(conversaId: string): Promise<ConversaChat> {

@@ -4,16 +4,35 @@ import pkg from 'whatsapp-web.js';
 import qrcode from 'qrcode';
 import { userAgentWhatsApp } from './userAgentWhatsApp.js';
 import { IWhatsAppService } from '../../domain/interfaces/IWhatsAppService.js';
-import type { ConversaRecenteWhatsApp, IWhatsAppChat } from '../../domain/interfaces/IWhatsAppChat.js';
+import type { ArquivoMidiaWhatsApp, ConversaRecenteWhatsApp, IWhatsAppChat } from '../../domain/interfaces/IWhatsAppChat.js';
 import { WhatsAppSession, ConnectionStatus } from '../../domain/entities/WhatsAppSession.js';
 import {
   classificarTipoMensagem,
   ehConversaIndividual,
   telefoneDoIdConversa,
+  type AnexoEnvio,
+  type InfoMidiaWhatsApp,
   type MensagemChatWhatsApp,
+  type TipoMensagemChat,
 } from '../../domain/whatsappChat.js';
 
 const { Client, LocalAuth, MessageMedia } = pkg;
+
+/** Tipos de mensagem cujo arquivo o Radar baixa e mostra. */
+const TIPOS_COM_ARQUIVO = new Set<TipoMensagemChat>(['imagem', 'video', 'audio', 'documento', 'figurinha']);
+/** Tempo máximo para o WhatsApp Web entregar um arquivo. */
+const TEMPO_LIMITE_DOWNLOAD_MS = 90_000;
+
+/** Dados do arquivo informados pelo WhatsApp Web, antes de baixar. */
+function infoMidia(msg: any, tipo: TipoMensagemChat): InfoMidiaWhatsApp | null {
+  if (!msg.hasMedia || !TIPOS_COM_ARQUIVO.has(tipo)) return null;
+  const tamanho = Number(msg._data?.size);
+  return {
+    mime: typeof msg._data?.mimetype === 'string' ? msg._data.mimetype : null,
+    nome: typeof msg._data?.filename === 'string' && msg._data.filename ? msg._data.filename : null,
+    tamanho: Number.isFinite(tamanho) && tamanho > 0 ? tamanho : null,
+  };
+}
 
 export class WhatsAppWebClient implements IWhatsAppService, IWhatsAppChat {
   private client: any = null;
@@ -23,6 +42,8 @@ export class WhatsAppWebClient implements IWhatsAppService, IWhatsAppChat {
   private readonly conectadoCallbacks: (() => void)[] = [];
   /** Telefone de cada conversa `@lid` já resolvido (o WhatsApp não muda esse vínculo). */
   private readonly telefonesLid = new Map<string, string | null>();
+  /** `@lid` de cada conversa `@c.us` já consultada (`null`: o WhatsApp não informou um). */
+  private readonly lidsTelefone = new Map<string, string | null>();
   private initializingPromise: Promise<void> | null = null;
 
   constructor() {
@@ -389,11 +410,33 @@ export class WhatsAppWebClient implements IWhatsAppService, IWhatsAppChat {
     return telefone;
   }
 
+  /**
+   * Identificador único da conversa no Radar. O WhatsApp pode manter, para o mesmo contato,
+   * uma conversa antiga pelo telefone (`@c.us`) e outra pelo `@lid`; quando ele informa o
+   * `@lid` do número, as duas viram a conversa `@lid`.
+   */
+  private async idConversaRadar(conversaId: string): Promise<string> {
+    if (!conversaId.endsWith('@c.us')) return conversaId;
+    if (this.lidsTelefone.has(conversaId)) return this.lidsTelefone.get(conversaId) ?? conversaId;
+    let lid: string | null = null;
+    try {
+      const [resultado] = await this.client.getContactLidAndPhone([conversaId]);
+      lid = typeof resultado?.lid === 'string' && resultado.lid.endsWith('@lid') ? resultado.lid : null;
+    } catch (erro) {
+      console.warn(`[WhatsApp] Não foi possível descobrir o @lid de ${conversaId}:`, erro);
+      return conversaId; // não guarda: tenta de novo na próxima mensagem
+    }
+    this.lidsTelefone.set(conversaId, lid);
+    if (lid && !this.telefonesLid.get(lid)) this.telefonesLid.set(lid, telefoneDoIdConversa(conversaId));
+    return lid ?? conversaId;
+  }
+
   /** Converte a mensagem do whatsapp-web.js; `null` para grupos, status e avisos de sistema. */
   private async converterMensagem(msg: any): Promise<MensagemChatWhatsApp | null> {
     if (!msg?.id?._serialized || msg.isStatus) return null;
-    const conversaId: string | undefined = msg.fromMe ? msg.to : msg.from;
-    if (!ehConversaIndividual(conversaId)) return null;
+    const idWhatsApp: string | undefined = msg.fromMe ? msg.to : msg.from;
+    if (!ehConversaIndividual(idWhatsApp)) return null;
+    const conversaId = await this.idConversaRadar(idWhatsApp);
     const tipo = classificarTipoMensagem(msg.type);
     if (!tipo) return null;
     return {
@@ -403,9 +446,50 @@ export class WhatsAppWebClient implements IWhatsAppService, IWhatsAppChat {
       nomeContato: msg.fromMe ? null : (msg._data?.notifyName || null),
       deMim: !!msg.fromMe,
       tipo,
+      // Em mensagens com arquivo, a biblioteca já entrega a legenda como body.
       texto: typeof msg.body === 'string' ? msg.body : '',
       enviadaEm: (Number(msg.timestamp) || Math.floor(Date.now() / 1000)) * 1000,
+      midia: infoMidia(msg, tipo),
     };
+  }
+
+  async baixarMidia(mensagemId: string): Promise<ArquivoMidiaWhatsApp | null> {
+    if (!this.estaConectado()) return null;
+    const msg = await this.client.getMessageById(mensagemId);
+    if (!msg?.hasMedia) return null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const media = await Promise.race([
+        msg.downloadMedia(),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new Error('Tempo limite ao baixar o arquivo do WhatsApp.')), TEMPO_LIMITE_DOWNLOAD_MS);
+        }),
+      ]);
+      if (!media?.data) return null;
+      return {
+        dados: Buffer.from(media.data, 'base64'),
+        mime: media.mimetype || null,
+        nome: media.filename || null,
+      };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async enviarMidia(conversaId: string, anexo: AnexoEnvio, legenda: string): Promise<MensagemChatWhatsApp> {
+    if (!this.estaConectado()) {
+      throw new Error('Não há uma sessão conectada ativa no WhatsApp.');
+    }
+    const media = new MessageMedia(anexo.mime, anexo.base64, anexo.nome, anexo.tamanho);
+    const enviada = await this.client.sendMessage(conversaId, media, {
+      caption: legenda || undefined,
+      sendMediaAsDocument: anexo.modo === 'documento',
+      waitUntilMsgSent: true,
+    });
+    if (!enviada) throw new Error('O WhatsApp não confirmou o envio do arquivo.');
+    const mensagem = await this.converterMensagem(enviada);
+    if (!mensagem) throw new Error('O WhatsApp enviou o arquivo, mas não foi possível registrá-lo no Radar.');
+    return mensagem;
   }
 
   async enviarTexto(conversaId: string, texto: string): Promise<MensagemChatWhatsApp> {
@@ -422,11 +506,25 @@ export class WhatsAppWebClient implements IWhatsAppService, IWhatsAppChat {
   async listarConversasRecentes(limite: number): Promise<ConversaRecenteWhatsApp[]> {
     if (!this.estaConectado()) return [];
     const chats: any[] = await this.client.getChats();
-    return chats
+    const recentes = chats
       .filter((chat) => !chat.isGroup && ehConversaIndividual(chat.id?._serialized))
       .sort((a, b) => (Number(b.timestamp) || 0) - (Number(a.timestamp) || 0))
-      .slice(0, limite)
-      .map((chat) => ({ conversaId: chat.id._serialized, naoLidas: Number(chat.unreadCount) || 0 }));
+      .slice(0, limite);
+    // Conversas do WhatsApp do mesmo contato (telefone e @lid) viram uma só, somando as não lidas.
+    const porConversa = new Map<string, ConversaRecenteWhatsApp>();
+    for (const chat of recentes) {
+      const idWhatsApp: string = chat.id._serialized;
+      const conversaId = await this.idConversaRadar(idWhatsApp);
+      const naoLidas = Number(chat.unreadCount) || 0;
+      const existente = porConversa.get(conversaId);
+      if (existente) {
+        existente.naoLidas += naoLidas;
+        existente.idsWhatsApp?.push(idWhatsApp);
+      } else {
+        porConversa.set(conversaId, { conversaId, naoLidas, idsWhatsApp: [idWhatsApp] });
+      }
+    }
+    return [...porConversa.values()];
   }
 
   async buscarMensagens(conversaId: string, limite: number): Promise<MensagemChatWhatsApp[]> {

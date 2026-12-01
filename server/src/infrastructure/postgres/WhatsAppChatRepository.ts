@@ -1,13 +1,21 @@
 import type pg from 'pg';
 import type {
+  AtualizacaoMidiaChat,
   ConversaChatRegistro,
   CursorMensagemChat,
   MensagemChatRegistro,
+  MidiaGuardadaChat,
   OpcoesRegistroMensagem,
   RepositorioChatWhatsApp,
   ResultadoRegistroMensagem,
 } from '../../domain/interfaces/RepositorioChatWhatsApp.js';
-import { previaMensagem, type MensagemChatWhatsApp, type TipoMensagemChat } from '../../domain/whatsappChat.js';
+import {
+  previaMensagem,
+  statusInicialMidia,
+  type MensagemChatWhatsApp,
+  type StatusMidiaChat,
+  type TipoMensagemChat,
+} from '../../domain/whatsappChat.js';
 
 type LinhaConversa = {
   id: string;
@@ -28,10 +36,15 @@ type LinhaMensagem = {
   enviada_em: Date;
   enviado_por_uid: string | null;
   enviado_por_nome: string | null;
+  midia_status: string | null;
+  midia_arquivo: string | null;
+  midia_mime: string | null;
+  midia_nome: string | null;
+  midia_tamanho: string | number | null;
 };
 
 const COLUNAS_CONVERSA = 'id, telefone, nome_contato, ultima_mensagem_em, ultima_mensagem_previa, ultima_mensagem_de_mim, nao_lidas';
-const COLUNAS_MENSAGEM = 'id, conversa_id, de_mim, tipo, texto, enviada_em, enviado_por_uid, enviado_por_nome';
+const COLUNAS_MENSAGEM = 'id, conversa_id, de_mim, tipo, texto, enviada_em, enviado_por_uid, enviado_por_nome, midia_status, midia_arquivo, midia_mime, midia_nome, midia_tamanho';
 
 function paraConversa(linha: LinhaConversa): ConversaChatRegistro {
   return {
@@ -55,6 +68,26 @@ function paraMensagem(linha: LinhaMensagem): MensagemChatRegistro {
     enviadaEm: linha.enviada_em.getTime(),
     enviadoPorUid: linha.enviado_por_uid,
     enviadoPorNome: linha.enviado_por_nome,
+    midia: linha.midia_status
+      ? {
+        status: linha.midia_status as StatusMidiaChat,
+        mime: linha.midia_mime,
+        nome: linha.midia_nome,
+        tamanho: linha.midia_tamanho === null ? null : Number(linha.midia_tamanho),
+      }
+      : null,
+  };
+}
+
+function paraMidiaGuardada(linha: LinhaMensagem): MidiaGuardadaChat {
+  return {
+    mensagemId: linha.id,
+    conversaId: linha.conversa_id,
+    status: linha.midia_status as StatusMidiaChat,
+    arquivo: linha.midia_arquivo,
+    mime: linha.midia_mime,
+    nome: linha.midia_nome,
+    tamanho: linha.midia_tamanho === null ? null : Number(linha.midia_tamanho),
   };
 }
 
@@ -77,13 +110,16 @@ export class WhatsAppChatRepository implements RepositorioChatWhatsApp {
       await cliente.query('select 1 from whatsapp_conversas where id = $1 for update', [mensagem.conversaId]);
 
       const inserida = await cliente.query<LinhaMensagem>(
-        `insert into whatsapp_mensagens (id, conversa_id, de_mim, tipo, texto, enviada_em, enviado_por_uid, enviado_por_nome)
-         values ($1, $2, $3, $4, $5, to_timestamp($6::double precision / 1000), $7, $8)
+        `insert into whatsapp_mensagens (id, conversa_id, de_mim, tipo, texto, enviada_em, enviado_por_uid, enviado_por_nome,
+           midia_status, midia_mime, midia_nome, midia_tamanho)
+         values ($1, $2, $3, $4, $5, to_timestamp($6::double precision / 1000), $7, $8, $9, $10, $11, $12)
          on conflict (id) do nothing
          returning ${COLUNAS_MENSAGEM}`,
         [
           mensagem.id, mensagem.conversaId, mensagem.deMim, mensagem.tipo, mensagem.texto,
           mensagem.enviadaEm, opcoes.autor?.uid ?? null, opcoes.autor?.nome ?? null,
+          statusInicialMidia(mensagem.midia), mensagem.midia?.mime ?? null, mensagem.midia?.nome ?? null,
+          mensagem.midia?.tamanho ?? null,
         ],
       );
       const nova = inserida.rowCount === 1;
@@ -163,6 +199,42 @@ export class WhatsAppChatRepository implements RepositorioChatWhatsApp {
       [conversaId],
     );
     return rows[0] ? paraConversa(rows[0]) : null;
+  }
+
+  async obterMidia(mensagemId: string): Promise<MidiaGuardadaChat | null> {
+    const { rows } = await this.pool.query<LinhaMensagem>(
+      `select ${COLUNAS_MENSAGEM} from whatsapp_mensagens where id = $1 and midia_status is not null`, [mensagemId],
+    );
+    return rows[0] ? paraMidiaGuardada(rows[0]) : null;
+  }
+
+  async atualizarMidia(mensagemId: string, dados: AtualizacaoMidiaChat): Promise<MensagemChatRegistro | null> {
+    // Campos omitidos ficam como estão; `arquivo: null` apaga a referência ao arquivo.
+    const { rows } = await this.pool.query<LinhaMensagem>(
+      `update whatsapp_mensagens set
+         midia_status = $2,
+         midia_arquivo = case when $3 then $4 else midia_arquivo end,
+         midia_mime = coalesce($5, midia_mime),
+         midia_nome = coalesce($6, midia_nome),
+         midia_tamanho = coalesce($7, midia_tamanho)
+       where id = $1
+       returning ${COLUNAS_MENSAGEM}`,
+      [
+        mensagemId, dados.status, dados.arquivo !== undefined, dados.arquivo ?? null,
+        dados.mime ?? null, dados.nome ?? null, dados.tamanho ?? null,
+      ],
+    );
+    return rows[0] ? paraMensagem(rows[0]) : null;
+  }
+
+  async listarMidiasVencidas(antesDe: number, limite: number): Promise<MidiaGuardadaChat[]> {
+    const { rows } = await this.pool.query<LinhaMensagem>(
+      `select ${COLUNAS_MENSAGEM} from whatsapp_mensagens
+       where midia_status = 'disponivel' and enviada_em < to_timestamp($1::double precision / 1000)
+       order by enviada_em limit $2`,
+      [antesDe, limite],
+    );
+    return rows.map(paraMidiaGuardada);
   }
 
   async definirNaoLidas(conversaId: string, quantidade: number): Promise<void> {

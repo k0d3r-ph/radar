@@ -55,6 +55,36 @@ export class ChatWhatsAppController {
     }
   }
 
+  async enviarMidia(req: Request, res: Response): Promise<void> {
+    try {
+      const usuario = res.locals.usuarioRadar as UsuarioRadar;
+      const nome = await this.buscarNome(usuario.uid).catch(() => null);
+      const mensagem = await this.chat.enviarMidia(req.params.id, req.body?.arquivo, req.body?.legenda, { uid: usuario.uid, nome });
+      res.json({ success: true, mensagem });
+    } catch (erro) {
+      responderErro(res, erro, 'Não foi possível enviar o arquivo pelo WhatsApp.');
+    }
+  }
+
+  /** Conteúdo do arquivo de uma mensagem (a tela baixa com o token e mostra como blob). */
+  async midia(req: Request, res: Response): Promise<void> {
+    try {
+      const arquivo = await this.chat.obterArquivo(req.params.mensagemId);
+      const nome = arquivo.nome ? `; filename*=UTF-8''${encodeURIComponent(arquivo.nome)}` : '';
+      res.set({
+        'Content-Type': arquivo.mime,
+        'Content-Length': String(arquivo.dados.length),
+        'Content-Disposition': `inline${nome}`,
+        'Cache-Control': 'private, max-age=3600',
+        'X-Content-Type-Options': 'nosniff',
+      });
+      res.send(arquivo.dados);
+    } catch (erro) {
+      res.set('Cache-Control', 'no-store');
+      responderErro(res, erro, 'Não foi possível abrir o arquivo.');
+    }
+  }
+
   async marcarLida(req: Request, res: Response): Promise<void> {
     try {
       const conversa = await this.chat.marcarComoLida(req.params.id);

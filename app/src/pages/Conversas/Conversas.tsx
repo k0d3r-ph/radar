@@ -1,10 +1,12 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { ArrowLeft, Link2, MessagesSquare, RefreshCw, Search, Send } from "lucide-react";
+import { ArrowLeft, FileText, Link2, MessagesSquare, Paperclip, RefreshCw, Search, Send, X } from "lucide-react";
 import { toast } from "sonner";
 import {
+  TAMANHO_MAXIMO_ANEXO,
   conectarSocketWhatsApp,
   enviarMensagemChat,
+  enviarMidiaChat,
   listarConversasChat,
   listarMensagensChat,
   marcarConversaChatComoLida,
@@ -15,16 +17,21 @@ import {
 import type { WhatsAppSessionState } from "../../services/whatsapp";
 import { invalidarCacheEmpresas } from "../../services/empresas";
 import {
-  ROTULO_TIPO_MENSAGEM,
   diaBrasilia,
+  formatarTamanho,
   horaBrasilia,
   horarioLista,
   normalizarBusca,
+  removerAssinatura,
+  removerAssinaturaPrevia,
   rotuloDia,
+  semFormatacaoWhatsApp,
   subtituloConversa,
   telefoneConversa,
   tituloConversa,
 } from "./formatacaoChat";
+import { MidiaMensagem } from "./MidiaMensagem";
+import { TextoWhatsApp } from "./TextoWhatsApp";
 import { VincularConversaModal } from "./VincularConversaModal";
 import "./Conversas.css";
 
@@ -40,6 +47,19 @@ const TAMANHO_PAGINA = 50;
 
 function ordenarConversas(lista: ConversaChat[]): ConversaChat[] {
   return [...lista].sort((a, b) => (b.ultimaMensagemEm ?? 0) - (a.ultimaMensagemEm ?? 0) || a.id.localeCompare(b.id));
+}
+
+/** Conteúdo do arquivo em base64, sem o prefixo `data:`. */
+function lerComoBase64(arquivo: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const leitor = new FileReader();
+    leitor.onload = () => {
+      const resultado = String(leitor.result ?? "");
+      resolve(resultado.slice(resultado.indexOf(",") + 1));
+    };
+    leitor.onerror = () => reject(new Error("Não foi possível ler o arquivo escolhido. Tente de novo."));
+    leitor.readAsDataURL(arquivo);
+  });
 }
 
 function compararMensagens(a: MensagemChat, b: MensagemChat): number {
@@ -71,6 +91,9 @@ export function Conversas() {
   const [rascunhos, setRascunhos] = useState<Record<string, string>>({});
   const [enviando, setEnviando] = useState(false);
   const [erroEnvio, setErroEnvio] = useState("");
+  /** Arquivo escolhido para enviar, preso à conversa em que foi anexado. */
+  const [anexo, setAnexo] = useState<{ conversaId: string; arquivo: File } | null>(null);
+  const seletorArquivoRef = useRef<HTMLInputElement>(null);
 
   const [sessao, setSessao] = useState<WhatsAppSessionState | null>(null);
   const [erroSocket, setErroSocket] = useState("");
@@ -267,24 +290,48 @@ export function Conversas() {
 
   const whatsappConectado = sessao?.status === "connected";
   const rascunho = selecionadaId ? rascunhos[selecionadaId] ?? "" : "";
+  const anexoAtual = anexo && anexo.conversaId === selecionadaId ? anexo.arquivo : null;
+
+  function escolherAnexo(arquivo: File | undefined) {
+    if (!arquivo || !selecionadaId) return;
+    if (arquivo.size === 0) {
+      setErroEnvio("O arquivo escolhido está vazio.");
+      return;
+    }
+    if (arquivo.size > TAMANHO_MAXIMO_ANEXO) {
+      setErroEnvio(`"${arquivo.name}" tem ${formatarTamanho(arquivo.size)}. O limite é 16 MB: envie um arquivo menor ou mande pelo celular.`);
+      return;
+    }
+    setErroEnvio("");
+    setAnexo({ conversaId: selecionadaId, arquivo });
+    campoRef.current?.focus();
+  }
 
   async function enviar() {
     if (!selecionadaId || enviando) return;
     const texto = rascunho.trim();
-    if (!texto) return;
+    const arquivo = anexoAtual;
+    if (!texto && !arquivo) return;
     const conversaId = selecionadaId;
     setEnviando(true);
     setErroEnvio("");
     try {
-      const mensagem = await enviarMensagemChat(conversaId, texto);
+      const mensagem = arquivo
+        ? await enviarMidiaChat(
+          conversaId,
+          { base64: await lerComoBase64(arquivo), mime: arquivo.type || "application/octet-stream", nome: arquivo.name },
+          texto,
+        )
+        : await enviarMensagemChat(conversaId, texto);
       estavaNoFimRef.current = true;
       setMensagens((atual) => {
         const existente = atual[conversaId] ?? { itens: [], temMais: false };
         return { ...atual, [conversaId]: { ...existente, itens: mesclarMensagens(existente.itens, [mensagem]) } };
       });
       setRascunhos((atual) => ({ ...atual, [conversaId]: "" }));
+      if (arquivo) setAnexo(null);
     } catch (erro) {
-      // O texto fica no campo para tentar de novo.
+      // O texto e o anexo ficam no campo para tentar de novo.
       setErroEnvio(erro instanceof Error ? erro.message : "Não foi possível enviar a mensagem.");
     } finally {
       setEnviando(false);
@@ -396,7 +443,11 @@ export function Conversas() {
                 <span className="conversas-item-rodape">
                   <span className="conversas-item-previa">
                     {conversa.ultimaMensagemDeMim ? "Você: " : ""}
-                    {conversa.ultimaMensagemPrevia || "Sem mensagens"}
+                    {semFormatacaoWhatsApp(
+                      (conversa.ultimaMensagemDeMim && conversa.ultimaMensagemPrevia
+                        ? removerAssinaturaPrevia(conversa.ultimaMensagemPrevia)
+                        : conversa.ultimaMensagemPrevia) || "",
+                    ) || "Sem mensagens"}
                   </span>
                   {conversa.naoLidas > 0 && (
                     <span className="conversas-item-badge">
@@ -451,6 +502,8 @@ export function Conversas() {
           const dia = diaBrasilia(mensagem.enviadaEm);
           const mostrarDia = dia !== diaAnterior;
           diaAnterior = dia;
+          // A assinatura "*Nome:*" sai para o cliente; aqui o autor já aparece no rodapé.
+          const texto = mensagem.deMim ? removerAssinatura(mensagem.texto, mensagem.enviadoPorNome) : mensagem.texto;
           return (
             <Fragment key={mensagem.id}>
               {mostrarDia && (
@@ -459,15 +512,8 @@ export function Conversas() {
                 </div>
               )}
               <div className={`conversas-mensagem ${mensagem.deMim ? "de-mim" : "do-contato"}`}>
-                {mensagem.tipo !== "texto" && (
-                  <span className="conversas-mensagem-midia">
-                    {ROTULO_TIPO_MENSAGEM[mensagem.tipo]}
-                    {mensagem.tipo !== "outro" && (
-                      <span className="conversas-mensagem-midia-dica"> · abra no celular para ver</span>
-                    )}
-                  </span>
-                )}
-                {mensagem.texto && <p className="conversas-mensagem-texto">{mensagem.texto}</p>}
+                {mensagem.tipo !== "texto" && <MidiaMensagem mensagem={mensagem} />}
+                {texto && <p className="conversas-mensagem-texto"><TextoWhatsApp texto={texto} /></p>}
                 <span className="conversas-mensagem-rodape">
                   {mensagem.deMim && (
                     <span>{mensagem.enviadoPorNome ? `por ${mensagem.enviadoPorNome}` : "fora do Radar"} · </span>
@@ -602,12 +648,54 @@ export function Conversas() {
               }}
             >
               {erroEnvio && <p className="conversas-envio-erro" role="alert">{erroEnvio}</p>}
+              {anexoAtual && (
+                <div className="conversas-anexo">
+                  <FileText size={16} aria-hidden="true" />
+                  <span className="conversas-anexo-nome">{anexoAtual.name}</span>
+                  <span className="conversas-anexo-tamanho">{formatarTamanho(anexoAtual.size)}</span>
+                  <button
+                    type="button"
+                    className="conversas-botao-icone conversas-anexo-remover"
+                    onClick={() => setAnexo(null)}
+                    disabled={enviando}
+                    aria-label={`Remover o anexo ${anexoAtual.name}`}
+                    title="Remover anexo"
+                  >
+                    <X size={14} aria-hidden="true" />
+                  </button>
+                </div>
+              )}
               <div className="conversas-envio-linha">
+                <input
+                  ref={seletorArquivoRef}
+                  type="file"
+                  hidden
+                  onChange={(e) => {
+                    escolherAnexo(e.target.files?.[0]);
+                    e.target.value = "";
+                  }}
+                />
+                <button
+                  type="button"
+                  className="conversas-botao-anexar"
+                  onClick={() => seletorArquivoRef.current?.click()}
+                  disabled={!whatsappConectado || enviando || !conversaSelecionada}
+                  aria-label="Anexar arquivo (imagem, vídeo, áudio ou documento, até 16 MB)"
+                  title="Anexar arquivo (até 16 MB)"
+                >
+                  <Paperclip size={18} aria-hidden="true" />
+                </button>
                 <textarea
                   ref={campoRef}
                   className="conversas-envio-campo"
                   aria-label="Mensagem"
-                  placeholder={whatsappConectado ? "Digite a mensagem (Enter envia, Shift+Enter quebra a linha)" : "Envio indisponível: WhatsApp desconectado"}
+                  placeholder={
+                    !whatsappConectado
+                      ? "Envio indisponível: WhatsApp desconectado"
+                      : anexoAtual
+                        ? "Legenda (opcional). Enter envia o arquivo"
+                        : "Digite a mensagem ou cole um print (Enter envia, Shift+Enter quebra a linha)"
+                  }
                   value={rascunho}
                   rows={1}
                   maxLength={4096}
@@ -616,6 +704,14 @@ export function Conversas() {
                     const valor = e.target.value;
                     setRascunhos((atual) => ({ ...atual, [selecionadaId]: valor }));
                     if (erroEnvio) setErroEnvio("");
+                  }}
+                  onPaste={(e) => {
+                    // Print colado (Ctrl+V) vira anexo; texto colado segue normal.
+                    const arquivo = e.clipboardData.files?.[0];
+                    if (arquivo) {
+                      e.preventDefault();
+                      escolherAnexo(arquivo);
+                    }
                   }}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -627,8 +723,8 @@ export function Conversas() {
                 <button
                   type="submit"
                   className="conversas-botao-enviar"
-                  disabled={!whatsappConectado || enviando || !rascunho.trim() || !conversaSelecionada}
-                  aria-label={enviando ? "Enviando mensagem" : "Enviar mensagem"}
+                  disabled={!whatsappConectado || enviando || (!rascunho.trim() && !anexoAtual) || !conversaSelecionada}
+                  aria-label={enviando ? "Enviando" : anexoAtual ? "Enviar arquivo" : "Enviar mensagem"}
                   title="Enviar"
                 >
                   <Send size={18} aria-hidden="true" />

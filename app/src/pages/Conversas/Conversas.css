@@ -344,6 +344,195 @@
   font-size: 0.8rem;
 }
 
+/* ── Arquivos nas mensagens ── */
+
+.conversas-midia-bloco {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.conversas-pagina .conversas-midia-ampliar {
+  display: block;
+  width: auto;
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  line-height: 0;
+  cursor: zoom-in;
+}
+
+.conversas-pagina .conversas-midia-ampliar:focus-visible {
+  outline: 2px solid #60a5fa;
+  outline-offset: 2px;
+}
+
+/* ── Imagem ampliada ── */
+
+.conversas-visualizador {
+  width: 100vw;
+  max-width: 100vw;
+  height: 100dvh;
+  max-height: 100dvh;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  overflow: hidden;
+}
+
+.conversas-visualizador[open] {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+.conversas-visualizador::backdrop {
+  background: rgba(2, 6, 23, 0.88);
+}
+
+.conversas-visualizador-barra {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: min(1100px, calc(100vw - 32px));
+  color: #e2e8f0;
+}
+
+.conversas-visualizador-legenda {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.85rem;
+  opacity: 0.85;
+}
+
+.conversas-visualizador-botao {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+  width: auto;
+  min-height: 36px;
+  margin: 0;
+  padding: 0 12px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.85);
+  color: #f1f5f9;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.conversas-visualizador-botao:hover {
+  background: rgba(51, 65, 85, 0.95);
+}
+
+.conversas-visualizador-botao:focus-visible {
+  outline: 2px solid #60a5fa;
+  outline-offset: 2px;
+}
+
+/* Ocupa o espaço disponível mantendo a proporção, mesmo quando o arquivo é pequeno
+   (o WhatsApp costuma mandar fotos comprimidas). */
+.conversas-visualizador-imagem {
+  display: block;
+  width: min(1100px, calc(100vw - 32px));
+  height: calc(100dvh - 110px);
+  object-fit: contain;
+}
+
+.conversas-midia-imagem {
+  display: block;
+  max-width: 100%;
+  max-height: 320px;
+  border-radius: 8px;
+  object-fit: contain;
+  background: rgba(0, 0, 0, 0.2);
+}
+
+.conversas-midia-figurinha {
+  width: 140px;
+  height: 140px;
+  object-fit: contain;
+}
+
+.conversas-midia-audio {
+  width: min(300px, 100%);
+  height: 40px;
+}
+
+.conversas-midia-video {
+  max-width: 100%;
+  max-height: 320px;
+  border-radius: 8px;
+  background: #000000;
+}
+
+.conversas-midia-carregando {
+  font-size: 0.8rem;
+  opacity: 0.8;
+}
+
+.conversas-midia-erro {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.conversas-midia-documento {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.18);
+}
+
+.conversas-midia-documento-info {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.conversas-midia-documento-nome {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.conversas-pagina .conversas-midia-botao {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 5px;
+  width: auto;
+  margin: 0;
+  padding: 4px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.06);
+  color: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.conversas-pagina .conversas-midia-botao:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.conversas-pagina .conversas-midia-botao:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
 .conversas-mensagem-rodape {
   align-self: flex-end;
   font-size: 0.7rem;
@@ -413,6 +602,64 @@
 .conversas-botao-enviar:disabled {
   opacity: 0.45;
   cursor: not-allowed;
+}
+
+.conversas-botao-anexar {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 10px;
+  background: #1e293b;
+  color: #cbd5e1;
+  cursor: pointer;
+}
+
+.conversas-botao-anexar:hover:not(:disabled) {
+  background: #334155;
+}
+
+.conversas-botao-anexar:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.conversas-anexo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  padding: 6px 8px 6px 12px;
+  border: 1px solid rgba(96, 165, 250, 0.4);
+  border-radius: 10px;
+  background: rgba(37, 99, 235, 0.12);
+  color: #dbeafe;
+  font-size: 0.85rem;
+}
+
+.conversas-anexo-nome {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.conversas-anexo-tamanho {
+  flex-shrink: 0;
+  color: #93c5fd;
+  font-size: 0.78rem;
+}
+
+.conversas-pagina .conversas-anexo-remover {
+  width: 28px;
+  height: 28px;
 }
 
 .conversas-envio-erro {

@@ -26,6 +26,8 @@ export function createExpressApp(
     app.get('/api/whatsapp/conversas/:id/mensagens', gestores, (req, res) => chat.mensagens(req, res));
     app.post('/api/whatsapp/conversas/:id/mensagens', gestores, (req, res) => chat.enviar(req, res));
     app.post('/api/whatsapp/conversas/:id/lida', gestores, (req, res) => chat.marcarLida(req, res));
+    app.post('/api/whatsapp/conversas/:id/midias', gestores, (req, res) => chat.enviarMidia(req, res));
+    app.get('/api/whatsapp/midias/:mensagemId', gestores, (req, res) => chat.midia(req, res));
   }
 
   // Status e desconexão: mesmos perfis da tela /whatsapp. O status traz o número conectado e o QR Code.

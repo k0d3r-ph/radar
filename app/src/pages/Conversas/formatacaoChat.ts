@@ -77,3 +77,47 @@ export const ROTULO_TIPO_MENSAGEM: Record<Exclude<TipoMensagemChat, "texto">, st
 export function normalizarBusca(texto: string): string {
   return texto.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
 }
+
+/** Tamanho legível: "850 KB", "3,2 MB". */
+export function formatarTamanho(bytes: number | null | undefined): string {
+  if (!bytes || bytes <= 0) return "";
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / (1024 * 1024)).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} MB`;
+}
+
+/**
+ * Tira a assinatura "*Nome:* " que o Radar põe nas mensagens enviadas: na bolha o autor já
+ * aparece no rodapé ("por Nome"). Mensagens de outros aparelhos ficam como chegaram.
+ */
+export function removerAssinatura(texto: string, nome: string | null): string {
+  if (!nome) return texto;
+  const limpo = nome.replace(/[*\r\n]/g, " ").replace(/\s+/g, " ").trim();
+  const prefixo = `*${limpo}:*`;
+  if (!limpo || !texto.startsWith(prefixo)) return texto;
+  return texto.slice(prefixo.length).replace(/^[ \t]*\n?/, "");
+}
+
+/**
+ * Prévia da lista sem a assinatura "*Nome:* " de mensagens enviadas pelo número, inclusive
+ * depois do rótulo de arquivo ("📷 Imagem: *Nome:* legenda" → "📷 Imagem: legenda").
+ */
+export function removerAssinaturaPrevia(previa: string): string {
+  const rotulo = Object.values(ROTULO_PREVIA_MIDIA).find((r) => previa.startsWith(`${r}: `));
+  if (!rotulo) return previa.replace(/^\*[^*\n]{1,80}:\*\s?/, "");
+  const resto = previa.slice(rotulo.length + 2).replace(/^\*[^*\n]{1,80}:\*\s?/, "");
+  return resto ? `${rotulo}: ${resto}` : rotulo;
+}
+
+/** Rótulos que o servidor põe na prévia de mensagens com arquivo (ver previaMensagem). */
+const ROTULO_PREVIA_MIDIA = {
+  imagem: "📷 Imagem",
+  video: "🎬 Vídeo",
+  audio: "🎤 Áudio",
+  documento: "📄 Documento",
+  figurinha: "🏷️ Figurinha",
+} as const;
+
+/** Prévia em texto simples: tira as marcações *negrito*, _itálico_ e ~riscado~ do WhatsApp. */
+export function semFormatacaoWhatsApp(texto: string): string {
+  return texto.replace(/\*([^*\n]+)\*|_([^_\n]+)_|~([^~\n]+)~/g, (_m, a, b, c) => a ?? b ?? c);
+}

@@ -1,4 +1,4 @@
-import type { MensagemChatWhatsApp, TipoMensagemChat } from '../whatsappChat.js';
+import type { MensagemChatWhatsApp, StatusMidiaChat, TipoMensagemChat } from '../whatsappChat.js';
 
 export interface ConversaChatRegistro {
   id: string;
@@ -19,6 +19,30 @@ export interface MensagemChatRegistro {
   enviadaEm: number;
   enviadoPorUid: string | null;
   enviadoPorNome: string | null;
+  /** Arquivo da mensagem, como a tela o vê (sem o caminho em disco). */
+  midia: MidiaMensagemChat | null;
+}
+
+export interface MidiaMensagemChat {
+  status: StatusMidiaChat;
+  mime: string | null;
+  nome: string | null;
+  tamanho: number | null;
+}
+
+/** Arquivo da mensagem com o nome usado no armazenamento (só no servidor). */
+export interface MidiaGuardadaChat extends MidiaMensagemChat {
+  mensagemId: string;
+  conversaId: string;
+  arquivo: string | null;
+}
+
+export interface AtualizacaoMidiaChat {
+  status: StatusMidiaChat;
+  arquivo?: string | null;
+  mime?: string | null;
+  nome?: string | null;
+  tamanho?: number | null;
 }
 
 /** Posição na conversa: o WhatsApp registra o horário em segundos, então o id desempata. */
@@ -54,4 +78,9 @@ export interface RepositorioChatWhatsApp {
   listarMensagens(conversaId: string, limite: number, antes?: CursorMensagemChat): Promise<MensagemChatRegistro[]>;
   marcarComoLida(conversaId: string): Promise<ConversaChatRegistro | null>;
   definirNaoLidas(conversaId: string, quantidade: number): Promise<void>;
+  obterMidia(mensagemId: string): Promise<MidiaGuardadaChat | null>;
+  /** Atualiza o arquivo da mensagem; `null` se a mensagem não existe. */
+  atualizarMidia(mensagemId: string, dados: AtualizacaoMidiaChat): Promise<MensagemChatRegistro | null>;
+  /** Arquivos guardados de mensagens enviadas antes de `antesDe` (ms), para apagar. */
+  listarMidiasVencidas(antesDe: number, limite: number): Promise<MidiaGuardadaChat[]>;
 }

@@ -16,6 +16,7 @@ import { ChatWhatsApp } from '../../application/use-cases/ChatWhatsApp.js';
 import { ChatWhatsAppController } from '../../adapters/controllers/ChatWhatsAppController.js';
 import { WhatsAppChatRepository } from '../postgres/WhatsAppChatRepository.js';
 import { IndiceClientesBanco } from '../whatsapp/IndiceClientesBanco.js';
+import { ArmazenamentoMidiaDisco } from '../whatsapp/ArmazenamentoMidiaDisco.js';
 import { banco as bancoDocumentos, poolPostgres } from '../postgres/bancoDados.js';
 
 /**
@@ -55,6 +56,7 @@ async function bootstrap() {
       new WhatsAppChatRepository(poolPostgres),
       whatsappWebClient,
       new IndiceClientesBanco(bancoChat),
+      new ArmazenamentoMidiaDisco(config.whatsappMidiaDir),
       { somenteClientes: config.whatsappChatSomenteClientes },
     );
     chat.iniciar();

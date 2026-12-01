@@ -1,14 +1,22 @@
+import type { ArmazenamentoMidiaChat } from '../../domain/interfaces/ArmazenamentoMidiaChat.js';
 import type { IWhatsAppChat } from '../../domain/interfaces/IWhatsAppChat.js';
 import type {
   AutorEnvioChat,
   ConversaChatRegistro,
   CursorMensagemChat,
   MensagemChatRegistro,
+  MidiaGuardadaChat,
   RepositorioChatWhatsApp,
 } from '../../domain/interfaces/RepositorioChatWhatsApp.js';
 import {
+  DIAS_GUARDA_MIDIA,
   ErroChatWhatsApp,
+  TAMANHO_MAXIMO_MENSAGEM_CHAT,
+  TAMANHO_MAXIMO_MIDIA_RECEBIDA,
+  assinarMensagem,
   ehConversaIndividual,
+  extensaoMidia,
+  validarAnexoEnvio,
   validarTextoEnvio,
   type IndiceTelefonesClientes,
   type MensagemChatWhatsApp,
@@ -41,6 +49,16 @@ export const LIMITE_MENSAGENS_PAGINA = 50;
 /** Espera antes de cada tentativa de recuperação após conectar (multiplicada pela tentativa). */
 const ESPERA_RECUPERACAO_MS = 20_000;
 const TENTATIVAS_RECUPERACAO = 3;
+const UM_DIA_MS = 24 * 60 * 60 * 1000;
+/** De quanto em quanto tempo procura arquivos vencidos para apagar. */
+const INTERVALO_LIMPEZA_MIDIA_MS = 12 * 60 * 60 * 1000;
+
+/** Arquivo pronto para a tela baixar. */
+export interface ArquivoChat {
+  dados: Buffer;
+  mime: string;
+  nome: string | null;
+}
 
 /**
  * Chat de WhatsApp do Radar: grava o que chega e sai pelo número conectado, lista as
@@ -48,11 +66,14 @@ const TENTATIVAS_RECUPERACAO = 3;
  */
 export class ChatWhatsApp {
   private readonly ouvintes: ((evento: EventoChat) => void)[] = [];
+  /** Downloads de arquivos em fila: um por vez, para não pesar no Chromium do bot. */
+  private filaDownloads: Promise<unknown> = Promise.resolve();
 
   constructor(
     private readonly repositorio: RepositorioChatWhatsApp,
     private readonly whatsapp: IWhatsAppChat,
     private readonly indice: ProvedorIndiceClientes,
+    private readonly armazenamento: ArmazenamentoMidiaChat,
     private readonly opcoes: OpcoesChatWhatsApp,
   ) {}
 
@@ -78,6 +99,14 @@ export class ChatWhatsApp {
       };
       tentar(1);
     });
+    // Apaga os arquivos com mais de DIAS_GUARDA_MIDIA dias: ao iniciar e a cada 12 horas.
+    const limpar = () => {
+      this.apagarMidiasVencidas().catch((erro) => {
+        console.error('[Chat WhatsApp] Falha ao apagar arquivos vencidos:', erro);
+      });
+    };
+    limpar();
+    setInterval(limpar, INTERVALO_LIMPEZA_MIDIA_MS).unref();
   }
 
   aoMudar(ouvinte: (evento: EventoChat) => void): void {
@@ -101,17 +130,121 @@ export class ChatWhatsApp {
   ): Promise<'ignorada' | 'nova' | 'existente'> {
     if (!ehConversaIndividual(mensagem.conversaId)) return 'ignorada';
     const indice = await this.indice.obter();
-    if (this.opcoes.somenteClientes && indice.vinculos(mensagem.telefone).length === 0) {
-      console.warn('[DIAGNOSTICO TEMPORARIO] ignorada por não ser de cliente:', mensagem.conversaId.replace(/\d(?=\d{4})/g, '*'), 'telefone:', mensagem.telefone ? mensagem.telefone.replace(/\d(?=\d{4})/g, '*') : 'desconhecido');
-      return 'ignorada';
-    }
+    if (this.opcoes.somenteClientes && indice.vinculos(mensagem.telefone).length === 0) return 'ignorada';
 
     const resultado = await this.repositorio.registrarMensagem(mensagem, opcoes);
     // Reenvio já gravado só é avisado quando completa o autor (resposta do envio pelo Radar).
     if ((resultado.nova || opcoes.autor) && opcoes.avisar !== false) {
       this.emitir({ tipo: 'mensagem', conversa: this.decorar(resultado.conversa, indice), mensagem: resultado.mensagem });
     }
+    if (resultado.nova && resultado.mensagem.midia?.status === 'pendente') this.agendarDownload(resultado.mensagem.id);
     return resultado.nova ? 'nova' : 'existente';
+  }
+
+  private agendarDownload(mensagemId: string): void {
+    this.filaDownloads = this.filaDownloads
+      .then(() => this.baixarMidia(mensagemId))
+      .catch((erro) => console.warn('[Chat WhatsApp] Falha ao baixar arquivo:', erro));
+  }
+
+  /** Espera os downloads em andamento (usado nos testes). */
+  aguardarDownloads(): Promise<unknown> {
+    return this.filaDownloads;
+  }
+
+  /**
+   * Baixa e guarda o arquivo da mensagem. Sem efeito se já estiver guardado, grande demais
+   * ou vencido; com o WhatsApp desconectado, fica pendente para a próxima tentativa.
+   */
+  async baixarMidia(mensagemId: string): Promise<MidiaGuardadaChat | null> {
+    const atual = await this.repositorio.obterMidia(mensagemId);
+    if (!atual || (atual.status !== 'pendente' && atual.status !== 'indisponivel')) return atual;
+    if (!this.whatsapp.estaConectado()) return atual;
+
+    let arquivo = null;
+    try {
+      arquivo = await this.whatsapp.baixarMidia(mensagemId);
+    } catch (erro) {
+      console.warn('[Chat WhatsApp] O WhatsApp não entregou o arquivo da mensagem:', erro);
+    }
+    let atualizada: MensagemChatRegistro | null;
+    if (!arquivo || arquivo.dados.length === 0) {
+      atualizada = await this.repositorio.atualizarMidia(mensagemId, { status: 'indisponivel' });
+    } else if (arquivo.dados.length > TAMANHO_MAXIMO_MIDIA_RECEBIDA) {
+      atualizada = await this.repositorio.atualizarMidia(mensagemId, { status: 'grande', tamanho: arquivo.dados.length });
+    } else {
+      const mime = arquivo.mime || atual.mime;
+      const nome = arquivo.nome || atual.nome;
+      const guardado = await this.armazenamento.salvar(mensagemId, arquivo.dados, extensaoMidia(mime, nome));
+      atualizada = await this.repositorio.atualizarMidia(mensagemId, {
+        status: 'disponivel', arquivo: guardado, mime, nome, tamanho: arquivo.dados.length,
+      });
+    }
+    if (atualizada) await this.avisarMensagem(atualizada);
+    return this.repositorio.obterMidia(mensagemId);
+  }
+
+  /** Avisa as telas de uma mensagem alterada (ex.: o arquivo ficou pronto). */
+  private async avisarMensagem(mensagem: MensagemChatRegistro): Promise<void> {
+    const [conversa, indice] = await Promise.all([
+      this.repositorio.obterConversa(mensagem.conversaId),
+      this.indice.obter(),
+    ]);
+    if (!conversa) return;
+    const decorada = this.decorar(conversa, indice);
+    if (this.opcoes.somenteClientes && decorada.vinculos.length === 0) return;
+    this.emitir({ tipo: 'mensagem', conversa: decorada, mensagem });
+  }
+
+  /**
+   * Arquivo para a tela. Se ainda não foi guardado (download pendente ou que falhou),
+   * tenta baixar na hora.
+   */
+  async obterArquivo(mensagemId: string): Promise<ArquivoChat> {
+    const midia = await this.repositorio.obterMidia(mensagemId);
+    if (!midia) throw new ErroChatWhatsApp(404, 'Arquivo não encontrado. Atualize a conversa.');
+    await this.conversaExistente(midia.conversaId);
+    if (midia.status === 'grande') {
+      throw new ErroChatWhatsApp(410, 'O arquivo é grande demais para o Radar. Abra no celular para ver.');
+    }
+    if (midia.status === 'expirada') {
+      throw new ErroChatWhatsApp(410, `O arquivo foi apagado do Radar depois de ${DIAS_GUARDA_MIDIA} dias. Abra no celular para ver.`);
+    }
+    if (midia.status === 'disponivel' && midia.arquivo) {
+      const dados = await this.armazenamento.ler(midia.arquivo);
+      if (dados) return { dados, mime: midia.mime || 'application/octet-stream', nome: midia.nome };
+      // O arquivo sumiu do disco: volta a buscar no WhatsApp.
+      await this.repositorio.atualizarMidia(mensagemId, { status: 'indisponivel', arquivo: null });
+    }
+    if (!this.whatsapp.estaConectado()) {
+      throw new ErroChatWhatsApp(503, 'O arquivo ainda não foi baixado e o WhatsApp está desconectado. Tente de novo quando reconectar.');
+    }
+    const baixada = await this.baixarMidia(mensagemId);
+    if (baixada?.status === 'disponivel' && baixada.arquivo) {
+      const dados = await this.armazenamento.ler(baixada.arquivo);
+      if (dados) return { dados, mime: baixada.mime || 'application/octet-stream', nome: baixada.nome };
+    }
+    if (baixada?.status === 'grande') {
+      throw new ErroChatWhatsApp(410, 'O arquivo é grande demais para o Radar. Abra no celular para ver.');
+    }
+    throw new ErroChatWhatsApp(410, 'O WhatsApp não entregou este arquivo. Abra no celular para ver.');
+  }
+
+  /** Apaga os arquivos guardados há mais de DIAS_GUARDA_MIDIA dias; a mensagem continua no histórico. */
+  async apagarMidiasVencidas(agora = Date.now()): Promise<number> {
+    const limite = agora - DIAS_GUARDA_MIDIA * UM_DIA_MS;
+    let apagadas = 0;
+    for (;;) {
+      const vencidas = await this.repositorio.listarMidiasVencidas(limite, 200);
+      if (vencidas.length === 0) break;
+      for (const midia of vencidas) {
+        if (midia.arquivo) await this.armazenamento.remover(midia.arquivo);
+        await this.repositorio.atualizarMidia(midia.mensagemId, { status: 'expirada', arquivo: null });
+        apagadas++;
+      }
+    }
+    if (apagadas > 0) console.log(`[Chat WhatsApp] ${apagadas} arquivo(s) com mais de ${DIAS_GUARDA_MIDIA} dias apagado(s).`);
+    return apagadas;
   }
 
   async listarConversas(opcoes: { recarregarVinculos?: boolean } = {}): Promise<ConversaChat[]> {
@@ -144,11 +277,44 @@ export class ChatWhatsApp {
     if (!this.whatsapp.estaConectado()) {
       throw new ErroChatWhatsApp(503, 'O WhatsApp está desconectado. Conecte o número na tela WhatsApp e tente de novo.');
     }
-    const enviada = await this.whatsapp.enviarTexto(conversaId, conteudo);
+    const enviada = await this.whatsapp.enviarTexto(conversaId, assinarMensagem(autor.nome, conteudo));
     const resultado = await this.repositorio.registrarMensagem(enviada, { contarNaoLida: false, autor });
     const indice = await this.indice.obter();
     this.emitir({ tipo: 'mensagem', conversa: this.decorar(resultado.conversa, indice), mensagem: resultado.mensagem });
     return resultado.mensagem;
+  }
+
+  /** Envia um arquivo (com legenda opcional) e guarda a cópia para exibir no Radar. */
+  async enviarMidia(conversaId: string, arquivo: unknown, legenda: unknown, autor: AutorEnvioChat): Promise<MensagemChatRegistro> {
+    const anexo = validarAnexoEnvio(arquivo);
+    const textoLegenda = typeof legenda === 'string' ? legenda.trim() : '';
+    if (textoLegenda.length > TAMANHO_MAXIMO_MENSAGEM_CHAT) {
+      throw new ErroChatWhatsApp(400, `A legenda passou de ${TAMANHO_MAXIMO_MENSAGEM_CHAT} caracteres. Divida em partes menores.`);
+    }
+    await this.conversaExistente(conversaId);
+    if (!this.whatsapp.estaConectado()) {
+      throw new ErroChatWhatsApp(503, 'O WhatsApp está desconectado. Conecte o número na tela WhatsApp e tente de novo.');
+    }
+    const enviada = await this.whatsapp.enviarMidia(conversaId, anexo, assinarMensagem(autor.nome, textoLegenda));
+    const resultado = await this.repositorio.registrarMensagem(
+      { ...enviada, midia: enviada.midia ?? { mime: anexo.mime, nome: anexo.nome, tamanho: anexo.tamanho } },
+      { contarNaoLida: false, autor },
+    );
+    let mensagem = resultado.mensagem;
+    try {
+      const guardado = await this.armazenamento.salvar(
+        enviada.id, Buffer.from(anexo.base64, 'base64'), extensaoMidia(anexo.mime, anexo.nome),
+      );
+      mensagem = await this.repositorio.atualizarMidia(enviada.id, {
+        status: 'disponivel', arquivo: guardado, mime: anexo.mime, nome: anexo.nome, tamanho: anexo.tamanho,
+      }) ?? mensagem;
+    } catch (erro) {
+      // O cliente já recebeu: sem a cópia, o Radar tenta baixar do WhatsApp quando alguém abrir.
+      console.warn('[Chat WhatsApp] Arquivo enviado, mas não foi possível guardar a cópia:', erro);
+    }
+    const indice = await this.indice.obter();
+    this.emitir({ tipo: 'mensagem', conversa: this.decorar(resultado.conversa, indice), mensagem });
+    return mensagem;
   }
 
   async marcarComoLida(conversaId: string): Promise<ConversaChat> {
@@ -171,7 +337,10 @@ export class ChatWhatsApp {
     for (const conversa of recentes) {
       if (!ehConversaIndividual(conversa.conversaId)) continue;
       try {
-        const mensagens = await this.whatsapp.buscarMensagens(conversa.conversaId, limiteMensagens);
+        const mensagens: MensagemChatWhatsApp[] = [];
+        for (const idWhatsApp of conversa.idsWhatsApp ?? [conversa.conversaId]) {
+          mensagens.push(...await this.whatsapp.buscarMensagens(idWhatsApp, limiteMensagens));
+        }
         let novas = 0;
         let novaRecebida = false;
         for (const mensagem of mensagens) {

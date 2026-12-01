@@ -129,4 +129,18 @@ create table whatsapp_mensagens (
 create index whatsapp_mensagens_conversa on whatsapp_mensagens (conversa_id, enviada_em desc, id desc);
 `,
   },
+  {
+    versao: 3,
+    nome: 'arquivos do chat do WhatsApp (imagem, áudio, vídeo, documento)',
+    // O arquivo fica no disco do bot (WHATSAPP_MIDIA_DIR); aqui só os dados e a situação.
+    sql: `
+alter table whatsapp_mensagens
+  add column midia_status text check (midia_status in ('pendente', 'disponivel', 'indisponivel', 'grande', 'expirada')),
+  add column midia_arquivo text,
+  add column midia_mime text,
+  add column midia_nome text,
+  add column midia_tamanho bigint check (midia_tamanho is null or midia_tamanho >= 0);
+create index whatsapp_mensagens_midia_guardada on whatsapp_mensagens (enviada_em) where midia_status = 'disponivel';
+`,
+  },
 ];

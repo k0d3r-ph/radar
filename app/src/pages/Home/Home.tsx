@@ -2655,8 +2655,19 @@ export default function Home() {
     },
   ];
 
+  // Disponível em todas as esteiras, mas oculta até o usuário escolher exibi-la.
+  const colunaIdCentral: ColumnDef<LinhaEsteira> = {
+    key: "idCentral",
+    label: "ID Central",
+    defaultWidth: 110,
+    hiddenByDefault: true,
+    render: (empresa) => empresa.idCentral?.trim() || "—",
+    exportValue: (empresa) => empresa.idCentral?.trim() ?? "",
+  };
+
   // Cada esteira mantém suas definições e seu padrão; as demais colunas são opcionais.
   const catalogoColunas = [
+    colunaIdCentral,
     ...colunasEsteiraAtual,
     ...colunasOngoing,
     ...colunasSuspensos,

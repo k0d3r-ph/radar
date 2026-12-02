@@ -281,7 +281,7 @@ export function MidiaMensagem({ mensagem }: Props) {
     return (
       <span className="conversas-midia-erro" role="status">
         <span className="conversas-mensagem-midia">{rotulo}</span>
-        <span className="conversas-mensagem-midia-dica">Recebendo o arquivo…</span>
+        <span className="conversas-mensagem-midia-dica">O arquivo ainda não está no Radar.</span>
         <button type="button" className="conversas-midia-botao" onClick={() => void carregar()} disabled={carregando}>
           <Download size={14} aria-hidden="true" /> {carregando ? "Carregando…" : "Carregar agora"}
         </button>

@@ -24,6 +24,12 @@ export interface VinculoClienteChat {
   contatoNome: string | null;
 }
 
+/**
+ * Status de entrega do WhatsApp: -1 não enviada, 0 enviando (relógio), 1 enviada (✓),
+ * 2 entregue (✓✓), 3 lida (✓✓ azul), 4 áudio ou vídeo reproduzido.
+ */
+export type AckMensagemChat = -1 | 0 | 1 | 2 | 3 | 4;
+
 export interface ConversaChat {
   id: string;
   telefone: string | null;
@@ -31,6 +37,10 @@ export interface ConversaChat {
   ultimaMensagemEm: number | null;
   ultimaMensagemPrevia: string | null;
   ultimaMensagemDeMim: boolean | null;
+  /** Status de entrega da última mensagem, para os tiques na lista. */
+  ultimaMensagemAck?: AckMensagemChat | null;
+  /** Quem enviou a última mensagem pelo Radar; `null` se veio do celular ou do contato. */
+  ultimaMensagemPorNome?: string | null;
   naoLidas: number;
   vinculos: VinculoClienteChat[];
 }
@@ -62,13 +72,44 @@ export interface MensagemChat {
   enviadoPorNome: string | null;
   /** Arquivo da mensagem; `null` em texto e em mensagens gravadas antes dos anexos. */
   midia: MidiaMensagemChat | null;
+  /** Status de entrega das mensagens enviadas; `null` nas recebidas e nas gravadas antes desse registro. */
+  ack?: AckMensagemChat | null;
+  /** Mensagem respondida (citada); ausente ou `null` quando não é resposta. */
+  citada?: CitacaoMensagemChat | null;
+  encaminhada?: boolean;
+  /** Última edição (ms). */
+  editadaEm?: number | null;
+  /** Apagada para todos (ms). O texto original continua visível para a equipe. */
+  apagadaEm?: number | null;
 }
+
+export interface CitacaoMensagemChat {
+  /** Id da citada no Radar; `null` quando ela não está gravada. */
+  id: string | null;
+  tipo: TipoMensagemChat;
+  texto: string;
+  deMim: boolean | null;
+}
+
+/** Prazos do WhatsApp (os mesmos do servidor, em server/src/domain/whatsappChat.ts). */
+export const PRAZO_EDICAO_MS = 15 * 60 * 1000;
+export const PRAZO_APAGAR_PARA_TODOS_MS = 60 * 60 * 60 * 1000;
+export const MAXIMO_DESTINOS_ENCAMINHAR = 5;
 
 export type EventoChat =
   | { tipo: "mensagem"; conversa: ConversaChat; mensagem: MensagemChat }
   | { tipo: "conversa"; conversa: ConversaChat };
 
-async function requisitar<T>(caminho: string, init: RequestInit = {}, padraoErro: string): Promise<T> {
+/**
+ * `erroDoServidor403`: nas ações sobre uma mensagem, o 403 explica a regra ("só quem enviou
+ * pode apagar"), então a mensagem do servidor é mantida.
+ */
+async function requisitar<T>(
+  caminho: string,
+  init: RequestInit = {},
+  padraoErro: string,
+  erroDoServidor403 = false,
+): Promise<T> {
   let resposta: Response;
   try {
     resposta = await fetch(`${WHATSAPP_API_URL}${caminho}`, {
@@ -82,7 +123,9 @@ async function requisitar<T>(caminho: string, init: RequestInit = {}, padraoErro
   }
   const dados = await resposta.json().catch(() => ({}));
   if (!resposta.ok || dados.success !== true) {
-    if (resposta.status === 403) throw new Error("Seu perfil não tem acesso às conversas do WhatsApp.");
+    if (resposta.status === 403 && !(erroDoServidor403 && dados.error)) {
+      throw new Error("Seu perfil não tem acesso às conversas do WhatsApp.");
+    }
     throw new Error(dados.error || padraoErro);
   }
   return dados as T;
@@ -112,10 +155,10 @@ export async function listarMensagensChat(
   return dados.mensagens;
 }
 
-export async function enviarMensagemChat(conversaId: string, texto: string): Promise<MensagemChat> {
+export async function enviarMensagemChat(conversaId: string, texto: string, citadaId?: string): Promise<MensagemChat> {
   const dados = await requisitar<{ mensagem: MensagemChat }>(
     `${caminhoConversa(conversaId)}/mensagens`,
-    { method: "POST", body: JSON.stringify({ texto }) },
+    { method: "POST", body: JSON.stringify({ texto, citadaId }) },
     "Não foi possível enviar a mensagem pelo WhatsApp.",
   );
   return dados.mensagem;
@@ -128,13 +171,56 @@ export interface AnexoChat {
   nome: string;
 }
 
-export async function enviarMidiaChat(conversaId: string, arquivo: AnexoChat, legenda: string): Promise<MensagemChat> {
+export async function enviarMidiaChat(
+  conversaId: string,
+  arquivo: AnexoChat,
+  legenda: string,
+  citadaId?: string,
+): Promise<MensagemChat> {
   const dados = await requisitar<{ mensagem: MensagemChat }>(
     `${caminhoConversa(conversaId)}/midias`,
-    { method: "POST", body: JSON.stringify({ arquivo, legenda }) },
+    { method: "POST", body: JSON.stringify({ arquivo, legenda, citadaId }) },
     "Não foi possível enviar o arquivo pelo WhatsApp.",
   );
   return dados.mensagem;
+}
+
+const caminhoMensagem = (id: string) => `/api/whatsapp/mensagens/${encodeURIComponent(id)}`;
+
+/** Edita texto ou legenda (só quem enviou, até 15 minutos depois do envio). */
+export async function editarMensagemChat(mensagemId: string, texto: string): Promise<MensagemChat> {
+  const dados = await requisitar<{ mensagem: MensagemChat }>(
+    caminhoMensagem(mensagemId),
+    { method: "PATCH", body: JSON.stringify({ texto }) },
+    "Não foi possível editar a mensagem.",
+    true,
+  );
+  return dados.mensagem;
+}
+
+/** Apaga para todos (só quem enviou, dentro do prazo do WhatsApp). */
+export async function apagarMensagemChat(mensagemId: string): Promise<MensagemChat> {
+  const dados = await requisitar<{ mensagem: MensagemChat }>(
+    caminhoMensagem(mensagemId),
+    { method: "DELETE" },
+    "Não foi possível apagar a mensagem.",
+    true,
+  );
+  return dados.mensagem;
+}
+
+export interface ResultadoEncaminhamento {
+  encaminhadas: string[];
+  falhas: { conversaId: string; erro: string }[];
+}
+
+export async function encaminharMensagemChat(mensagemId: string, conversas: string[]): Promise<ResultadoEncaminhamento> {
+  return requisitar<ResultadoEncaminhamento>(
+    `${caminhoMensagem(mensagemId)}/encaminhar`,
+    { method: "POST", body: JSON.stringify({ conversas }) },
+    "Não foi possível encaminhar a mensagem.",
+    true,
+  );
 }
 
 /** Baixa o arquivo de uma mensagem com o token do usuário (a tela exibe como blob). */

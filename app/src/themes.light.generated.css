@@ -1069,6 +1069,84 @@ body.light-theme .conversas-pagina .conversas-midia-botao {
 body.light-theme .conversas-pagina .conversas-midia-botao:hover:not(:disabled) {
     background: #e2e8f0
 }
+body.light-theme .conversas-status-entrega {
+    color: #475569
+}
+body.light-theme .conversas-mensagem.de-mim .conversas-status-entrega {
+    color: #334155
+}
+body.light-theme .conversas-status-entrega.lida,
+body.light-theme .conversas-mensagem.de-mim .conversas-status-entrega.lida {
+    color: #0e79a8
+}
+body.light-theme .conversas-status-entrega.falhou,
+body.light-theme .conversas-mensagem.de-mim .conversas-status-entrega.falhou {
+    color: #e61313
+}
+body.light-theme .conversas-link {
+    color: #0f7eb3
+}
+body.light-theme .conversas-mensagem.de-mim .conversas-link {
+    color: #0f7bb4
+}
+body.light-theme .conversas-acoes-botao {
+    background: #ffffff;
+    color: #0f172a
+}
+body.light-theme .conversas-acoes-menu {
+    border: 1px solid #d5dce5;
+    background: #f8fafc;
+    box-shadow: 0 10px 30px rgba(15, 23, 42, 0.099)
+}
+body.light-theme .conversas-acoes-item {
+    color: #0f172a
+}
+body.light-theme .conversas-acoes-item:hover,
+body.light-theme .conversas-acoes-item:focus-visible {
+    background: #f1f5f9
+}
+body.light-theme .conversas-acoes-item.perigo {
+    color: #e61313
+}
+body.light-theme .conversas-acoes-vazio {
+    color: #475569
+}
+body.light-theme .conversas-mensagem-apagada {
+    color: #eb1313
+}
+body.light-theme .conversas-mensagem.apagada {
+    outline: 1px dashed rgba(248, 113, 113, 0.55)
+}
+body.light-theme .conversas-mensagem.destacada {
+    box-shadow: 0 0 0 3px rgba(250, 204, 21, 0.45)
+}
+body.light-theme .conversas-mensagem.em-edicao {
+    box-shadow: 0 0 0 2px rgba(96, 165, 250, 0.45)
+}
+body.light-theme .conversas-citacao {
+    border-left: 3px solid #4ade80;
+    background: #ffffff
+}
+body.light-theme button.conversas-citacao:hover {
+    background: #ffffff
+}
+body.light-theme .conversas-citacao-autor {
+    color: #11833b
+}
+body.light-theme .conversas-envio-contexto {
+    border-left: 3px solid #4ade80;
+    background: #ffffff;
+    color: #334155
+}
+body.light-theme .conversas-envio-contexto.editando {
+    border-left-color: #60a5fa
+}
+body.light-theme .conversas-envio-contexto.editando .conversas-citacao-autor {
+    color: #1271db
+}
+body.light-theme .conversas-encaminhar-sub {
+    color: #475569
+}
 body.light-theme .conversas-envio {
     border-top: 1px solid #e2e8f0;
     background: #f8fafc
@@ -1186,6 +1264,9 @@ body.light-theme .conversas-modal-vazio {
 }
 body.light-theme .conversas-modal-erro {
     color: #e61313
+}
+body.light-theme .conversas-encaminhar-atual {
+    color: #475569
 }
 
 /* ── pages/Csat/Csat.css ── */

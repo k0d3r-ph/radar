@@ -23,6 +23,31 @@ export interface MensagemChatWhatsApp {
   enviadaEm: number;
   /** Arquivo anexado (imagem, áudio, vídeo, documento, figurinha); ausente em texto. */
   midia?: InfoMidiaWhatsApp | null;
+  /** Status de entrega (só faz sentido nas enviadas pelo número); ver `AckMensagemChat`. */
+  ack?: AckMensagemChat | null;
+  /** Mensagem respondida (citada), quando esta é uma resposta. */
+  citacao?: CitacaoWhatsApp | null;
+  /** Marcada pelo WhatsApp como encaminhada. */
+  encaminhada?: boolean;
+  /** Quando foi editada pela última vez (ms); o texto já é o editado. */
+  editadaEm?: number | null;
+  /**
+   * Apagada para todos: só a recuperação traz assim (o WhatsApp troca o conteúdo por
+   * "mensagem apagada"). Nunca cria mensagem nova, só marca a já gravada.
+   */
+  apagada?: boolean;
+}
+
+/** Mensagem citada numa resposta, como o WhatsApp a informa. */
+export interface CitacaoWhatsApp {
+  /** Id completo (`id._serialized`) quando conhecido, como nas respostas enviadas pelo Radar. */
+  id: string | null;
+  /** Parte final do id da mensagem citada, usada para achá-la entre as gravadas. */
+  idCurto: string | null;
+  tipo: TipoMensagemChat;
+  texto: string;
+  /** Citada era do número do Radar; `null` quando o WhatsApp não informa. */
+  deMim: boolean | null;
 }
 
 /** O que o WhatsApp informa do arquivo antes de baixá-lo. */
@@ -125,13 +150,37 @@ export function validarAnexoEnvio(entrada: unknown): AnexoEnvio {
 }
 
 /**
- * Assinatura das mensagens enviadas pelo Radar, no mesmo formato do WhatsCRM:
- * `*Pedro Henrique:* Olá!`. Sem nome cadastrado, a mensagem sai sem assinatura.
+ * Assinatura das mensagens enviadas pelo Radar: o nome em negrito numa linha e o texto
+ * na linha de baixo (`*Pedro Henrique:*\nOlá!`). Sem nome cadastrado, sai sem assinatura.
  */
 export function assinarMensagem(nome: string | null | undefined, texto: string): string {
   const limpo = (nome || '').replace(/[*\r\n]/g, ' ').replace(/\s+/g, ' ').trim();
   if (!limpo) return texto;
-  return texto ? `*${limpo}:* ${texto}` : `*${limpo}:*`;
+  return texto ? `*${limpo}:*\n${texto}` : `*${limpo}:*`;
+}
+
+/**
+ * Status de entrega do WhatsApp (`ack`): -1 falhou, 0 enviando, 1 enviada (✓),
+ * 2 entregue (✓✓), 3 lida (✓✓ azul), 4 áudio ou vídeo reproduzido.
+ */
+export type AckMensagemChat = -1 | 0 | 1 | 2 | 3 | 4;
+
+/** `null` quando o valor não é um status conhecido. */
+export function normalizarAck(valor: unknown): AckMensagemChat | null {
+  if (valor === null || valor === undefined || valor === '') return null;
+  const numero = Number(valor);
+  return Number.isInteger(numero) && numero >= -1 && numero <= 4 ? (numero as AckMensagemChat) : null;
+}
+
+/**
+ * O status só avança (enviada → entregue → lida), porque os eventos podem chegar fora de
+ * ordem. A falha (-1) só vale enquanto a mensagem não tinha saído do aparelho.
+ */
+export function proximoAck(atual: AckMensagemChat | null, novo: AckMensagemChat | null): AckMensagemChat | null {
+  if (novo === null) return atual;
+  if (atual === null) return novo;
+  if (novo === -1) return atual <= 0 ? -1 : atual;
+  return novo > atual ? novo : atual;
 }
 
 /** Vínculo de um telefone com um contato de cliente do cadastro. */
@@ -272,6 +321,72 @@ export function validarTextoEnvio(texto: unknown): string {
     throw new ErroChatWhatsApp(400, `A mensagem passou de ${TAMANHO_MAXIMO_MENSAGEM_CHAT} caracteres. Divida em partes menores.`);
   }
   return texto.replace(/\s+$/, '');
+}
+
+/** O WhatsApp só deixa editar uma mensagem até 15 minutos depois do envio. */
+export const PRAZO_EDICAO_MS = 15 * 60 * 1000;
+/** Apagar para todos vale até cerca de 2 dias e 12 horas depois do envio. */
+export const PRAZO_APAGAR_PARA_TODOS_MS = 60 * 60 * 60 * 1000;
+/** Destinos por encaminhamento (o WhatsApp limita a 5 conversas por vez). */
+export const MAXIMO_DESTINOS_ENCAMINHAR = 5;
+/** Prévia da lista quando a última mensagem foi apagada para todos. */
+export const PREVIA_MENSAGEM_APAGADA = '🚫 Mensagem apagada';
+
+const TIPOS_EDITAVEIS: ReadonlySet<TipoMensagemChat> = new Set(['texto', 'imagem', 'video', 'documento']);
+
+/** O que as regras de editar e apagar precisam saber da mensagem gravada. */
+export interface MensagemAcaoAutor {
+  deMim: boolean;
+  tipo: TipoMensagemChat;
+  enviadaEm: number;
+  enviadoPorUid: string | null;
+  apagadaEm: number | null;
+}
+
+/**
+ * Só quem enviou a mensagem pelo Radar pode editá-la ou apagá-la, dentro do prazo do
+ * WhatsApp. Mensagens enviadas pelo celular ou por outro sistema não têm autor no Radar.
+ */
+export function verificarAcaoDoAutor(
+  mensagem: MensagemAcaoAutor,
+  uid: string,
+  acao: 'editar' | 'apagar',
+  agora = Date.now(),
+): void {
+  if (!mensagem.deMim || !mensagem.enviadoPorUid) {
+    throw new ErroChatWhatsApp(403, acao === 'editar'
+      ? 'Só dá para editar mensagens enviadas por você pelo Radar.'
+      : 'Só dá para apagar mensagens enviadas por você pelo Radar.');
+  }
+  if (mensagem.enviadoPorUid !== uid) {
+    throw new ErroChatWhatsApp(403, acao === 'editar'
+      ? 'Só quem enviou a mensagem pode editá-la.'
+      : 'Só quem enviou a mensagem pode apagá-la.');
+  }
+  if (mensagem.apagadaEm !== null) {
+    throw new ErroChatWhatsApp(400, 'Esta mensagem já foi apagada.');
+  }
+  if (acao === 'editar') {
+    if (!TIPOS_EDITAVEIS.has(mensagem.tipo)) {
+      throw new ErroChatWhatsApp(400, 'O WhatsApp só permite editar textos e legendas.');
+    }
+    if (agora - mensagem.enviadaEm > PRAZO_EDICAO_MS) {
+      throw new ErroChatWhatsApp(400, 'O WhatsApp só permite editar até 15 minutos depois do envio.');
+    }
+  } else if (agora - mensagem.enviadaEm > PRAZO_APAGAR_PARA_TODOS_MS) {
+    throw new ErroChatWhatsApp(400, 'O prazo do WhatsApp para apagar para todos já passou (cerca de 2 dias e meio).');
+  }
+}
+
+/** Conversas de destino do encaminhamento: de 1 a 5, sem repetição. */
+export function validarDestinosEncaminhar(entrada: unknown): string[] {
+  const lista = Array.isArray(entrada) ? entrada : [];
+  const destinos = [...new Set(lista.filter((d): d is string => typeof d === 'string' && d.trim() !== '').map((d) => d.trim()))];
+  if (destinos.length === 0) throw new ErroChatWhatsApp(400, 'Escolha ao menos uma conversa para encaminhar.');
+  if (destinos.length > MAXIMO_DESTINOS_ENCAMINHAR) {
+    throw new ErroChatWhatsApp(400, `Encaminhe para no máximo ${MAXIMO_DESTINOS_ENCAMINHAR} conversas por vez.`);
+  }
+  return destinos;
 }
 
 export class ErroChatWhatsApp extends Error {

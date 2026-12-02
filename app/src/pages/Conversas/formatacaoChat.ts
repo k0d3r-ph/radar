@@ -1,5 +1,55 @@
-import type { ConversaChat, TipoMensagemChat } from "../../services/conversasWhatsApp";
+import {
+  PRAZO_APAGAR_PARA_TODOS_MS,
+  PRAZO_EDICAO_MS,
+  type AckMensagemChat,
+  type CitacaoMensagemChat,
+  type ConversaChat,
+  type MensagemChat,
+  type TipoMensagemChat,
+} from "../../services/conversasWhatsApp";
 import { formatarTelefoneExibicao } from "../../utils/telefone";
+
+const ASSINATURA_NO_INICIO = /^\*([^*\n]{1,80}):\*\s*/;
+
+/**
+ * Autor e texto curto de uma mensagem citada (numa resposta ou na barra "Respondendo").
+ * O autor sai da assinatura "*Nome:*" quando a mensagem foi enviada pelo número; sem ela,
+ * "Você" para o número e o nome do contato para ele.
+ */
+export function resumoCitacao(
+  citada: Pick<CitacaoMensagemChat, "tipo" | "texto" | "deMim">,
+  nomeContato: string,
+): { autor: string; texto: string } {
+  const assinatura = ASSINATURA_NO_INICIO.exec(citada.texto);
+  const corpo = semFormatacaoWhatsApp(
+    (assinatura ? citada.texto.slice(assinatura[0].length) : citada.texto).replace(/\s+/g, " ").trim(),
+  );
+  const rotulo = citada.tipo === "texto" ? "" : ROTULO_TIPO_MENSAGEM[citada.tipo];
+  const texto = (rotulo && corpo ? `${rotulo}: ${corpo}` : rotulo || corpo || "Mensagem").slice(0, 160);
+  const nomeAssinatura = assinatura?.[1].trim() || "";
+  const autor = citada.deMim === false
+    ? nomeContato
+    : nomeAssinatura || (citada.deMim ? "Você" : "Mensagem respondida");
+  return { autor, texto };
+}
+
+const TIPOS_EDITAVEIS = new Set<TipoMensagemChat>(["texto", "imagem", "video", "documento"]);
+
+/**
+ * Ações que a pessoa pode fazer numa mensagem, com as mesmas regras do servidor: editar e
+ * apagar só as próprias mensagens enviadas pelo Radar, dentro do prazo do WhatsApp.
+ */
+export function acoesPermitidas(mensagem: MensagemChat, uid: string | null, agora: number) {
+  const apagada = !!mensagem.apagadaEm;
+  const minha = mensagem.deMim && !!uid && mensagem.enviadoPorUid === uid;
+  return {
+    responder: !apagada,
+    encaminhar: !apagada,
+    copiar: !!mensagem.texto,
+    editar: minha && !apagada && TIPOS_EDITAVEIS.has(mensagem.tipo) && agora - mensagem.enviadaEm <= PRAZO_EDICAO_MS,
+    apagar: minha && !apagada && agora - mensagem.enviadaEm <= PRAZO_APAGAR_PARA_TODOS_MS,
+  };
+}
 
 const FUSO = "America/Sao_Paulo";
 
@@ -107,6 +157,33 @@ export function removerAssinaturaPrevia(previa: string): string {
   const resto = previa.slice(rotulo.length + 2).replace(/^\*[^*\n]{1,80}:\*\s?/, "");
   return resto ? `${rotulo}: ${resto}` : rotulo;
 }
+
+/** Nome da assinatura "*Nome:*" no começo da prévia (também depois do rótulo de arquivo). */
+export function autorDaPrevia(previa: string | null): string | null {
+  if (!previa) return null;
+  const rotulo = Object.values(ROTULO_PREVIA_MIDIA).find((r) => previa.startsWith(`${r}: `));
+  const resto = rotulo ? previa.slice(rotulo.length + 2) : previa;
+  const nome = /^\*([^*\n]{1,80}):\*/.exec(resto)?.[1].trim();
+  return nome || null;
+}
+
+/**
+ * Quem enviou a última mensagem da conversa, para a prévia da lista: o autor registrado pelo
+ * Radar, senão o nome da assinatura (enviada por outro sistema com o mesmo padrão), senão "Você".
+ */
+export function autorUltimaMensagem(conversa: Pick<ConversaChat, "ultimaMensagemPorNome" | "ultimaMensagemPrevia">): string {
+  return conversa.ultimaMensagemPorNome?.trim() || autorDaPrevia(conversa.ultimaMensagemPrevia) || "Você";
+}
+
+/** Texto do status de entrega, para leitores de tela e para a dica ao passar o mouse. */
+export const ROTULO_ACK: Record<AckMensagemChat, string> = {
+  [-1]: "Não enviada",
+  0: "Enviando",
+  1: "Enviada",
+  2: "Entregue",
+  3: "Lida",
+  4: "Reproduzida",
+};
 
 /** Rótulos que o servidor põe na prévia de mensagens com arquivo (ver previaMensagem). */
 const ROTULO_PREVIA_MIDIA = {

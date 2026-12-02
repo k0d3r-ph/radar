@@ -13,21 +13,35 @@ A tela **Conversas** (`/conversas`) permite que master e treinadores leiam e res
 - Ao conectar ou reconectar, o bot busca as últimas 30 mensagens das 30 conversas mais recentes para cobrir o período em que ficou fora. Só quando essa recuperação traz mensagem recebida nova as não lidas passam a seguir o contador do WhatsApp.
 - Conversas `@lid` (identificador novo do WhatsApp) têm o telefone resolvido pelo próprio WhatsApp; se ele não informar, a conversa aparece sem telefone e não pode ser vinculada.
 - O WhatsApp Web pode manter, para o mesmo contato, uma conversa antiga pelo telefone (`@c.us`) e outra pelo `@lid`. Quando o WhatsApp informa o `@lid` de um número, o Radar usa sempre o `@lid` como id da conversa: as duas viram uma só, e a recuperação lê o histórico de ambas.
-- Toda mensagem enviada pelo Radar sai assinada como no WhatsCRM: `*Pedro Henrique:* Olá!` (nome do cadastro em `usuarios`; sem nome, sai sem assinatura). Nos anexos, a assinatura vai na legenda. No Radar a assinatura é escondida na bolha, porque o rodapé já mostra "por Pedro Henrique".
-- O chat mostra a formatação do WhatsApp (*negrito*, _itálico_, ~riscado~).
+- Toda mensagem enviada pelo Radar sai assinada, com o nome em negrito numa linha e o texto na linha de baixo: `*Pedro Henrique:*` + quebra de linha + `Olá!` (nome do cadastro em `usuarios`; sem nome, sai sem assinatura). Nos anexos, a assinatura vai na legenda. No Radar a assinatura é escondida na bolha, porque o rodapé já mostra "por Pedro Henrique". Mensagens antigas no formato `*Nome:* texto` (mesma linha) continuam sendo reconhecidas.
+- Na lista de conversas, a prévia de uma mensagem enviada mostra quem a enviou: o autor registrado pelo Radar; se ela saiu de outro sistema com a mesma assinatura (WhatsCRM), o nome da assinatura; senão, "Você" (celular).
+- **Entrega e leitura (tiques):** o bot escuta o evento `message_ack` e guarda o status em `whatsapp_mensagens.ack` (migração 4): `-1` não enviada, `0` enviando (relógio), `1` enviada (✓), `2` entregue (✓✓), `3` lida (✓✓ azul), `4` áudio/vídeo reproduzido. O status só avança, nunca volta (a falha só vale antes de a mensagem sair do aparelho). A tela recebe a mudança pelo socket e mostra os tiques na bolha e na prévia da lista, com o texto do status para leitores de tela e na dica do mouse. A conversa guarda o id da última mensagem (`whatsapp_conversas.ultima_mensagem_id`) para a lista mostrar o autor e o status dela. Se o contato desligou a confirmação de leitura, o WhatsApp não informa "lida", e o Radar fica em "entregue", como no celular. Mensagens gravadas antes da migração 4 ficam sem tiques até receberem uma nova confirmação.
+- O chat mostra a formatação do WhatsApp (*negrito*, _itálico_, ~riscado~) e transforma endereços (`https://…`, `http://…` e `www.…`) em links que abrem em outra aba. A pontuação que fecha a frase não entra no link, e nada é interpretado como HTML.
 
 ## Arquivos (imagem, áudio, vídeo, documento, figurinha)
 
-- **Receber:** ao gravar uma mensagem nova com arquivo, o bot baixa o arquivo do WhatsApp (um por vez, em fila) e guarda em `WHATSAPP_MIDIA_DIR` (volume `whatsapp-midia` no Docker). O nome em disco é o hash do id da mensagem; nada do contato aparece no caminho. A situação fica em `whatsapp_mensagens.midia_status` (migração 3):
-  - `pendente`: ainda baixando (a tela mostra "Recebendo o arquivo…" e um botão para carregar na hora);
+- **Receber:** ao gravar uma mensagem nova com arquivo, o bot baixa o arquivo do WhatsApp (um por vez, em fila, com tempo limite de 45 s por arquivo) e guarda em `WHATSAPP_MIDIA_DIR` (volume `whatsapp-midia` no Docker). O nome em disco é o hash do id da mensagem; nada do contato aparece no caminho. A situação fica em `whatsapp_mensagens.midia_status` (migração 3):
+  - `pendente`: ainda não guardado (a tela mostra "O arquivo ainda não está no Radar." e um botão para carregar na hora);
   - `disponivel`: guardado;
   - `indisponivel`: o WhatsApp não entregou (a tela oferece "Tentar de novo", que busca de novo no WhatsApp);
   - `grande`: acima de 25 MB, fica só no celular;
   - `expirada`: apagado depois de 90 dias.
+- **Recuperação:** a mídia trazida pela recuperação após conectar só é baixada sozinha se tiver até 3 dias. A mais antiga costuma não estar mais nos servidores do WhatsApp e cada tentativa prendia a fila até o tempo limite (log "Tempo limite ao baixar o arquivo do WhatsApp"); ela fica `pendente` até alguém abrir na conversa. Dois pedidos do mesmo arquivo ao mesmo tempo (fila e tela) fazem um único download.
 - **Ver:** imagem, figurinha e áudio carregam sozinhos; vídeo e documento só quando a pessoa pede. A tela baixa o arquivo com o token do usuário (`GET /api/whatsapp/midias/:mensagemId`) e mostra como blob.
 - **Enviar:** botão de anexo ou print colado (Ctrl+V) no campo da mensagem, até 16 MB, com legenda opcional. JPEG, PNG, WEBP e MP4 vão como mídia; o resto (PDF, planilhas, áudio etc.) vai como documento. A cópia enviada é guardada na hora, sem baixar de novo.
 - **Guarda:** a cada 12 horas (e ao iniciar) o bot apaga os arquivos de mensagens com mais de 90 dias. A mensagem e a legenda continuam no histórico.
 - Mensagens gravadas antes da migração 3 continuam só com o rótulo ("abra no celular para ver").
+
+## Responder, encaminhar, copiar, editar e apagar
+
+As ações ficam no menu de cada bolha: a setinha que aparece ao passar o mouse (sempre visível em telas de toque), o teclado (Tab até a setinha e Enter) ou o **botão direito** sobre a bolha, que abre o mesmo menu na posição do cursor. Com texto selecionado ou sobre um link, o botão direito mantém o menu do navegador, para copiar o trecho ou o endereço. Os dados ficam em `whatsapp_mensagens` (migração 5).
+
+- **Responder citando:** a resposta sai citando a mensagem no WhatsApp do cliente. A citação aparece no topo da bolha (autor e começo do texto); clicar nela rola até a mensagem respondida e a destaca. Respostas do contato são ligadas à mensagem gravada pelo final do id que o WhatsApp informa (`quotedStanzaID`); se a citada não estiver no Radar, aparece o que o WhatsApp mandou, sem o link. Em mensagens com arquivo, o texto citado é a legenda (o `body` do WhatsApp é a miniatura).
+- **Encaminhar:** para até 5 conversas do Radar por vez (só as que aparecem na lista; no modo "só clientes", só clientes). Cada destino é tentado mesmo que outro falhe, e a tela diz quais não foram. Como o WhatsApp não devolve a mensagem criada, quem encaminhou fica guardado por 60 s e é ligado à mensagem encaminhada quando ela chega pelo evento. A bolha mostra "Encaminhada".
+- **Copiar texto:** copia o texto sem a assinatura.
+- **Editar:** só quem enviou a mensagem pelo Radar (`enviado_por_uid`), nem o master edita a de outra pessoa, e até 15 minutos depois do envio (prazo do WhatsApp). Textos e legendas; áudio e figurinha não. O campo de mensagem passa a mostrar o texto ("Editando sua mensagem"; Enter salva, Esc cancela) e o novo texto sai com a mesma assinatura. A bolha mostra "Editada". Edições do contato (evento `message_edit`) também atualizam a bolha e a prévia; a recuperação traz edições feitas com o bot fora.
+- **Apagar para todos:** mesma regra de autor, até cerca de 2 dias e meio (60 h) depois do envio, com confirmação. O cliente passa a ver "Mensagem apagada". **No Radar o texto continua visível para a equipe**, com a marca "Apagada para todos" ou, quando foi o contato que apagou (evento `message_revoke_everyone`), "Apagada pelo contato"; a prévia da lista mostra "🚫 Mensagem apagada". O bot não usa `Message.delete(true)` da biblioteca: fora do prazo ela apaga só no aparelho do Radar sem avisar. Aqui a recusa do WhatsApp vira erro e nada é marcado.
+- Mensagens enviadas pelo celular ou por outro sistema não têm autor no Radar e não podem ser editadas nem apagadas por ele. Responder, encaminhar e copiar valem para todas.
 
 ## Rotas (processo do bot, só `master` e `treinador`)
 
@@ -35,9 +49,12 @@ A tela **Conversas** (`/conversas`) permite que master e treinadores leiam e res
 |---|---|
 | `GET /api/whatsapp/conversas[?recarregar=1]` | Lista (até 300), com `vinculos` do cadastro |
 | `GET /api/whatsapp/conversas/:id/mensagens[?antesEm=&antesId=]` | 50 mensagens por página, da mais recente para trás |
-| `POST /api/whatsapp/conversas/:id/mensagens` `{ texto }` | Envia texto e registra quem enviou |
+| `POST /api/whatsapp/conversas/:id/mensagens` `{ texto, citadaId? }` | Envia texto e registra quem enviou; com `citadaId`, responde citando |
 | `POST /api/whatsapp/conversas/:id/lida` | Zera as não lidas no Radar (não marca como lida no celular) |
-| `POST /api/whatsapp/conversas/:id/midias` `{ arquivo: { base64, mime, nome }, legenda }` | Envia um arquivo (até 16 MB) |
+| `POST /api/whatsapp/conversas/:id/midias` `{ arquivo: { base64, mime, nome }, legenda, citadaId? }` | Envia um arquivo (até 16 MB) |
+| `PATCH /api/whatsapp/mensagens/:mensagemId` `{ texto }` | Edita (só quem enviou, até 15 min) |
+| `DELETE /api/whatsapp/mensagens/:mensagemId` | Apaga para todos (só quem enviou, até 60 h); o texto fica no Radar com a marca |
+| `POST /api/whatsapp/mensagens/:mensagemId/encaminhar` `{ conversas: [ids] }` | Encaminha para até 5 conversas; responde `{ encaminhadas, falhas }` |
 | `GET /api/whatsapp/midias/:mensagemId` | Conteúdo do arquivo de uma mensagem (baixa do WhatsApp na hora se ainda não estiver guardado) |
 
 O socket do bot (já restrito a master e treinador) emite `whatsapp-chat` com `{ tipo: 'mensagem', conversa, mensagem }` ou `{ tipo: 'conversa', conversa }`.
@@ -67,9 +84,9 @@ O socket do bot (já restrito a master e treinador) emite `whatsapp-chat` com `{
 
 ## Validação
 
-`npm run test:whatsapp-chat` (regras de telefone e tipos, gravação sem duplicar, não lidas, autor, paginação, recuperação, modo só clientes, bloqueio de envios, assinatura, arquivos recebidos e enviados, limites e guarda de 90 dias) e `npm run test:postgres` (migrações).
+`npm run test:whatsapp-chat` (regras de telefone e tipos, gravação sem duplicar, não lidas, autor, paginação, recuperação, modo só clientes, bloqueio de envios, assinatura, arquivos recebidos e enviados, limites e guarda de 90 dias, tiques de entrega e autor na lista, download da recuperação, responder citando, editar, apagar e encaminhar com as regras de autor e prazo) e `npm run test:postgres` (migrações).
 
 ## Publicação
 
-- Reconstruir **API e bot** (`docker compose up -d --build`): a migração 3 roda sozinha e o volume `whatsapp-midia` é criado pelo `docker-compose.yml`.
+- Reconstruir **API e bot** (`docker compose up -d --build`): as migrações 3, 4 e 5 rodam sozinhas e o volume `whatsapp-midia` é criado pelo `docker-compose.yml`.
 - Se houver proxy (nginx ou similar) na frente do bot, o limite do corpo da requisição precisa aceitar anexos de 16 MB em base64 (cerca de 22 MB): por exemplo `client_max_body_size 25m;`. Sem isso, o envio de arquivos maiores falha com erro 413.

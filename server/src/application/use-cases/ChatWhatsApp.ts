@@ -1,5 +1,10 @@
 import type { ArmazenamentoMidiaChat } from '../../domain/interfaces/ArmazenamentoMidiaChat.js';
-import type { IWhatsAppChat } from '../../domain/interfaces/IWhatsAppChat.js';
+import type {
+  ConfirmacaoMensagemWhatsApp,
+  EdicaoMensagemWhatsApp,
+  IWhatsAppChat,
+  OpcoesEnvioWhatsApp,
+} from '../../domain/interfaces/IWhatsAppChat.js';
 import type {
   AutorEnvioChat,
   ConversaChatRegistro,
@@ -17,7 +22,9 @@ import {
   ehConversaIndividual,
   extensaoMidia,
   validarAnexoEnvio,
+  validarDestinosEncaminhar,
   validarTextoEnvio,
+  verificarAcaoDoAutor,
   type IndiceTelefonesClientes,
   type MensagemChatWhatsApp,
   type VinculoClienteChat,
@@ -52,6 +59,28 @@ const TENTATIVAS_RECUPERACAO = 3;
 const UM_DIA_MS = 24 * 60 * 60 * 1000;
 /** De quanto em quanto tempo procura arquivos vencidos para apagar. */
 const INTERVALO_LIMPEZA_MIDIA_MS = 12 * 60 * 60 * 1000;
+/**
+ * A confirmação de envio pode chegar antes de a mensagem ser gravada (os dois eventos do
+ * WhatsApp correm em paralelo): tenta de novo uma vez depois dessa espera.
+ */
+const ESPERA_CONFIRMACAO_SEM_MENSAGEM_MS = 3_000;
+/**
+ * A recuperação após conectar só baixa sozinha a mídia desses últimos dias. A antiga costuma
+ * não estar mais nos servidores do WhatsApp e cada tentativa prende a fila até o tempo
+ * limite, atrasando os arquivos novos; ela fica para quando alguém pedir na conversa.
+ */
+const JANELA_DOWNLOAD_RECUPERACAO_MS = 3 * 24 * 60 * 60 * 1000;
+/**
+ * O WhatsApp não devolve a mensagem criada ao encaminhar: ela chega depois pelo evento de
+ * mensagem nova. Quem encaminhou fica guardado por esse tempo para ser ligado a ela.
+ */
+const ESPERA_AUTOR_ENCAMINHAMENTO_MS = 60_000;
+
+/** Resultado do encaminhamento por conversa de destino. */
+export interface ResultadoEncaminhamento {
+  encaminhadas: string[];
+  falhas: { conversaId: string; erro: string }[];
+}
 
 /** Arquivo pronto para a tela baixar. */
 export interface ArquivoChat {
@@ -68,6 +97,10 @@ export class ChatWhatsApp {
   private readonly ouvintes: ((evento: EventoChat) => void)[] = [];
   /** Downloads de arquivos em fila: um por vez, para não pesar no Chromium do bot. */
   private filaDownloads: Promise<unknown> = Promise.resolve();
+  /** Download em andamento por mensagem: a fila e um pedido da tela não baixam o mesmo arquivo duas vezes. */
+  private readonly downloadsEmAndamento = new Map<string, Promise<MidiaGuardadaChat | null>>();
+  /** Quem encaminhou para cada conversa, esperando a mensagem encaminhada chegar (em ordem). */
+  private readonly encaminhamentosPendentes = new Map<string, { autor: AutorEnvioChat; ate: number }[]>();
 
   constructor(
     private readonly repositorio: RepositorioChatWhatsApp,
@@ -80,8 +113,23 @@ export class ChatWhatsApp {
   /** Liga o chat aos eventos do WhatsApp. Chamar uma vez, na inicialização do processo. */
   iniciar(): void {
     this.whatsapp.onMensagem((mensagem) => {
-      this.registrar(mensagem, { contarNaoLida: true }).catch((erro) => {
+      this.registrarEmTempoReal(mensagem).catch((erro) => {
         console.error('[Chat WhatsApp] Falha ao gravar mensagem:', erro);
+      });
+    });
+    this.whatsapp.onConfirmacao((confirmacao) => {
+      this.registrarConfirmacao(confirmacao).catch((erro) => {
+        console.error('[Chat WhatsApp] Falha ao gravar a confirmação de entrega:', erro);
+      });
+    });
+    this.whatsapp.onEdicao((edicao) => {
+      this.registrarEdicao(edicao).catch((erro) => {
+        console.error('[Chat WhatsApp] Falha ao gravar a edição da mensagem:', erro);
+      });
+    });
+    this.whatsapp.onApagada((mensagemId) => {
+      this.registrarApagada(mensagemId).catch((erro) => {
+        console.error('[Chat WhatsApp] Falha ao marcar a mensagem como apagada:', erro);
       });
     });
     // Logo após conectar o WhatsApp Web ainda sincroniza as conversas: espera e tenta de novo se falhar.
@@ -123,12 +171,34 @@ export class ChatWhatsApp {
     return { ...conversa, vinculos: indice.vinculos(conversa.telefone) };
   }
 
+  /** Mensagem do evento do WhatsApp: a encaminhada pelo Radar ganha o autor de quem encaminhou. */
+  async registrarEmTempoReal(mensagem: MensagemChatWhatsApp): Promise<'ignorada' | 'nova' | 'existente'> {
+    const autor = mensagem.deMim && mensagem.encaminhada ? this.retirarAutorEncaminhamento(mensagem.conversaId) : undefined;
+    return this.registrar(mensagem, { contarNaoLida: true, autor });
+  }
+
+  private retirarAutorEncaminhamento(conversaId: string): AutorEnvioChat | undefined {
+    const fila = this.encaminhamentosPendentes.get(conversaId);
+    if (!fila) return undefined;
+    const agora = Date.now();
+    while (fila.length > 0 && fila[0].ate < agora) fila.shift();
+    const proximo = fila.shift();
+    if (fila.length === 0) this.encaminhamentosPendentes.delete(conversaId);
+    return proximo?.autor;
+  }
+
   /** Grava a mensagem e avisa as telas. */
   async registrar(
     mensagem: MensagemChatWhatsApp,
-    opcoes: { contarNaoLida: boolean; autor?: AutorEnvioChat; avisar?: boolean },
+    opcoes: { contarNaoLida: boolean; autor?: AutorEnvioChat; avisar?: boolean; baixarArquivo?: boolean },
   ): Promise<'ignorada' | 'nova' | 'existente'> {
     if (!ehConversaIndividual(mensagem.conversaId)) return 'ignorada';
+    // Apagada para todos enquanto o processo estava fora: só marca a que já estava gravada.
+    if (mensagem.apagada) {
+      const apagada = await this.repositorio.marcarApagada(mensagem.id, Date.now());
+      if (apagada && opcoes.avisar !== false) await this.avisarMensagem(apagada);
+      return apagada ? 'existente' : 'ignorada';
+    }
     const indice = await this.indice.obter();
     if (this.opcoes.somenteClientes && indice.vinculos(mensagem.telefone).length === 0) return 'ignorada';
 
@@ -137,8 +207,41 @@ export class ChatWhatsApp {
     if ((resultado.nova || opcoes.autor) && opcoes.avisar !== false) {
       this.emitir({ tipo: 'mensagem', conversa: this.decorar(resultado.conversa, indice), mensagem: resultado.mensagem });
     }
-    if (resultado.nova && resultado.mensagem.midia?.status === 'pendente') this.agendarDownload(resultado.mensagem.id);
+    if (resultado.nova && resultado.mensagem.midia?.status === 'pendente' && opcoes.baixarArquivo !== false) {
+      this.agendarDownload(resultado.mensagem.id);
+    }
     return resultado.nova ? 'nova' : 'existente';
+  }
+
+  /**
+   * Avança o status de entrega (✓, ✓✓, lida) e avisa as telas. Sem a mensagem gravada
+   * ainda, tenta de novo uma vez; se continuar sem ela, a recuperação corrige depois.
+   */
+  async registrarConfirmacao(
+    { mensagemId, ack }: ConfirmacaoMensagemWhatsApp,
+    esperaSemMensagemMs = ESPERA_CONFIRMACAO_SEM_MENSAGEM_MS,
+  ): Promise<MensagemChatRegistro | null> {
+    let atualizada = await this.repositorio.atualizarAck(mensagemId, ack);
+    if (!atualizada && esperaSemMensagemMs > 0 && !(await this.repositorio.obterMensagem(mensagemId))) {
+      await new Promise((resolve) => setTimeout(resolve, esperaSemMensagemMs));
+      atualizada = await this.repositorio.atualizarAck(mensagemId, ack);
+    }
+    if (atualizada) await this.avisarMensagem(atualizada);
+    return atualizada;
+  }
+
+  /** Texto editado no WhatsApp (pelo contato, pelo celular ou pelo Radar). */
+  async registrarEdicao({ mensagemId, texto, editadaEm }: EdicaoMensagemWhatsApp): Promise<MensagemChatRegistro | null> {
+    const atualizada = await this.repositorio.registrarEdicao(mensagemId, texto, editadaEm);
+    if (atualizada) await this.avisarMensagem(atualizada);
+    return atualizada;
+  }
+
+  /** Apagada para todos: o texto continua guardado e a tela mostra a marca. */
+  async registrarApagada(mensagemId: string): Promise<MensagemChatRegistro | null> {
+    const atualizada = await this.repositorio.marcarApagada(mensagemId, Date.now());
+    if (atualizada) await this.avisarMensagem(atualizada);
+    return atualizada;
   }
 
   private agendarDownload(mensagemId: string): void {
@@ -156,7 +259,17 @@ export class ChatWhatsApp {
    * Baixa e guarda o arquivo da mensagem. Sem efeito se já estiver guardado, grande demais
    * ou vencido; com o WhatsApp desconectado, fica pendente para a próxima tentativa.
    */
-  async baixarMidia(mensagemId: string): Promise<MidiaGuardadaChat | null> {
+  baixarMidia(mensagemId: string): Promise<MidiaGuardadaChat | null> {
+    const emAndamento = this.downloadsEmAndamento.get(mensagemId);
+    if (emAndamento) return emAndamento;
+    const download = this.executarDownload(mensagemId).finally(() => {
+      this.downloadsEmAndamento.delete(mensagemId);
+    });
+    this.downloadsEmAndamento.set(mensagemId, download);
+    return download;
+  }
+
+  private async executarDownload(mensagemId: string): Promise<MidiaGuardadaChat | null> {
     const atual = await this.repositorio.obterMidia(mensagemId);
     if (!atual || (atual.status !== 'pendente' && atual.status !== 'indisponivel')) return atual;
     if (!this.whatsapp.estaConectado()) return atual;
@@ -165,7 +278,8 @@ export class ChatWhatsApp {
     try {
       arquivo = await this.whatsapp.baixarMidia(mensagemId);
     } catch (erro) {
-      console.warn('[Chat WhatsApp] O WhatsApp não entregou o arquivo da mensagem:', erro);
+      const motivo = erro instanceof Error ? erro.message : String(erro);
+      console.warn(`[Chat WhatsApp] O WhatsApp não entregou o arquivo da mensagem ${mensagemId}: ${motivo}`);
     }
     let atualizada: MensagemChatRegistro | null;
     if (!arquivo || arquivo.dados.length === 0) {
@@ -271,13 +385,49 @@ export class ChatWhatsApp {
     return this.repositorio.listarMensagens(conversaId, LIMITE_MENSAGENS_PAGINA, antes);
   }
 
-  async enviar(conversaId: string, texto: unknown, autor: AutorEnvioChat): Promise<MensagemChatRegistro> {
-    const conteudo = validarTextoEnvio(texto);
-    await this.conversaExistente(conversaId);
+  private exigirConectado(): void {
     if (!this.whatsapp.estaConectado()) {
       throw new ErroChatWhatsApp(503, 'O WhatsApp está desconectado. Conecte o número na tela WhatsApp e tente de novo.');
     }
-    const enviada = await this.whatsapp.enviarTexto(conversaId, assinarMensagem(autor.nome, conteudo));
+  }
+
+  /** A mensagem respondida precisa ser da mesma conversa. */
+  private async mensagemCitada(conversaId: string, citadaId: unknown): Promise<MensagemChatRegistro | null> {
+    if (citadaId === undefined || citadaId === null || citadaId === '') return null;
+    const citada = typeof citadaId === 'string' ? await this.repositorio.obterMensagem(citadaId) : null;
+    if (!citada || citada.conversaId !== conversaId) {
+      throw new ErroChatWhatsApp(400, 'A mensagem respondida não foi encontrada nesta conversa. Cancele a resposta e tente de novo.');
+    }
+    return citada;
+  }
+
+  /** A citação da resposta enviada vem do que o Radar já tem gravado (mais completo que o WhatsApp). */
+  private comCitacao(enviada: MensagemChatWhatsApp, citada: MensagemChatRegistro | null): MensagemChatWhatsApp {
+    if (!citada) return enviada;
+    return {
+      ...enviada,
+      citacao: { id: citada.id, idCurto: null, tipo: citada.tipo, texto: citada.texto, deMim: citada.deMim },
+    };
+  }
+
+  /** Mensagem gravada de uma conversa que a pessoa pode ver. */
+  private async mensagemExistente(mensagemId: string): Promise<MensagemChatRegistro> {
+    const mensagem = await this.repositorio.obterMensagem(mensagemId);
+    if (!mensagem) throw new ErroChatWhatsApp(404, 'Mensagem não encontrada. Atualize a conversa.');
+    await this.conversaExistente(mensagem.conversaId);
+    return mensagem;
+  }
+
+  async enviar(conversaId: string, texto: unknown, autor: AutorEnvioChat, citadaId?: unknown): Promise<MensagemChatRegistro> {
+    const conteudo = validarTextoEnvio(texto);
+    await this.conversaExistente(conversaId);
+    const citada = await this.mensagemCitada(conversaId, citadaId);
+    this.exigirConectado();
+    const opcoesEnvio: OpcoesEnvioWhatsApp = citada ? { citadaId: citada.id } : {};
+    const enviada = this.comCitacao(
+      await this.whatsapp.enviarTexto(conversaId, assinarMensagem(autor.nome, conteudo), opcoesEnvio),
+      citada,
+    );
     const resultado = await this.repositorio.registrarMensagem(enviada, { contarNaoLida: false, autor });
     const indice = await this.indice.obter();
     this.emitir({ tipo: 'mensagem', conversa: this.decorar(resultado.conversa, indice), mensagem: resultado.mensagem });
@@ -285,17 +435,26 @@ export class ChatWhatsApp {
   }
 
   /** Envia um arquivo (com legenda opcional) e guarda a cópia para exibir no Radar. */
-  async enviarMidia(conversaId: string, arquivo: unknown, legenda: unknown, autor: AutorEnvioChat): Promise<MensagemChatRegistro> {
+  async enviarMidia(
+    conversaId: string,
+    arquivo: unknown,
+    legenda: unknown,
+    autor: AutorEnvioChat,
+    citadaId?: unknown,
+  ): Promise<MensagemChatRegistro> {
     const anexo = validarAnexoEnvio(arquivo);
     const textoLegenda = typeof legenda === 'string' ? legenda.trim() : '';
     if (textoLegenda.length > TAMANHO_MAXIMO_MENSAGEM_CHAT) {
       throw new ErroChatWhatsApp(400, `A legenda passou de ${TAMANHO_MAXIMO_MENSAGEM_CHAT} caracteres. Divida em partes menores.`);
     }
     await this.conversaExistente(conversaId);
-    if (!this.whatsapp.estaConectado()) {
-      throw new ErroChatWhatsApp(503, 'O WhatsApp está desconectado. Conecte o número na tela WhatsApp e tente de novo.');
-    }
-    const enviada = await this.whatsapp.enviarMidia(conversaId, anexo, assinarMensagem(autor.nome, textoLegenda));
+    const citada = await this.mensagemCitada(conversaId, citadaId);
+    this.exigirConectado();
+    const opcoesEnvio: OpcoesEnvioWhatsApp = citada ? { citadaId: citada.id } : {};
+    const enviada = this.comCitacao(
+      await this.whatsapp.enviarMidia(conversaId, anexo, assinarMensagem(autor.nome, textoLegenda), opcoesEnvio),
+      citada,
+    );
     const resultado = await this.repositorio.registrarMensagem(
       { ...enviada, midia: enviada.midia ?? { mime: anexo.mime, nome: anexo.nome, tamanho: anexo.tamanho } },
       { contarNaoLida: false, autor },
@@ -315,6 +474,65 @@ export class ChatWhatsApp {
     const indice = await this.indice.obter();
     this.emitir({ tipo: 'mensagem', conversa: this.decorar(resultado.conversa, indice), mensagem });
     return mensagem;
+  }
+
+  /**
+   * Edita texto ou legenda de uma mensagem enviada pela própria pessoa, dentro dos 15 minutos
+   * do WhatsApp. A assinatura continua com o nome de quem enviou.
+   */
+  async editar(mensagemId: string, texto: unknown, autor: AutorEnvioChat): Promise<MensagemChatRegistro> {
+    const conteudo = validarTextoEnvio(texto);
+    const mensagem = await this.mensagemExistente(mensagemId);
+    verificarAcaoDoAutor(mensagem, autor.uid, 'editar');
+    this.exigirConectado();
+    const novoTexto = assinarMensagem(mensagem.enviadoPorNome ?? autor.nome, conteudo);
+    await this.whatsapp.editarMensagem(mensagemId, novoTexto);
+    const atualizada = await this.repositorio.registrarEdicao(mensagemId, novoTexto, Date.now());
+    if (atualizada) await this.avisarMensagem(atualizada);
+    return atualizada ?? (await this.mensagemExistente(mensagemId));
+  }
+
+  /** Apaga para todos uma mensagem enviada pela própria pessoa; o Radar guarda o texto com a marca. */
+  async apagar(mensagemId: string, autor: AutorEnvioChat): Promise<MensagemChatRegistro> {
+    const mensagem = await this.mensagemExistente(mensagemId);
+    verificarAcaoDoAutor(mensagem, autor.uid, 'apagar');
+    this.exigirConectado();
+    await this.whatsapp.apagarParaTodos(mensagemId);
+    const atualizada = await this.repositorio.marcarApagada(mensagemId, Date.now());
+    if (atualizada) await this.avisarMensagem(atualizada);
+    return atualizada ?? (await this.mensagemExistente(mensagemId));
+  }
+
+  /**
+   * Encaminha a mensagem para até 5 conversas do Radar. Cada destino é tentado mesmo que
+   * outro falhe; o resultado diz quais foram e quais não.
+   */
+  async encaminhar(mensagemId: string, destinos: unknown, autor: AutorEnvioChat): Promise<ResultadoEncaminhamento> {
+    const conversas = validarDestinosEncaminhar(destinos);
+    const mensagem = await this.mensagemExistente(mensagemId);
+    if (mensagem.apagadaEm !== null) throw new ErroChatWhatsApp(400, 'Mensagem apagada não pode ser encaminhada.');
+    for (const conversaId of conversas) await this.conversaExistente(conversaId);
+    this.exigirConectado();
+
+    const resultado: ResultadoEncaminhamento = { encaminhadas: [], falhas: [] };
+    for (const conversaId of conversas) {
+      const pendente = { autor, ate: Date.now() + ESPERA_AUTOR_ENCAMINHAMENTO_MS };
+      const fila = this.encaminhamentosPendentes.get(conversaId) ?? [];
+      fila.push(pendente);
+      this.encaminhamentosPendentes.set(conversaId, fila);
+      try {
+        await this.whatsapp.encaminhar(mensagemId, conversaId);
+        resultado.encaminhadas.push(conversaId);
+      } catch (erro) {
+        const restante = (this.encaminhamentosPendentes.get(conversaId) ?? []).filter((p) => p !== pendente);
+        if (restante.length > 0) this.encaminhamentosPendentes.set(conversaId, restante);
+        else this.encaminhamentosPendentes.delete(conversaId);
+        const motivo = erro instanceof Error && erro.message ? erro.message : 'O WhatsApp não encaminhou a mensagem.';
+        console.warn(`[Chat WhatsApp] Falha ao encaminhar ${mensagemId} para ${conversaId}: ${motivo}`);
+        resultado.falhas.push({ conversaId, erro: motivo });
+      }
+    }
+    return resultado;
   }
 
   async marcarComoLida(conversaId: string): Promise<ConversaChat> {
@@ -343,8 +561,10 @@ export class ChatWhatsApp {
         }
         let novas = 0;
         let novaRecebida = false;
+        const limiteDownload = Date.now() - JANELA_DOWNLOAD_RECUPERACAO_MS;
         for (const mensagem of mensagens) {
-          if (await this.registrar(mensagem, { contarNaoLida: false, avisar: false }) === 'nova') {
+          const baixarArquivo = mensagem.enviadaEm >= limiteDownload;
+          if (await this.registrar(mensagem, { contarNaoLida: false, avisar: false, baixarArquivo }) === 'nova') {
             novas++;
             if (!mensagem.deMim) novaRecebida = true;
           }

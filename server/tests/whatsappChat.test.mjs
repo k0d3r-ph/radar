@@ -12,11 +12,16 @@ import {
   previaMensagem,
   extensaoMidia,
   nomeArquivoSeguro,
+  normalizarAck,
+  proximoAck,
   statusInicialMidia,
   telefoneDoIdConversa,
   validarAnexoEnvio,
+  validarDestinosEncaminhar,
   validarTextoEnvio,
+  verificarAcaoDoAutor,
 } from '../dist/domain/whatsappChat.js';
+import { citacaoDaMensagem } from '../dist/infrastructure/whatsapp/WhatsAppWebClient.js';
 import { ArmazenamentoMidiaDisco } from '../dist/infrastructure/whatsapp/ArmazenamentoMidiaDisco.js';
 import { ChatWhatsApp } from '../dist/application/use-cases/ChatWhatsApp.js';
 import { WhatsAppChatRepository } from '../dist/infrastructure/postgres/WhatsAppChatRepository.js';
@@ -80,12 +85,27 @@ test('texto vazio ou longo demais é recusado antes de chegar ao WhatsApp', () =
   assert.equal(validarTextoEnvio('Olá!\n'), 'Olá!');
 });
 
-test('mensagens do Radar saem assinadas como no WhatsCRM; sem nome, saem sem assinatura', () => {
-  assert.equal(assinarMensagem('Pedro Henrique', 'Olá! Bom dia!'), '*Pedro Henrique:* Olá! Bom dia!');
+test('mensagens do Radar saem com o nome em negrito e o texto na linha de baixo; sem nome, sem assinatura', () => {
+  assert.equal(assinarMensagem('Pedro Henrique', 'Olá! Bom dia!'), '*Pedro Henrique:*\nOlá! Bom dia!');
+  assert.equal(assinarMensagem('Pedro Henrique', 'linha 1\nlinha 2'), '*Pedro Henrique:*\nlinha 1\nlinha 2');
   assert.equal(assinarMensagem('Pedro Henrique', ''), '*Pedro Henrique:*');
-  assert.equal(assinarMensagem(' Ana *Lu*\n ', 'oi'), '*Ana Lu:* oi', 'asterisco e quebra de linha não quebram o negrito');
+  assert.equal(assinarMensagem(' Ana *Lu*\n ', 'oi'), '*Ana Lu:*\noi', 'asterisco e quebra de linha não quebram o negrito');
   assert.equal(assinarMensagem(null, 'oi'), 'oi');
   assert.equal(assinarMensagem('  ', 'oi'), 'oi');
+});
+
+test('status de entrega só avança; a falha só vale antes de a mensagem sair do aparelho', () => {
+  assert.equal(normalizarAck(null), null);
+  assert.equal(normalizarAck(undefined), null);
+  assert.equal(normalizarAck(7), null);
+  assert.equal(normalizarAck('3'), 3);
+  assert.equal(proximoAck(null, 1), 1);
+  assert.equal(proximoAck(1, 3), 3);
+  assert.equal(proximoAck(3, 2), 3, 'entregue atrasado não desfaz o lido');
+  assert.equal(proximoAck(2, null), 2);
+  assert.equal(proximoAck(0, -1), -1);
+  assert.equal(proximoAck(2, -1), 2, 'falha atrasada não apaga a entrega');
+  assert.equal(proximoAck(-1, 1), 1, 'reenvio que deu certo substitui a falha');
 });
 
 test('anexo: limite de 16 MB, prefixo data: aceito, nome sem caminho e modo de envio pelo tipo', () => {
@@ -177,10 +197,32 @@ function whatsappFalso() {
     historico: new Map(),
     onMensagem(cb) { falso.receber = cb; },
     onConectado(cb) { falso.aoConectar = cb; },
+    onConfirmacao(cb) { falso.confirmar = cb; },
+    onEdicao(cb) { falso.editar = cb; },
+    onApagada(cb) { falso.apagar = cb; },
     estaConectado: () => falso.conectado,
-    async enviarTexto(conversaId, texto) {
-      falso.enviados.push({ conversaId, texto });
-      return mensagem({ conversaId, deMim: true, texto, nomeContato: null });
+    async enviarTexto(conversaId, texto, opcoes = {}) {
+      falso.enviados.push({ conversaId, texto, ...(opcoes.citadaId ? { citadaId: opcoes.citadaId } : {}) });
+      return mensagem({ conversaId, deMim: true, texto, nomeContato: null, enviadaEm: Date.now() });
+    },
+    editados: [],
+    apagados: [],
+    encaminhados: [],
+    /** Conversas para as quais o WhatsApp recusa encaminhar. */
+    falhaEncaminhar: new Set(),
+    /** Simula o WhatsApp recusando editar ou apagar (prazo vencido no aparelho). */
+    recusar: false,
+    async editarMensagem(id, texto) {
+      if (falso.recusar) throw Object.assign(new Error('O WhatsApp não permitiu editar.'), { status: 400 });
+      falso.editados.push({ id, texto });
+    },
+    async apagarParaTodos(id) {
+      if (falso.recusar) throw Object.assign(new Error('O WhatsApp não permitiu apagar.'), { status: 400 });
+      falso.apagados.push(id);
+    },
+    async encaminhar(id, conversaId) {
+      if (falso.falhaEncaminhar.has(conversaId)) throw new Error('O WhatsApp não encontrou a conversa.');
+      falso.encaminhados.push({ id, conversaId });
     },
     /** Arquivos que o WhatsApp entrega por id de mensagem (ausente: não entrega). */
     arquivos: new Map(),
@@ -241,7 +283,7 @@ test('envio pelo Radar registra quem enviou, zera as não lidas e não duplica c
   await chat.registrar(mensagem(), { contarNaoLida: true });
   const enviada = await chat.enviar(CLIENTE, 'Confirmado para amanhã às 9h', { uid: 'u1', nome: 'Pedro' });
   // Sai com a assinatura de quem enviou, como no WhatsCRM.
-  assert.deepEqual(whatsapp.enviados, [{ conversaId: CLIENTE, texto: '*Pedro:* Confirmado para amanhã às 9h' }]);
+  assert.deepEqual(whatsapp.enviados, [{ conversaId: CLIENTE, texto: '*Pedro:*\nConfirmado para amanhã às 9h' }]);
   assert.equal(enviada.enviadoPorNome, 'Pedro');
   // O mesmo envio chega depois pelo evento message_create, sem autor: não sobrescreve nem duplica.
   await chat.registrar({ ...enviada, telefone: '558681020204', nomeContato: null }, { contarNaoLida: true });
@@ -382,6 +424,29 @@ test('arquivo que o WhatsApp não entregou fica indisponível e é buscado de no
   await assert.rejects(chat.obterArquivo(outra.id), (e) => e.status === 503);
 });
 
+test('recuperação só baixa sozinha a mídia recente; a antiga espera alguém abrir', async () => {
+  const { chat, whatsapp } = criarChat();
+  const agora = Date.now();
+  const antiga = mensagem({ tipo: 'imagem', texto: '', enviadaEm: agora - 10 * 24 * 60 * 60 * 1000, midia: { mime: 'image/jpeg', nome: null, tamanho: 4 } });
+  const recente = mensagem({ tipo: 'imagem', texto: '', enviadaEm: agora - 60_000, midia: { mime: 'image/jpeg', nome: null, tamanho: 4 } });
+  whatsapp.arquivos.set(antiga.id, { dados: Buffer.from('OLD!'), mime: 'image/jpeg', nome: null });
+  whatsapp.arquivos.set(recente.id, { dados: Buffer.from('NEW!'), mime: 'image/jpeg', nome: null });
+  whatsapp.historico.set(CLIENTE, [antiga, recente]);
+  whatsapp.recentes = [{ conversaId: CLIENTE, naoLidas: 0 }];
+
+  assert.equal(await chat.recuperarRecentes(), 1);
+  await chat.aguardarDownloads();
+  assert.equal(whatsapp.downloads, 1, 'só a recente entra na fila');
+  const status = Object.fromEntries((await chat.listarMensagens(CLIENTE)).map((m) => [m.id, m.midia.status]));
+  assert.deepEqual(status, { [antiga.id]: 'pendente', [recente.id]: 'disponivel' });
+
+  // Aberta na tela, a antiga é buscada; dois pedidos ao mesmo tempo baixam uma vez só.
+  const [a, b] = await Promise.all([chat.obterArquivo(antiga.id), chat.obterArquivo(antiga.id)]);
+  assert.equal(a.dados.toString(), 'OLD!');
+  assert.equal(b.dados.toString(), 'OLD!');
+  assert.equal(whatsapp.downloads, 2);
+});
+
 test('arquivo acima do limite não é baixado e a tela explica que está só no celular', async () => {
   const { chat, whatsapp } = criarChat();
   const video = mensagem({ tipo: 'video', texto: '', midia: { mime: 'video/mp4', nome: null, tamanho: 40 * 1024 * 1024 } });
@@ -407,7 +472,7 @@ test('envio de arquivo pelo Radar sai com a legenda assinada e guarda a cópia s
     'Segue a proposta', { uid: 'u1', nome: 'Pedro Henrique' },
   );
   assert.deepEqual(whatsapp.enviados.at(-1), {
-    conversaId: CLIENTE, texto: '*Pedro Henrique:* Segue a proposta', arquivo: 'proposta.pdf', modo: 'documento',
+    conversaId: CLIENTE, texto: '*Pedro Henrique:*\nSegue a proposta', arquivo: 'proposta.pdf', modo: 'documento',
   });
   assert.equal(enviada.enviadoPorNome, 'Pedro Henrique');
   assert.deepEqual(enviada.midia, { status: 'disponivel', mime: 'application/pdf', nome: 'proposta.pdf', tamanho: 8 });
@@ -429,6 +494,56 @@ test('envio de arquivo pelo Radar sai com a legenda assinada e guarda a cópia s
   assert.equal(whatsapp.enviados.length, total);
 });
 
+test('entregue e lida avançam o status, avisam a tela e aparecem na lista com o autor', async () => {
+  const { chat, eventos } = criarChat();
+  await chat.registrar(mensagem(), { contarNaoLida: true });
+  const enviada = await chat.enviar(CLIENTE, 'Bom dia!', { uid: 'u1', nome: 'Pedro Henrique' });
+  // O WhatsApp devolve a mensagem recém-enviada ainda como "enviada" (✓).
+  await repositorio.atualizarAck(enviada.id, 1);
+
+  const entregue = await chat.registrarConfirmacao({ mensagemId: enviada.id, ack: 2 });
+  assert.equal(entregue.ack, 2);
+  assert.equal(eventos.at(-1).mensagem.ack, 2);
+  assert.equal(eventos.at(-1).conversa.ultimaMensagemAck, 2);
+
+  await chat.registrarConfirmacao({ mensagemId: enviada.id, ack: 3 });
+  const total = eventos.length;
+  assert.equal(await chat.registrarConfirmacao({ mensagemId: enviada.id, ack: 2 }), null, 'entregue atrasado não desfaz o lido');
+  assert.equal(eventos.length, total, 'sem mudança, a tela não é avisada');
+
+  const [conversa] = await chat.listarConversas();
+  assert.equal(conversa.ultimaMensagemAck, 3);
+  assert.equal(conversa.ultimaMensagemPorNome, 'Pedro Henrique');
+  assert.equal((await chat.listarMensagens(CLIENTE)).at(-1).ack, 3);
+});
+
+test('confirmação de mensagem ainda não gravada é tentada de novo; a recuperação traz o status atual', async () => {
+  const { chat } = criarChat();
+  const saida = mensagem({ deMim: true, nomeContato: null, ack: 1 });
+  // A confirmação chega antes da mensagem: grava assim que ela aparece.
+  const confirmacao = chat.registrarConfirmacao({ mensagemId: saida.id, ack: 2 }, 50);
+  await chat.registrar(saida, { contarNaoLida: false });
+  assert.equal((await confirmacao).ack, 2);
+  // Lida enquanto o bot estava fora: a recuperação traz a mensagem já com o status novo.
+  await chat.registrar({ ...saida, ack: 3 }, { contarNaoLida: false });
+  assert.equal((await chat.listarMensagens(CLIENTE)).at(-1).ack, 3);
+  await chat.registrar({ ...saida, ack: 1 }, { contarNaoLida: false });
+  assert.equal((await chat.listarMensagens(CLIENTE)).at(-1).ack, 3, 'status antigo da recuperação não volta atrás');
+  assert.equal(await chat.registrarConfirmacao({ mensagemId: 'nao-existe', ack: 2 }, 0), null);
+});
+
+test('mensagem antiga trazida depois não troca o autor nem o status da prévia', async () => {
+  const { chat } = criarChat();
+  const recente = await chat.enviar(
+    (await chat.registrar(mensagem(), { contarNaoLida: false }), CLIENTE), 'mais recente', { uid: 'u1', nome: 'Ana' },
+  );
+  await repositorio.atualizarAck(recente.id, 3);
+  await chat.registrar(mensagem({ deMim: true, nomeContato: null, ack: 1, enviadaEm: 1_000_000_000_000 }), { contarNaoLida: false });
+  const [conversa] = await chat.listarConversas();
+  assert.equal(conversa.ultimaMensagemPorNome, 'Ana');
+  assert.equal(conversa.ultimaMensagemAck, 3);
+});
+
 test('arquivos com mais de 90 dias são apagados do disco e a mensagem continua no histórico', async () => {
   const { chat, whatsapp, armazenamento } = criarChat();
   const agora = Date.now();
@@ -447,4 +562,176 @@ test('arquivos com mais de 90 dias são apagados do disco e a mensagem continua 
   assert.deepEqual(mensagens.map((m) => [m.texto, m.midia.status]), [['antiga', 'expirada'], ['recente', 'disponivel']]);
   await assert.rejects(chat.obterArquivo(antiga.id), (e) => e.status === 410 && /90 dias/.test(e.message));
   assert.equal(await chat.apagarMidiasVencidas(agora), 0, 'não apaga de novo');
+});
+
+// ---------------------------------------------------------------- responder, editar, apagar e encaminhar
+
+test('editar e apagar: só o autor pelo Radar, dentro do prazo do WhatsApp', () => {
+  const agora = 1_800_000_000_000;
+  const base = { deMim: true, tipo: 'texto', enviadaEm: agora - 60_000, enviadoPorUid: 'u1', apagadaEm: null };
+  assert.doesNotThrow(() => verificarAcaoDoAutor(base, 'u1', 'editar', agora));
+  assert.doesNotThrow(() => verificarAcaoDoAutor(base, 'u1', 'apagar', agora));
+  const falha = (m, uid, acao) => {
+    try { verificarAcaoDoAutor(m, uid, acao, agora); return null; } catch (e) { return e.status; }
+  };
+  assert.equal(falha(base, 'u2', 'editar'), 403, 'outra pessoa, mesmo master, não edita');
+  assert.equal(falha(base, 'u2', 'apagar'), 403);
+  assert.equal(falha({ ...base, enviadoPorUid: null }, 'u1', 'apagar'), 403, 'enviada pelo celular não tem autor no Radar');
+  assert.equal(falha({ ...base, deMim: false }, 'u1', 'editar'), 403, 'mensagem do contato');
+  assert.equal(falha({ ...base, enviadaEm: agora - 16 * 60_000 }, 'u1', 'editar'), 400, 'edição só até 15 minutos');
+  assert.doesNotThrow(() => verificarAcaoDoAutor({ ...base, enviadaEm: agora - 16 * 60_000 }, 'u1', 'apagar', agora));
+  assert.equal(falha({ ...base, enviadaEm: agora - 61 * 3_600_000 }, 'u1', 'apagar'), 400, 'apagar para todos até ~60 horas');
+  assert.equal(falha({ ...base, tipo: 'audio' }, 'u1', 'editar'), 400, 'áudio não tem texto para editar');
+  assert.equal(falha({ ...base, apagadaEm: agora }, 'u1', 'apagar'), 400);
+
+  assert.deepEqual(validarDestinosEncaminhar(['a@c.us', ' a@c.us ', 'b@lid']), ['a@c.us', 'b@lid']);
+  assert.throws(() => validarDestinosEncaminhar([]), (e) => e.status === 400);
+  assert.throws(() => validarDestinosEncaminhar('a@c.us'), (e) => e.status === 400);
+  assert.throws(() => validarDestinosEncaminhar(['1', '2', '3', '4', '5', '6']), (e) => e.status === 400);
+});
+
+test('citação do WhatsApp Web: texto ou legenda, sem a miniatura, e quem foi citado', () => {
+  const contato = ['558681020204@c.us', '11240013303831@lid'];
+  assert.equal(citacaoDaMensagem({}, contato), null);
+  assert.deepEqual(
+    citacaoDaMensagem({ quotedMsg: { type: 'chat', body: 'Qual o valor?' }, quotedStanzaID: 'ABC', quotedParticipant: { _serialized: '558681020204@c.us' } }, contato),
+    { id: null, idCurto: 'ABC', tipo: 'texto', texto: 'Qual o valor?', deMim: false },
+  );
+  assert.deepEqual(
+    citacaoDaMensagem({ quotedMsg: { type: 'image', body: '/9j/4AAQSkZJRg', caption: 'print' }, quotedStanzaID: 'XYZ', quotedParticipant: '5586999990000@c.us' }, contato),
+    { id: null, idCurto: 'XYZ', tipo: 'imagem', texto: 'print', deMim: true },
+    'a miniatura em base64 não vira texto; quem não é o contato é o próprio número',
+  );
+  assert.equal(citacaoDaMensagem({ quotedMsg: { type: 'chat', body: 'x' } }, contato).deMim, null);
+});
+
+test('responder citando: a resposta guarda a citada; a citação do contato é ligada à mensagem gravada', async () => {
+  const { chat, whatsapp } = criarChat();
+  const pergunta = mensagem({ texto: 'Como emito a nota?' });
+  await chat.registrar(pergunta, { contarNaoLida: true });
+
+  const resposta = await chat.enviar(CLIENTE, 'Pelo menu Fiscal.', { uid: 'u1', nome: 'Pedro Henrique' }, pergunta.id);
+  assert.equal(whatsapp.enviados.at(-1).citadaId, pergunta.id);
+  assert.deepEqual(resposta.citada, { id: pergunta.id, tipo: 'texto', texto: 'Como emito a nota?', deMim: false });
+
+  // Ids reais terminam com "_<final>", e o WhatsApp só informa esse final na citação.
+  const citadaReal = mensagem({ id: 'true_558681020204@c.us_3EB0AAA', deMim: true, nomeContato: null, texto: 'oi' });
+  await chat.registrar(citadaReal, { contarNaoLida: false });
+  const replica = mensagem({ texto: 'certo', citacao: { id: null, idCurto: '3EB0AAA', tipo: 'texto', texto: 'oi', deMim: null } });
+  await chat.registrar(replica, { contarNaoLida: false });
+  const gravada = (await chat.listarMensagens(CLIENTE)).find((m) => m.id === replica.id);
+  assert.deepEqual(gravada.citada, { id: citadaReal.id, tipo: 'texto', texto: 'oi', deMim: true }, 'quem foi citado vem da mensagem gravada');
+
+  // Citada que não está gravada: mostra o que o WhatsApp informou, sem id.
+  const semCitada = mensagem({ texto: 'e isso?', citacao: { id: null, idCurto: 'NAOEXISTE', tipo: 'imagem', texto: 'foto antiga', deMim: false } });
+  await chat.registrar(semCitada, { contarNaoLida: false });
+  assert.deepEqual((await chat.listarMensagens(CLIENTE)).find((m) => m.id === semCitada.id).citada,
+    { id: null, tipo: 'imagem', texto: 'foto antiga', deMim: false });
+
+  // Citada de outra conversa é recusada antes de chegar ao WhatsApp.
+  await chat.registrar(mensagem({ conversaId: PESSOAL, id: 'pessoal-1' }), { contarNaoLida: false });
+  const total = whatsapp.enviados.length;
+  await assert.rejects(chat.enviar(CLIENTE, 'oi', { uid: 'u1', nome: null }, 'pessoal-1'), (e) => e.status === 400);
+  assert.equal(whatsapp.enviados.length, total);
+});
+
+test('editar: só quem enviou, sai assinado, atualiza bolha e prévia; edição do contato também aparece', async () => {
+  const { chat, whatsapp, eventos } = criarChat();
+  await chat.registrar(mensagem(), { contarNaoLida: false });
+  const enviada = await chat.enviar(CLIENTE, 'Reunião às 14h', { uid: 'u1', nome: 'Pedro Henrique' });
+
+  await assert.rejects(chat.editar(enviada.id, 'Reunião às 15h', { uid: 'u2', nome: 'Ana' }), (e) => e.status === 403);
+  assert.equal(whatsapp.editados.length, 0);
+
+  const editada = await chat.editar(enviada.id, 'Reunião às 15h', { uid: 'u1', nome: 'Pedro Henrique' });
+  assert.deepEqual(whatsapp.editados, [{ id: enviada.id, texto: '*Pedro Henrique:*\nReunião às 15h' }]);
+  assert.equal(editada.texto, '*Pedro Henrique:*\nReunião às 15h');
+  assert.ok(editada.editadaEm);
+  assert.equal(eventos.at(-1).mensagem.texto, editada.texto);
+  assert.equal(eventos.at(-1).conversa.ultimaMensagemPrevia, '*Pedro Henrique:* Reunião às 15h');
+
+  // O evento do WhatsApp com o mesmo texto não avisa a tela de novo.
+  const total = eventos.length;
+  assert.equal(await chat.registrarEdicao({ mensagemId: enviada.id, texto: editada.texto, editadaEm: Date.now() }), null);
+  assert.equal(eventos.length, total);
+
+  // Recusa do WhatsApp (prazo no aparelho) não muda nada no Radar.
+  whatsapp.recusar = true;
+  await assert.rejects(chat.editar(enviada.id, 'outra', { uid: 'u1', nome: 'Pedro Henrique' }));
+  assert.equal((await chat.listarMensagens(CLIENTE)).at(-1).texto, editada.texto);
+  whatsapp.recusar = false;
+
+  // O contato editou a mensagem dele.
+  const doContato = mensagem({ texto: 'meu email é a@x.com', enviadaEm: Date.now() + 1000 });
+  await chat.registrar(doContato, { contarNaoLida: false });
+  const corrigida = await chat.registrarEdicao({ mensagemId: doContato.id, texto: 'meu email é b@x.com', editadaEm: Date.now() });
+  assert.equal(corrigida.texto, 'meu email é b@x.com');
+  assert.equal((await chat.listarConversas())[0].ultimaMensagemPrevia, 'meu email é b@x.com');
+
+  // Editada enquanto o bot estava fora: a recuperação traz o texto novo.
+  await chat.registrar({ ...doContato, texto: 'meu email é c@x.com', editadaEm: Date.now() + 5000 }, { contarNaoLida: false });
+  assert.equal((await chat.listarMensagens(CLIENTE)).at(-1).texto, 'meu email é c@x.com');
+});
+
+test('apagar para todos: só o autor; o texto continua para a equipe com a marca e a prévia avisa', async () => {
+  const { chat, whatsapp, eventos } = criarChat();
+  await chat.registrar(mensagem(), { contarNaoLida: false });
+  const enviada = await chat.enviar(CLIENTE, 'Senha provisória 1234', { uid: 'u1', nome: 'Pedro Henrique' });
+
+  await assert.rejects(chat.apagar(enviada.id, { uid: 'u2', nome: null }), (e) => e.status === 403);
+  whatsapp.recusar = true;
+  await assert.rejects(chat.apagar(enviada.id, { uid: 'u1', nome: null }));
+  assert.equal((await chat.listarMensagens(CLIENTE)).at(-1).apagadaEm, null, 'recusa do WhatsApp não marca como apagada');
+  whatsapp.recusar = false;
+
+  const apagada = await chat.apagar(enviada.id, { uid: 'u1', nome: null });
+  assert.deepEqual(whatsapp.apagados, [enviada.id]);
+  assert.ok(apagada.apagadaEm);
+  assert.equal(apagada.texto, '*Pedro Henrique:*\nSenha provisória 1234');
+  assert.equal(eventos.at(-1).conversa.ultimaMensagemPrevia, '🚫 Mensagem apagada');
+  await assert.rejects(chat.apagar(enviada.id, { uid: 'u1', nome: null }), (e) => e.status === 400);
+  await assert.rejects(chat.encaminhar(enviada.id, [CLIENTE], { uid: 'u1', nome: null }), (e) => e.status === 400);
+
+  // O contato apagou a dele: o evento marca uma vez só e o texto fica.
+  const doContato = mensagem({ texto: 'mandei errado', enviadaEm: Date.now() + 1000 });
+  await chat.registrar(doContato, { contarNaoLida: false });
+  assert.ok((await chat.registrarApagada(doContato.id)).apagadaEm);
+  assert.equal(await chat.registrarApagada(doContato.id), null);
+  assert.equal((await chat.listarMensagens(CLIENTE)).at(-1).texto, 'mandei errado');
+
+  // Apagada enquanto o bot estava fora: a recuperação marca, mas nunca cria mensagem.
+  const outra = mensagem({ texto: 'oi', enviadaEm: Date.now() + 2000 });
+  await chat.registrar(outra, { contarNaoLida: false });
+  assert.equal(await chat.registrar({ ...outra, tipo: 'outro', texto: '', apagada: true }, { contarNaoLida: false, avisar: false }), 'existente');
+  assert.ok((await chat.listarMensagens(CLIENTE)).at(-1).apagadaEm);
+  assert.equal(await chat.registrar(mensagem({ apagada: true, tipo: 'outro', texto: '' }), { contarNaoLida: false }), 'ignorada');
+  assert.equal((await chat.listarMensagens(CLIENTE)).length, 4);
+});
+
+test('encaminhar: vai para cada conversa escolhida, registra quem encaminhou e informa as falhas', async () => {
+  const { chat, whatsapp } = criarChat();
+  const original = mensagem({ texto: 'Segue o boleto' });
+  await chat.registrar(original, { contarNaoLida: false });
+  await chat.registrar(mensagem({ conversaId: PESSOAL }), { contarNaoLida: false });
+
+  await assert.rejects(chat.encaminhar(original.id, ['nao-existe@c.us'], { uid: 'u1', nome: 'Ana' }), (e) => e.status === 404);
+  assert.equal(whatsapp.encaminhados.length, 0, 'destino inválido não encaminha para nenhum');
+
+  whatsapp.falhaEncaminhar.add(CLIENTE);
+  const resultado = await chat.encaminhar(original.id, [PESSOAL, CLIENTE], { uid: 'u1', nome: 'Ana' });
+  assert.deepEqual(resultado.encaminhadas, [PESSOAL]);
+  assert.deepEqual(resultado.falhas.map((f) => f.conversaId), [CLIENTE]);
+
+  // A mensagem encaminhada chega pelo evento do WhatsApp e ganha o autor de quem encaminhou.
+  const chegada = mensagem({ conversaId: PESSOAL, deMim: true, nomeContato: null, texto: 'Segue o boleto', encaminhada: true, enviadaEm: Date.now() });
+  await chat.registrarEmTempoReal(chegada);
+  const gravada = (await chat.listarMensagens(PESSOAL)).at(-1);
+  assert.equal(gravada.encaminhada, true);
+  assert.equal(gravada.enviadoPorNome, 'Ana');
+  assert.equal(gravada.enviadoPorUid, 'u1');
+
+  // Encaminhada pelo celular (sem pedido do Radar) fica sem autor.
+  const peloCelular = mensagem({ conversaId: PESSOAL, deMim: true, nomeContato: null, encaminhada: true, enviadaEm: Date.now() + 1 });
+  await chat.registrarEmTempoReal(peloCelular);
+  assert.equal((await chat.listarMensagens(PESSOAL)).at(-1).enviadoPorNome, null);
 });

@@ -10,8 +10,11 @@ import type {
   ResultadoRegistroMensagem,
 } from '../../domain/interfaces/RepositorioChatWhatsApp.js';
 import {
+  PREVIA_MENSAGEM_APAGADA,
+  normalizarAck,
   previaMensagem,
   statusInicialMidia,
+  type AckMensagemChat,
   type MensagemChatWhatsApp,
   type StatusMidiaChat,
   type TipoMensagemChat,
@@ -24,6 +27,11 @@ type LinhaConversa = {
   ultima_mensagem_em: Date | null;
   ultima_mensagem_previa: string | null;
   ultima_mensagem_de_mim: boolean | null;
+  ultima_mensagem_ack: number | null;
+  ultima_mensagem_por_nome: string | null;
+  ultima_mensagem_tipo: string | null;
+  ultima_mensagem_texto: string | null;
+  ultima_mensagem_apagada_em: Date | null;
   nao_lidas: number;
 };
 
@@ -41,10 +49,47 @@ type LinhaMensagem = {
   midia_mime: string | null;
   midia_nome: string | null;
   midia_tamanho: string | number | null;
+  ack: number | null;
+  citada_id: string | null;
+  citada_tipo: string | null;
+  citada_texto: string | null;
+  citada_de_mim: boolean | null;
+  encaminhada: boolean;
+  editada_em: Date | null;
+  apagada_em: Date | null;
 };
 
-const COLUNAS_CONVERSA = 'id, telefone, nome_contato, ultima_mensagem_em, ultima_mensagem_previa, ultima_mensagem_de_mim, nao_lidas';
-const COLUNAS_MENSAGEM = 'id, conversa_id, de_mim, tipo, texto, enviada_em, enviado_por_uid, enviado_por_nome, midia_status, midia_arquivo, midia_mime, midia_nome, midia_tamanho';
+/** Conversa com o status e o autor da última mensagem (junção pela chave). */
+const SELECIONAR_CONVERSA = `select c.id, c.telefone, c.nome_contato, c.ultima_mensagem_em, c.ultima_mensagem_previa,
+    c.ultima_mensagem_de_mim, c.nao_lidas, m.ack as ultima_mensagem_ack, m.enviado_por_nome as ultima_mensagem_por_nome,
+    m.tipo as ultima_mensagem_tipo, m.texto as ultima_mensagem_texto, m.apagada_em as ultima_mensagem_apagada_em
+  from whatsapp_conversas c
+  left join whatsapp_mensagens m on m.id = c.ultima_mensagem_id`;
+const COLUNAS_MENSAGEM = `id, conversa_id, de_mim, tipo, texto, enviada_em, enviado_por_uid, enviado_por_nome, midia_status,
+  midia_arquivo, midia_mime, midia_nome, midia_tamanho, ack, citada_id, citada_tipo, citada_texto, citada_de_mim, encaminhada,
+  editada_em, apagada_em`;
+/** Texto guardado da mensagem citada (a tela mostra só o começo). */
+const TAMANHO_TEXTO_CITADA = 500;
+
+/**
+ * Mesma regra de `proximoAck` (domain/whatsappChat.ts) em SQL: o status só avança, e a
+ * falha (-1) só vale enquanto a mensagem não tinha saído do aparelho.
+ */
+const PROXIMO_ACK = (atual: string, novo: string) => `case
+    when ${novo}::smallint is null then ${atual}
+    when ${atual} is null then ${novo}::smallint
+    when ${novo}::smallint = -1 then case when ${atual} <= 0 then -1 else ${atual} end
+    else greatest(${atual}, ${novo}::smallint)
+  end`;
+
+/** Prévia da lista: a da mensagem atual (editada ou apagada) ou a gravada na conversa. */
+function previaConversa(linha: LinhaConversa): string | null {
+  if (linha.ultima_mensagem_apagada_em) return PREVIA_MENSAGEM_APAGADA;
+  if (linha.ultima_mensagem_tipo !== null && linha.ultima_mensagem_texto !== null) {
+    return previaMensagem(linha.ultima_mensagem_tipo as TipoMensagemChat, linha.ultima_mensagem_texto);
+  }
+  return linha.ultima_mensagem_previa;
+}
 
 function paraConversa(linha: LinhaConversa): ConversaChatRegistro {
   return {
@@ -52,8 +97,10 @@ function paraConversa(linha: LinhaConversa): ConversaChatRegistro {
     telefone: linha.telefone,
     nomeContato: linha.nome_contato,
     ultimaMensagemEm: linha.ultima_mensagem_em ? linha.ultima_mensagem_em.getTime() : null,
-    ultimaMensagemPrevia: linha.ultima_mensagem_previa,
+    ultimaMensagemPrevia: previaConversa(linha),
     ultimaMensagemDeMim: linha.ultima_mensagem_de_mim,
+    ultimaMensagemAck: normalizarAck(linha.ultima_mensagem_ack),
+    ultimaMensagemPorNome: linha.ultima_mensagem_por_nome,
     naoLidas: Number(linha.nao_lidas) || 0,
   };
 }
@@ -76,6 +123,18 @@ function paraMensagem(linha: LinhaMensagem): MensagemChatRegistro {
         tamanho: linha.midia_tamanho === null ? null : Number(linha.midia_tamanho),
       }
       : null,
+    ack: normalizarAck(linha.ack),
+    citada: linha.citada_tipo
+      ? {
+        id: linha.citada_id,
+        tipo: linha.citada_tipo as TipoMensagemChat,
+        texto: linha.citada_texto ?? '',
+        deMim: linha.citada_de_mim,
+      }
+      : null,
+    encaminhada: !!linha.encaminhada,
+    editadaEm: linha.editada_em ? linha.editada_em.getTime() : null,
+    apagadaEm: linha.apagada_em ? linha.apagada_em.getTime() : null,
   };
 }
 
@@ -109,17 +168,36 @@ export class WhatsAppChatRepository implements RepositorioChatWhatsApp {
       );
       await cliente.query('select 1 from whatsapp_conversas where id = $1 for update', [mensagem.conversaId]);
 
+      const ack = normalizarAck(mensagem.ack);
+      // A citada é procurada entre as gravadas da conversa: pelo id completo ou pelo final dele.
+      const citacao = mensagem.citacao ?? null;
+      let citada: { id: string; de_mim: boolean } | undefined;
+      if (citacao && (citacao.id || citacao.idCurto)) {
+        const encontrada = await cliente.query<{ id: string; de_mim: boolean }>(
+          `select id, de_mim from whatsapp_mensagens
+           where conversa_id = $1
+             and (id = $2::text or ($3::text is not null and right(id, length($3::text) + 1) = '_' || $3::text))
+           limit 1`,
+          [mensagem.conversaId, citacao.id, citacao.idCurto],
+        );
+        citada = encontrada.rows[0];
+      }
       const inserida = await cliente.query<LinhaMensagem>(
         `insert into whatsapp_mensagens (id, conversa_id, de_mim, tipo, texto, enviada_em, enviado_por_uid, enviado_por_nome,
-           midia_status, midia_mime, midia_nome, midia_tamanho)
-         values ($1, $2, $3, $4, $5, to_timestamp($6::double precision / 1000), $7, $8, $9, $10, $11, $12)
+           midia_status, midia_mime, midia_nome, midia_tamanho, ack, citada_id, citada_tipo, citada_texto, citada_de_mim,
+           encaminhada, editada_em)
+         values ($1, $2, $3, $4, $5, to_timestamp($6::double precision / 1000), $7, $8, $9, $10, $11, $12, $13, $14, $15, $16,
+           $17, $18, to_timestamp($19::double precision / 1000))
          on conflict (id) do nothing
          returning ${COLUNAS_MENSAGEM}`,
         [
           mensagem.id, mensagem.conversaId, mensagem.deMim, mensagem.tipo, mensagem.texto,
           mensagem.enviadaEm, opcoes.autor?.uid ?? null, opcoes.autor?.nome ?? null,
           statusInicialMidia(mensagem.midia), mensagem.midia?.mime ?? null, mensagem.midia?.nome ?? null,
-          mensagem.midia?.tamanho ?? null,
+          mensagem.midia?.tamanho ?? null, ack,
+          citada?.id ?? null, citacao?.tipo ?? null, citacao ? citacao.texto.slice(0, TAMANHO_TEXTO_CITADA) : null,
+          citada ? citada.de_mim : citacao?.deMim ?? null,
+          !!mensagem.encaminhada, mensagem.editadaEm ?? null,
         ],
       );
       const nova = inserida.rowCount === 1;
@@ -130,31 +208,38 @@ export class WhatsAppChatRepository implements RepositorioChatWhatsApp {
         // Só a mensagem mais recente atualiza a prévia (a recuperação pode trazer antigas depois).
         await cliente.query(
           `update whatsapp_conversas set
-             ultima_mensagem_em = case when ultima_mensagem_em is null or $2 >= ultima_mensagem_em then $2 else ultima_mensagem_em end,
+             ultima_mensagem_id = case when ultima_mensagem_em is null or $2 >= ultima_mensagem_em then $6 else ultima_mensagem_id end,
              ultima_mensagem_previa = case when ultima_mensagem_em is null or $2 >= ultima_mensagem_em then $3 else ultima_mensagem_previa end,
              ultima_mensagem_de_mim = case when ultima_mensagem_em is null or $2 >= ultima_mensagem_em then $4 else ultima_mensagem_de_mim end,
+             ultima_mensagem_em = case when ultima_mensagem_em is null or $2 >= ultima_mensagem_em then $2 else ultima_mensagem_em end,
              nao_lidas = case when $5 then nao_lidas + 1 when $4 then 0 else nao_lidas end,
              atualizado_em = now()
            where id = $1`,
           [mensagem.conversaId, linhaMensagem.enviada_em, previaMensagem(mensagem.tipo, mensagem.texto), mensagem.deMim,
-            opcoes.contarNaoLida && !mensagem.deMim],
+            opcoes.contarNaoLida && !mensagem.deMim, mensagem.id],
         );
       } else {
-        // O evento do WhatsApp pode chegar antes da resposta do envio: completa o autor sem sobrescrever.
+        // O evento do WhatsApp pode chegar antes da resposta do envio: completa o autor sem
+        // sobrescrever. A recuperação traz o status de entrega atual, que só avança, e o
+        // texto de uma edição feita enquanto o processo estava fora.
         const existente = await cliente.query<LinhaMensagem>(
           `update whatsapp_mensagens set
              enviado_por_uid = coalesce(enviado_por_uid, $2),
-             enviado_por_nome = coalesce(enviado_por_nome, $3)
+             enviado_por_nome = coalesce(enviado_por_nome, $3),
+             ack = ${PROXIMO_ACK('ack', '$4')},
+             texto = case when $5::double precision is not null
+               and (editada_em is null or to_timestamp($5::double precision / 1000) > editada_em) then $6 else texto end,
+             editada_em = case when $5::double precision is not null
+               and (editada_em is null or to_timestamp($5::double precision / 1000) > editada_em)
+               then to_timestamp($5::double precision / 1000) else editada_em end
            where id = $1
            returning ${COLUNAS_MENSAGEM}`,
-          [mensagem.id, opcoes.autor?.uid ?? null, opcoes.autor?.nome ?? null],
+          [mensagem.id, opcoes.autor?.uid ?? null, opcoes.autor?.nome ?? null, ack, mensagem.editadaEm ?? null, mensagem.texto],
         );
         linhaMensagem = existente.rows[0];
       }
 
-      const conversa = await cliente.query<LinhaConversa>(
-        `select ${COLUNAS_CONVERSA} from whatsapp_conversas where id = $1`, [mensagem.conversaId],
-      );
+      const conversa = await cliente.query<LinhaConversa>(`${SELECIONAR_CONVERSA} where c.id = $1`, [mensagem.conversaId]);
       await cliente.query('commit');
       return { nova, conversa: paraConversa(conversa.rows[0]), mensagem: paraMensagem(linhaMensagem) };
     } catch (erro) {
@@ -167,17 +252,15 @@ export class WhatsAppChatRepository implements RepositorioChatWhatsApp {
 
   async listarConversas(limite: number): Promise<ConversaChatRegistro[]> {
     const { rows } = await this.pool.query<LinhaConversa>(
-      `select ${COLUNAS_CONVERSA} from whatsapp_conversas
-       order by ultima_mensagem_em desc nulls last, id limit $1`,
+      `${SELECIONAR_CONVERSA}
+       order by c.ultima_mensagem_em desc nulls last, c.id limit $1`,
       [limite],
     );
     return rows.map(paraConversa);
   }
 
   async obterConversa(id: string): Promise<ConversaChatRegistro | null> {
-    const { rows } = await this.pool.query<LinhaConversa>(
-      `select ${COLUNAS_CONVERSA} from whatsapp_conversas where id = $1`, [id],
-    );
+    const { rows } = await this.pool.query<LinhaConversa>(`${SELECIONAR_CONVERSA} where c.id = $1`, [id]);
     return rows[0] ? paraConversa(rows[0]) : null;
   }
 
@@ -193,12 +276,41 @@ export class WhatsAppChatRepository implements RepositorioChatWhatsApp {
   }
 
   async marcarComoLida(conversaId: string): Promise<ConversaChatRegistro | null> {
-    const { rows } = await this.pool.query<LinhaConversa>(
-      `update whatsapp_conversas set nao_lidas = 0, atualizado_em = now()
-       where id = $1 returning ${COLUNAS_CONVERSA}`,
+    const { rowCount } = await this.pool.query(
+      'update whatsapp_conversas set nao_lidas = 0, atualizado_em = now() where id = $1',
       [conversaId],
     );
-    return rows[0] ? paraConversa(rows[0]) : null;
+    return rowCount ? this.obterConversa(conversaId) : null;
+  }
+
+  async atualizarAck(mensagemId: string, ack: AckMensagemChat): Promise<MensagemChatRegistro | null> {
+    const { rows } = await this.pool.query<LinhaMensagem>(
+      `update whatsapp_mensagens set ack = ${PROXIMO_ACK('ack', '$2')}
+       where id = $1 and ack is distinct from ${PROXIMO_ACK('ack', '$2')}
+       returning ${COLUNAS_MENSAGEM}`,
+      [mensagemId, ack],
+    );
+    return rows[0] ? paraMensagem(rows[0]) : null;
+  }
+
+  async registrarEdicao(mensagemId: string, texto: string, editadaEm: number): Promise<MensagemChatRegistro | null> {
+    const { rows } = await this.pool.query<LinhaMensagem>(
+      `update whatsapp_mensagens set texto = $2, editada_em = to_timestamp($3::double precision / 1000)
+       where id = $1 and texto is distinct from $2
+       returning ${COLUNAS_MENSAGEM}`,
+      [mensagemId, texto, editadaEm],
+    );
+    return rows[0] ? paraMensagem(rows[0]) : null;
+  }
+
+  async marcarApagada(mensagemId: string, apagadaEm: number): Promise<MensagemChatRegistro | null> {
+    const { rows } = await this.pool.query<LinhaMensagem>(
+      `update whatsapp_mensagens set apagada_em = to_timestamp($2::double precision / 1000)
+       where id = $1 and apagada_em is null
+       returning ${COLUNAS_MENSAGEM}`,
+      [mensagemId, apagadaEm],
+    );
+    return rows[0] ? paraMensagem(rows[0]) : null;
   }
 
   async obterMidia(mensagemId: string): Promise<MidiaGuardadaChat | null> {
@@ -223,6 +335,13 @@ export class WhatsAppChatRepository implements RepositorioChatWhatsApp {
         mensagemId, dados.status, dados.arquivo !== undefined, dados.arquivo ?? null,
         dados.mime ?? null, dados.nome ?? null, dados.tamanho ?? null,
       ],
+    );
+    return rows[0] ? paraMensagem(rows[0]) : null;
+  }
+
+  async obterMensagem(mensagemId: string): Promise<MensagemChatRegistro | null> {
+    const { rows } = await this.pool.query<LinhaMensagem>(
+      `select ${COLUNAS_MENSAGEM} from whatsapp_mensagens where id = $1`, [mensagemId],
     );
     return rows[0] ? paraMensagem(rows[0]) : null;
   }

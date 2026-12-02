@@ -1,10 +1,14 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { ArrowLeft, FileText, Link2, MessagesSquare, Paperclip, RefreshCw, Search, Send, X } from "lucide-react";
+import { ArrowLeft, Ban, FileText, Forward, Link2, MessagesSquare, Paperclip, Pencil, RefreshCw, Reply, Search, Send, X } from "lucide-react";
 import { toast } from "sonner";
+import { useAuth } from "../../context/AuthContext";
+import { ConfirmacaoModal } from "../../components/ConfirmacaoModal";
 import {
   TAMANHO_MAXIMO_ANEXO,
+  apagarMensagemChat,
   conectarSocketWhatsApp,
+  editarMensagemChat,
   enviarMensagemChat,
   enviarMidiaChat,
   listarConversasChat,
@@ -17,6 +21,7 @@ import {
 import type { WhatsAppSessionState } from "../../services/whatsapp";
 import { invalidarCacheEmpresas } from "../../services/empresas";
 import {
+  autorUltimaMensagem,
   diaBrasilia,
   formatarTamanho,
   horaBrasilia,
@@ -24,13 +29,18 @@ import {
   normalizarBusca,
   removerAssinatura,
   removerAssinaturaPrevia,
+  resumoCitacao,
   rotuloDia,
   semFormatacaoWhatsApp,
   subtituloConversa,
   telefoneConversa,
   tituloConversa,
 } from "./formatacaoChat";
+import { AcoesMensagem, type AcaoMensagem } from "./AcoesMensagem";
+import { CitacaoMensagem } from "./CitacaoMensagem";
+import { EncaminharModal } from "./EncaminharModal";
 import { MidiaMensagem } from "./MidiaMensagem";
+import { StatusEntrega } from "./StatusEntrega";
 import { TextoWhatsApp } from "./TextoWhatsApp";
 import { VincularConversaModal } from "./VincularConversaModal";
 import "./Conversas.css";
@@ -98,6 +108,18 @@ export function Conversas() {
   const [sessao, setSessao] = useState<WhatsAppSessionState | null>(null);
   const [erroSocket, setErroSocket] = useState("");
   const [vinculando, setVinculando] = useState<ConversaChat | null>(null);
+
+  const { user } = useAuth();
+  const uid = user?.uid ?? null;
+  /** Mensagem sendo respondida (citada), presa à conversa em que a resposta começou. */
+  const [resposta, setResposta] = useState<MensagemChat | null>(null);
+  /** Mensagem própria em edição: o campo passa a mostrar o texto dela. */
+  const [edicao, setEdicao] = useState<{ mensagem: MensagemChat; texto: string } | null>(null);
+  const [apagando, setApagando] = useState<MensagemChat | null>(null);
+  const [apagandoEmAndamento, setApagandoEmAndamento] = useState(false);
+  const [encaminhando, setEncaminhando] = useState<MensagemChat | null>(null);
+  /** Mensagem destacada depois de clicar numa citação. */
+  const [destaqueId, setDestaqueId] = useState<string | null>(null);
 
   const selecionadaRef = useRef(selecionadaId);
   useEffect(() => {
@@ -291,6 +313,97 @@ export function Conversas() {
   const whatsappConectado = sessao?.status === "connected";
   const rascunho = selecionadaId ? rascunhos[selecionadaId] ?? "" : "";
   const anexoAtual = anexo && anexo.conversaId === selecionadaId ? anexo.arquivo : null;
+  const respostaAtual = resposta && resposta.conversaId === selecionadaId ? resposta : null;
+  const edicaoAtual = edicao && edicao.mensagem.conversaId === selecionadaId ? edicao : null;
+  const nomeContatoAberto = conversaSelecionada ? tituloConversa(conversaSelecionada) : "Contato";
+
+  /** Troca a mensagem na conversa aberta pela versão devolvida pelo servidor. */
+  function aplicarMensagem(mensagem: MensagemChat) {
+    setMensagens((atual) => {
+      const existente = atual[mensagem.conversaId];
+      if (!existente) return atual;
+      return { ...atual, [mensagem.conversaId]: { ...existente, itens: mesclarMensagens(existente.itens, [mensagem]) } };
+    });
+  }
+
+  function tratarAcao(acao: AcaoMensagem, mensagem: MensagemChat) {
+    setErroEnvio("");
+    if (acao === "responder") {
+      setEdicao(null);
+      setResposta(mensagem);
+      campoRef.current?.focus();
+    } else if (acao === "editar") {
+      setResposta(null);
+      setAnexo(null);
+      setEdicao({ mensagem, texto: removerAssinatura(mensagem.texto, mensagem.enviadoPorNome) });
+      campoRef.current?.focus();
+    } else if (acao === "apagar") {
+      setApagando(mensagem);
+    } else if (acao === "encaminhar") {
+      setEncaminhando(mensagem);
+    } else {
+      const texto = mensagem.deMim ? removerAssinatura(mensagem.texto, mensagem.enviadoPorNome) : mensagem.texto;
+      navigator.clipboard.writeText(texto).then(
+        () => toast.success("Texto copiado."),
+        () => toast.error("Não foi possível copiar. Selecione o texto e use Ctrl+C."),
+      );
+    }
+  }
+
+  /** Rola até a mensagem citada e a destaca por alguns segundos. */
+  function irParaMensagem(id: string) {
+    const alvo = listaMensagensRef.current?.querySelector<HTMLElement>(`[data-mensagem-id="${CSS.escape(id)}"]`);
+    if (!alvo) {
+      toast.info("A mensagem respondida é mais antiga. Use \"Carregar mensagens anteriores\" para vê-la.");
+      return;
+    }
+    alvo.scrollIntoView({ behavior: "smooth", block: "center" });
+    setDestaqueId(id);
+  }
+
+  useEffect(() => {
+    if (!destaqueId) return;
+    const timer = setTimeout(() => setDestaqueId(null), 2500);
+    return () => clearTimeout(timer);
+  }, [destaqueId]);
+
+  async function salvarEdicao() {
+    if (!edicaoAtual || enviando) return;
+    const texto = edicaoAtual.texto.trim();
+    if (!texto) {
+      setErroEnvio("A mensagem editada não pode ficar vazia. Para tirar a mensagem, use \"Apagar para todos\".");
+      return;
+    }
+    setEnviando(true);
+    setErroEnvio("");
+    try {
+      aplicarMensagem(await editarMensagemChat(edicaoAtual.mensagem.id, texto));
+      setEdicao(null);
+      toast.success("Mensagem editada.");
+    } catch (erro) {
+      setErroEnvio(erro instanceof Error ? erro.message : "Não foi possível editar a mensagem.");
+    } finally {
+      setEnviando(false);
+      campoRef.current?.focus();
+    }
+  }
+
+  async function confirmarApagar() {
+    if (!apagando || apagandoEmAndamento) return;
+    setApagandoEmAndamento(true);
+    try {
+      aplicarMensagem(await apagarMensagemChat(apagando.id));
+      if (resposta?.id === apagando.id) setResposta(null);
+      if (edicao?.mensagem.id === apagando.id) setEdicao(null);
+      toast.success("Mensagem apagada para todos.");
+      setApagando(null);
+    } catch (erro) {
+      toast.error(erro instanceof Error ? erro.message : "Não foi possível apagar a mensagem.");
+      setApagando(null);
+    } finally {
+      setApagandoEmAndamento(false);
+    }
+  }
 
   function escolherAnexo(arquivo: File | undefined) {
     if (!arquivo || !selecionadaId) return;
@@ -308,11 +421,16 @@ export function Conversas() {
   }
 
   async function enviar() {
+    if (edicaoAtual) {
+      await salvarEdicao();
+      return;
+    }
     if (!selecionadaId || enviando) return;
     const texto = rascunho.trim();
     const arquivo = anexoAtual;
     if (!texto && !arquivo) return;
     const conversaId = selecionadaId;
+    const citadaId = respostaAtual?.id;
     setEnviando(true);
     setErroEnvio("");
     try {
@@ -321,8 +439,9 @@ export function Conversas() {
           conversaId,
           { base64: await lerComoBase64(arquivo), mime: arquivo.type || "application/octet-stream", nome: arquivo.name },
           texto,
+          citadaId,
         )
-        : await enviarMensagemChat(conversaId, texto);
+        : await enviarMensagemChat(conversaId, texto, citadaId);
       estavaNoFimRef.current = true;
       setMensagens((atual) => {
         const existente = atual[conversaId] ?? { itens: [], temMais: false };
@@ -330,6 +449,7 @@ export function Conversas() {
       });
       setRascunhos((atual) => ({ ...atual, [conversaId]: "" }));
       if (arquivo) setAnexo(null);
+      if (citadaId) setResposta(null);
     } catch (erro) {
       // O texto e o anexo ficam no campo para tentar de novo.
       setErroEnvio(erro instanceof Error ? erro.message : "Não foi possível enviar a mensagem.");
@@ -442,7 +562,8 @@ export function Conversas() {
                 </span>
                 <span className="conversas-item-rodape">
                   <span className="conversas-item-previa">
-                    {conversa.ultimaMensagemDeMim ? "Você: " : ""}
+                    {conversa.ultimaMensagemDeMim && <StatusEntrega ack={conversa.ultimaMensagemAck} />}
+                    {conversa.ultimaMensagemDeMim ? `${autorUltimaMensagem(conversa)}: ` : ""}
                     {semFormatacaoWhatsApp(
                       (conversa.ultimaMensagemDeMim && conversa.ultimaMensagemPrevia
                         ? removerAssinaturaPrevia(conversa.ultimaMensagemPrevia)
@@ -511,14 +632,34 @@ export function Conversas() {
                   <span>{rotuloDia(mensagem.enviadaEm)}</span>
                 </div>
               )}
-              <div className={`conversas-mensagem ${mensagem.deMim ? "de-mim" : "do-contato"}`}>
+              <div
+                data-mensagem-id={mensagem.id}
+                className={`conversas-mensagem ${mensagem.deMim ? "de-mim" : "do-contato"}${mensagem.apagadaEm ? " apagada" : ""}${destaqueId === mensagem.id ? " destacada" : ""}${edicaoAtual?.mensagem.id === mensagem.id ? " em-edicao" : ""}`}
+              >
+                <AcoesMensagem mensagem={mensagem} uid={uid} conectado={whatsappConectado} onAcao={tratarAcao} />
+                {mensagem.apagadaEm && (
+                  <span className="conversas-mensagem-marca conversas-mensagem-apagada">
+                    <Ban size={13} aria-hidden="true" />
+                    {mensagem.deMim ? "Apagada para todos · o cliente não vê mais" : "Apagada pelo contato · só a equipe vê"}
+                  </span>
+                )}
+                {mensagem.encaminhada && (
+                  <span className="conversas-mensagem-marca">
+                    <Forward size={13} aria-hidden="true" /> Encaminhada
+                  </span>
+                )}
+                {mensagem.citada && (
+                  <CitacaoMensagem citada={mensagem.citada} nomeContato={nomeContatoAberto} onIr={irParaMensagem} />
+                )}
                 {mensagem.tipo !== "texto" && <MidiaMensagem mensagem={mensagem} />}
                 {texto && <p className="conversas-mensagem-texto"><TextoWhatsApp texto={texto} /></p>}
                 <span className="conversas-mensagem-rodape">
                   {mensagem.deMim && (
                     <span>{mensagem.enviadoPorNome ? `por ${mensagem.enviadoPorNome}` : "fora do Radar"} · </span>
                   )}
+                  {mensagem.editadaEm && <span>Editada · </span>}
                   <time dateTime={new Date(mensagem.enviadaEm).toISOString()}>{horaBrasilia(mensagem.enviadaEm)}</time>
+                  {mensagem.deMim && <StatusEntrega ack={mensagem.ack} />}
                 </span>
               </div>
             </Fragment>
@@ -648,6 +789,31 @@ export function Conversas() {
               }}
             >
               {erroEnvio && <p className="conversas-envio-erro" role="alert">{erroEnvio}</p>}
+              {(respostaAtual || edicaoAtual) && (() => {
+                const alvo = edicaoAtual?.mensagem ?? respostaAtual!;
+                const citacao = resumoCitacao(alvo, nomeContatoAberto);
+                return (
+                  <div className={`conversas-envio-contexto${edicaoAtual ? " editando" : ""}`}>
+                    {edicaoAtual ? <Pencil size={16} aria-hidden="true" /> : <Reply size={16} aria-hidden="true" />}
+                    <div className="conversas-envio-contexto-corpo">
+                      <span className="conversas-citacao-autor">
+                        {edicaoAtual ? "Editando sua mensagem" : `Respondendo a ${citacao.autor}`}
+                      </span>
+                      <span className="conversas-citacao-texto">{citacao.texto}</span>
+                    </div>
+                    <button
+                      type="button"
+                      className="conversas-botao-icone"
+                      onClick={() => (edicaoAtual ? setEdicao(null) : setResposta(null))}
+                      disabled={enviando}
+                      aria-label={edicaoAtual ? "Cancelar edição" : "Cancelar resposta"}
+                      title={edicaoAtual ? "Cancelar edição (Esc)" : "Cancelar resposta (Esc)"}
+                    >
+                      <X size={14} aria-hidden="true" />
+                    </button>
+                  </div>
+                );
+              })()}
               {anexoAtual && (
                 <div className="conversas-anexo">
                   <FileText size={16} aria-hidden="true" />
@@ -679,7 +845,7 @@ export function Conversas() {
                   type="button"
                   className="conversas-botao-anexar"
                   onClick={() => seletorArquivoRef.current?.click()}
-                  disabled={!whatsappConectado || enviando || !conversaSelecionada}
+                  disabled={!whatsappConectado || enviando || !conversaSelecionada || !!edicaoAtual}
                   aria-label="Anexar arquivo (imagem, vídeo, áudio ou documento, até 16 MB)"
                   title="Anexar arquivo (até 16 MB)"
                 >
@@ -692,28 +858,37 @@ export function Conversas() {
                   placeholder={
                     !whatsappConectado
                       ? "Envio indisponível: WhatsApp desconectado"
-                      : anexoAtual
+                      : edicaoAtual
+                        ? "Novo texto da mensagem (Enter salva, Esc cancela)"
+                        : anexoAtual
                         ? "Legenda (opcional). Enter envia o arquivo"
                         : "Digite a mensagem ou cole um print (Enter envia, Shift+Enter quebra a linha)"
                   }
-                  value={rascunho}
+                  value={edicaoAtual ? edicaoAtual.texto : rascunho}
                   rows={1}
                   maxLength={4096}
                   disabled={!whatsappConectado || !conversaSelecionada}
                   onChange={(e) => {
                     const valor = e.target.value;
-                    setRascunhos((atual) => ({ ...atual, [selecionadaId]: valor }));
+                    if (edicaoAtual) setEdicao({ ...edicaoAtual, texto: valor });
+                    else setRascunhos((atual) => ({ ...atual, [selecionadaId]: valor }));
                     if (erroEnvio) setErroEnvio("");
                   }}
                   onPaste={(e) => {
                     // Print colado (Ctrl+V) vira anexo; texto colado segue normal.
                     const arquivo = e.clipboardData.files?.[0];
-                    if (arquivo) {
+                    if (arquivo && !edicaoAtual) {
                       e.preventDefault();
                       escolherAnexo(arquivo);
                     }
                   }}
                   onKeyDown={(e) => {
+                    if (e.key === "Escape" && (edicaoAtual || respostaAtual)) {
+                      e.preventDefault();
+                      if (edicaoAtual) setEdicao(null);
+                      else setResposta(null);
+                      return;
+                    }
                     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                       e.preventDefault();
                       enviar();
@@ -723,9 +898,14 @@ export function Conversas() {
                 <button
                   type="submit"
                   className="conversas-botao-enviar"
-                  disabled={!whatsappConectado || enviando || (!rascunho.trim() && !anexoAtual) || !conversaSelecionada}
-                  aria-label={enviando ? "Enviando" : anexoAtual ? "Enviar arquivo" : "Enviar mensagem"}
-                  title="Enviar"
+                  disabled={
+                    !whatsappConectado || enviando || !conversaSelecionada ||
+                    (edicaoAtual ? !edicaoAtual.texto.trim() : !rascunho.trim() && !anexoAtual)
+                  }
+                  aria-label={
+                    enviando ? "Enviando" : edicaoAtual ? "Salvar edição" : anexoAtual ? "Enviar arquivo" : "Enviar mensagem"
+                  }
+                  title={edicaoAtual ? "Salvar edição" : "Enviar"}
                 >
                   <Send size={18} aria-hidden="true" />
                 </button>
@@ -734,6 +914,44 @@ export function Conversas() {
           </>
         )}
       </section>
+
+      {apagando && (
+        <ConfirmacaoModal
+          titulo="Apagar para todos?"
+          descricao={`A mensagem "${resumoCitacao(apagando, nomeContatoAberto).texto}" some para o cliente e aparece como "Mensagem apagada". No Radar ela continua visível para a equipe, com a marca de apagada. Não dá para desfazer.`}
+          textoConfirmar={apagandoEmAndamento ? "Apagando…" : "Apagar para todos"}
+          textoCancelar="Voltar"
+          destrutivo
+          onConfirmar={confirmarApagar}
+          onCancelar={() => {
+            if (!apagandoEmAndamento) setApagando(null);
+          }}
+        />
+      )}
+
+      {encaminhando && conversas && (
+        <EncaminharModal
+          mensagem={encaminhando}
+          nomeContato={nomeContatoAberto}
+          conversas={conversas}
+          onFechar={() => setEncaminhando(null)}
+          onConcluido={(resultado) => {
+            setEncaminhando(null);
+            const total = resultado.encaminhadas.length;
+            if (resultado.falhas.length === 0) {
+              toast.success(total === 1 ? "Mensagem encaminhada." : `Mensagem encaminhada para ${total} conversas.`);
+            } else {
+              const nomes = resultado.falhas
+                .map((f) => {
+                  const conversa = conversas.find((c) => c.id === f.conversaId);
+                  return conversa ? tituloConversa(conversa) : "uma conversa";
+                })
+                .join(", ");
+              toast.warning(`Encaminhada para ${total}, mas não para: ${nomes}. Tente de novo para essas.`);
+            }
+          }}
+        />
+      )}
 
       {vinculando && (
         <VincularConversaModal

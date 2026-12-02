@@ -143,4 +143,39 @@ alter table whatsapp_mensagens
 create index whatsapp_mensagens_midia_guardada on whatsapp_mensagens (enviada_em) where midia_status = 'disponivel';
 `,
   },
+  {
+    versao: 4,
+    nome: 'entrega e leitura das mensagens do chat do WhatsApp',
+    // ack do WhatsApp: -1 falhou, 0 enviando, 1 enviada, 2 entregue, 3 lida, 4 reproduzida.
+    // ultima_mensagem_id liga a conversa à mensagem da prévia (autor e status na lista).
+    sql: `
+alter table whatsapp_mensagens
+  add column ack smallint check (ack is null or ack between -1 and 4);
+alter table whatsapp_conversas
+  add column ultima_mensagem_id text;
+update whatsapp_conversas c set ultima_mensagem_id = (
+  select m.id from whatsapp_mensagens m
+  where m.conversa_id = c.id
+  order by m.enviada_em desc, m.id desc
+  limit 1
+);
+`,
+  },
+  {
+    versao: 5,
+    nome: 'responder citando, encaminhar, editar e apagar mensagens do chat do WhatsApp',
+    // citada_*: a mensagem respondida. O id fica nulo quando ela não está gravada no Radar;
+    // tipo, texto e autor vêm do próprio WhatsApp para mostrar a citação mesmo assim.
+    // apagada_em: apagada para todos. O texto original continua guardado para a equipe.
+    sql: `
+alter table whatsapp_mensagens
+  add column citada_id text,
+  add column citada_tipo text,
+  add column citada_texto text,
+  add column citada_de_mim boolean,
+  add column encaminhada boolean not null default false,
+  add column editada_em timestamptz,
+  add column apagada_em timestamptz;
+`,
+  },
 ];

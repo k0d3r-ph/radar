@@ -4,13 +4,23 @@ import pkg from 'whatsapp-web.js';
 import qrcode from 'qrcode';
 import { userAgentWhatsApp } from './userAgentWhatsApp.js';
 import { IWhatsAppService } from '../../domain/interfaces/IWhatsAppService.js';
-import type { ArquivoMidiaWhatsApp, ConversaRecenteWhatsApp, IWhatsAppChat } from '../../domain/interfaces/IWhatsAppChat.js';
+import type {
+  ArquivoMidiaWhatsApp,
+  ConfirmacaoMensagemWhatsApp,
+  ConversaRecenteWhatsApp,
+  EdicaoMensagemWhatsApp,
+  IWhatsAppChat,
+  OpcoesEnvioWhatsApp,
+} from '../../domain/interfaces/IWhatsAppChat.js';
 import { WhatsAppSession, ConnectionStatus } from '../../domain/entities/WhatsAppSession.js';
 import {
+  ErroChatWhatsApp,
   classificarTipoMensagem,
   ehConversaIndividual,
+  normalizarAck,
   telefoneDoIdConversa,
   type AnexoEnvio,
+  type CitacaoWhatsApp,
   type InfoMidiaWhatsApp,
   type MensagemChatWhatsApp,
   type TipoMensagemChat,
@@ -20,8 +30,11 @@ const { Client, LocalAuth, MessageMedia } = pkg;
 
 /** Tipos de mensagem cujo arquivo o Radar baixa e mostra. */
 const TIPOS_COM_ARQUIVO = new Set<TipoMensagemChat>(['imagem', 'video', 'audio', 'documento', 'figurinha']);
-/** Tempo máximo para o WhatsApp Web entregar um arquivo. */
-const TEMPO_LIMITE_DOWNLOAD_MS = 90_000;
+/**
+ * Tempo máximo para o WhatsApp Web entregar um arquivo. Mídia recente chega em segundos;
+ * a antiga depende de o celular de quem enviou mandar de novo, o que costuma não acontecer.
+ */
+const TEMPO_LIMITE_DOWNLOAD_MS = 45_000;
 
 /** De quanto em quanto tempo o bot confere se a página do WhatsApp Web ainda responde. */
 const INTERVALO_VERIFICACAO_PAGINA_MS = 60_000;
@@ -38,6 +51,31 @@ export function paginaDoWhatsAppCaiu(erro: unknown): boolean {
   const mensagem = erro instanceof Error ? erro.message : String(erro ?? '');
   return /detached Frame|Navigating frame was detached|Execution context was destroyed|Session closed|Target closed|Connection closed|page has been closed|Protocol error.*(closed|detached)/i
     .test(mensagem);
+}
+
+/** Id serializado de um campo do WhatsApp Web, que pode vir como texto ou como objeto. */
+function idSerializado(valor: unknown): string | null {
+  if (typeof valor === 'string') return valor || null;
+  const serializado = (valor as { _serialized?: unknown } | null | undefined)?._serialized;
+  return typeof serializado === 'string' && serializado ? serializado : null;
+}
+
+/**
+ * Citação de uma resposta, com o que o WhatsApp Web informa da mensagem citada.
+ * `idsDoContato`: ids da outra pessoa da conversa; numa conversa individual, quem não é
+ * ela é o próprio número.
+ */
+export function citacaoDaMensagem(dados: any, idsDoContato: string[]): CitacaoWhatsApp | null {
+  const citada = dados?.quotedMsg;
+  if (!citada || typeof citada !== 'object') return null;
+  const idCurto = typeof dados.quotedStanzaID === 'string' && dados.quotedStanzaID ? dados.quotedStanzaID : null;
+  const tipo = classificarTipoMensagem(citada.type) ?? 'outro';
+  // Em mensagens com arquivo, `body` traz a miniatura em base64: o texto é a legenda.
+  const bruto = tipo === 'texto' ? citada.body : citada.caption;
+  const texto = typeof bruto === 'string' ? bruto : '';
+  const participante = idSerializado(dados.quotedParticipant);
+  const deMim = participante ? !idsDoContato.includes(participante) : null;
+  return { id: null, idCurto, tipo, texto, deMim };
 }
 
 /** Dados do arquivo informados pelo WhatsApp Web, antes de baixar. */
@@ -57,6 +95,9 @@ export class WhatsAppWebClient implements IWhatsAppService, IWhatsAppChat {
   private readonly statusCallbacks: ((session: WhatsAppSession) => void)[] = [];
   private readonly mensagemCallbacks: ((mensagem: MensagemChatWhatsApp) => void)[] = [];
   private readonly conectadoCallbacks: (() => void)[] = [];
+  private readonly confirmacaoCallbacks: ((confirmacao: ConfirmacaoMensagemWhatsApp) => void)[] = [];
+  private readonly edicaoCallbacks: ((edicao: EdicaoMensagemWhatsApp) => void)[] = [];
+  private readonly apagadaCallbacks: ((mensagemId: string) => void)[] = [];
   /** Telefone de cada conversa `@lid` já resolvido (o WhatsApp não muda esse vínculo). */
   private readonly telefonesLid = new Map<string, string | null>();
   /** `@lid` de cada conversa `@c.us` já consultada (`null`: o WhatsApp não informou um). */
@@ -82,6 +123,18 @@ export class WhatsAppWebClient implements IWhatsAppService, IWhatsAppChat {
 
   onConectado(callback: () => void): void {
     this.conectadoCallbacks.push(callback);
+  }
+
+  onConfirmacao(callback: (confirmacao: ConfirmacaoMensagemWhatsApp) => void): void {
+    this.confirmacaoCallbacks.push(callback);
+  }
+
+  onEdicao(callback: (edicao: EdicaoMensagemWhatsApp) => void): void {
+    this.edicaoCallbacks.push(callback);
+  }
+
+  onApagada(callback: (mensagemId: string) => void): void {
+    this.apagadaCallbacks.push(callback);
   }
 
   estaConectado(): boolean {
@@ -351,6 +404,54 @@ export class WhatsAppWebClient implements IWhatsAppService, IWhatsAppChat {
           }).catch((erro) => console.error('[WhatsApp] Falha ao converter mensagem:', erro));
         });
 
+        // Enviada, entregue, lida, reproduzida: só interessa nas mensagens que saíram pelo número.
+        this.client.on('message_ack', (msg: any, ackBruto: unknown) => {
+          if (!ehAtual() || !msg?.fromMe || this.confirmacaoCallbacks.length === 0) return;
+          const mensagemId = msg.id?._serialized;
+          const ack = normalizarAck(ackBruto ?? msg.ack);
+          if (!mensagemId || ack === null) return;
+          for (const callback of this.confirmacaoCallbacks) {
+            try {
+              callback({ mensagemId, ack });
+            } catch (erro) {
+              console.error('[WhatsApp] Erro ao repassar confirmação de leitura:', erro);
+            }
+          }
+        });
+
+        // Texto ou legenda editados (pelo contato ou pelo número, de qualquer aparelho).
+        this.client.on('message_edit', (msg: any, novoTexto: unknown) => {
+          if (!ehAtual() || this.edicaoCallbacks.length === 0) return;
+          const mensagemId = msg?.id?._serialized;
+          if (!mensagemId || typeof novoTexto !== 'string') return;
+          const editadaEm = Number(msg._data?.latestEditSenderTimestampMs) || Date.now();
+          for (const callback of this.edicaoCallbacks) {
+            try {
+              callback({ mensagemId, texto: novoTexto, editadaEm });
+            } catch (erro) {
+              console.error('[WhatsApp] Erro ao repassar edição de mensagem:', erro);
+            }
+          }
+        });
+
+        // Apagada para todos. O id pode vir na própria mensagem ou na chave do aviso de remoção.
+        this.client.on('message_revoke_everyone', (msg: any, anterior: any) => {
+          if (!ehAtual() || this.apagadaCallbacks.length === 0) return;
+          const ids = new Set(
+            [msg?.id?._serialized, idSerializado(msg?.protocolMessageKey), anterior?.id?._serialized]
+              .filter((id): id is string => typeof id === 'string' && id !== ''),
+          );
+          for (const mensagemId of ids) {
+            for (const callback of this.apagadaCallbacks) {
+              try {
+                callback(mensagemId);
+              } catch (erro) {
+                console.error('[WhatsApp] Erro ao repassar mensagem apagada:', erro);
+              }
+            }
+          }
+        });
+
         this.client.on('disconnected', async (reason: any) => {
           if (!ehAtual()) return;
           clearInitTimeout();
@@ -530,8 +631,11 @@ export class WhatsAppWebClient implements IWhatsAppService, IWhatsAppChat {
     const idWhatsApp: string | undefined = msg.fromMe ? msg.to : msg.from;
     if (!ehConversaIndividual(idWhatsApp)) return null;
     const conversaId = await this.idConversaRadar(idWhatsApp);
-    const tipo = classificarTipoMensagem(msg.type);
+    // Apagada para todos: o WhatsApp já trocou o conteúdo. Serve só para marcar a gravada.
+    const apagada = msg.type === 'revoked';
+    const tipo = apagada ? 'outro' : classificarTipoMensagem(msg.type);
     if (!tipo) return null;
+    const editadaEm = Number(msg._data?.latestEditSenderTimestampMs) || null;
     return {
       id: msg.id._serialized,
       conversaId,
@@ -540,10 +644,87 @@ export class WhatsAppWebClient implements IWhatsAppService, IWhatsAppChat {
       deMim: !!msg.fromMe,
       tipo,
       // Em mensagens com arquivo, a biblioteca já entrega a legenda como body.
-      texto: typeof msg.body === 'string' ? msg.body : '',
+      texto: !apagada && typeof msg.body === 'string' ? msg.body : '',
       enviadaEm: (Number(msg.timestamp) || Math.floor(Date.now() / 1000)) * 1000,
-      midia: infoMidia(msg, tipo),
+      midia: apagada ? null : infoMidia(msg, tipo),
+      ack: msg.fromMe ? normalizarAck(msg.ack) : null,
+      citacao: apagada ? null : citacaoDaMensagem(msg._data, [idWhatsApp, conversaId]),
+      encaminhada: !!msg.isForwarded,
+      editadaEm: apagada ? null : editadaEm,
+      ...(apagada ? { apagada: true } : {}),
     };
+  }
+
+  /** Mensagem do WhatsApp Web pelo id; erro claro se ele não a encontrar. */
+  private async mensagemDoWhatsApp(mensagemId: string): Promise<any> {
+    let msg: any;
+    try {
+      msg = await this.client.getMessageById(mensagemId);
+    } catch (erro) {
+      this.tratarFalhaPagina(erro);
+    }
+    if (!msg) throw new ErroChatWhatsApp(404, 'O WhatsApp não encontrou esta mensagem no aparelho. Ela pode ser antiga demais.');
+    return msg;
+  }
+
+  async editarMensagem(mensagemId: string, texto: string): Promise<void> {
+    this.exigirConexao();
+    const msg = await this.mensagemDoWhatsApp(mensagemId);
+    if (!msg.fromMe) throw new ErroChatWhatsApp(403, 'Só dá para editar mensagens enviadas pelo número do Radar.');
+    let editada: unknown;
+    try {
+      editada = await msg.edit(texto);
+    } catch (erro) {
+      this.tratarFalhaPagina(erro);
+    }
+    // A biblioteca devolve nada quando o WhatsApp não permite mais editar (prazo ou tipo).
+    if (!editada) {
+      throw new ErroChatWhatsApp(400, 'O WhatsApp não permitiu editar esta mensagem. O prazo é de 15 minutos depois do envio.');
+    }
+  }
+
+  /**
+   * Apaga para todos. Não usa `Message.delete(true)` da biblioteca porque, fora do prazo,
+   * ele apaga só no aparelho do Radar sem avisar: aqui a recusa vira erro.
+   */
+  async apagarParaTodos(mensagemId: string): Promise<void> {
+    this.exigirConexao();
+    let resultado: unknown;
+    try {
+      resultado = await this.client.pupPage.evaluate(async (id: string) => {
+        const w = globalThis as any;
+        const { Msg, Chat } = w.require('WAWebCollections');
+        const msg = Msg.get(id) || (await Msg.getMessagesById([id]))?.messages?.[0];
+        if (!msg) return 'nao-encontrada';
+        if (!w.require('WAWebMsgActionCapability').canSenderRevokeMsg(msg)) return 'nao-permitido';
+        const chat = Chat.get(msg.id.remote) || (await Chat.find(msg.id.remote));
+        const { Cmd } = w.require('WAWebCmd');
+        if (w.WWebJS.compareWwebVersions(w.Debug.VERSION, '>=', '2.3000.0')) {
+          await Cmd.sendRevokeMsgs(chat, { list: [msg], type: 'message' }, { clearMedia: true });
+        } else {
+          await Cmd.sendRevokeMsgs(chat, [msg], { clearMedia: true, type: 'Sender' });
+        }
+        return 'ok';
+      }, mensagemId);
+    } catch (erro) {
+      this.tratarFalhaPagina(erro);
+    }
+    if (resultado === 'nao-encontrada') {
+      throw new ErroChatWhatsApp(404, 'O WhatsApp não encontrou esta mensagem no aparelho. Ela pode ser antiga demais.');
+    }
+    if (resultado !== 'ok') {
+      throw new ErroChatWhatsApp(400, 'O WhatsApp não permitiu apagar esta mensagem para todos. O prazo pode ter passado.');
+    }
+  }
+
+  async encaminhar(mensagemId: string, conversaId: string): Promise<void> {
+    this.exigirConexao();
+    const msg = await this.mensagemDoWhatsApp(mensagemId);
+    try {
+      await msg.forward(conversaId);
+    } catch (erro) {
+      this.tratarFalhaPagina(erro);
+    }
   }
 
   async baixarMidia(mensagemId: string): Promise<ArquivoMidiaWhatsApp | null> {
@@ -571,7 +752,12 @@ export class WhatsAppWebClient implements IWhatsAppService, IWhatsAppChat {
     }
   }
 
-  async enviarMidia(conversaId: string, anexo: AnexoEnvio, legenda: string): Promise<MensagemChatWhatsApp> {
+  async enviarMidia(
+    conversaId: string,
+    anexo: AnexoEnvio,
+    legenda: string,
+    opcoes: OpcoesEnvioWhatsApp = {},
+  ): Promise<MensagemChatWhatsApp> {
     this.exigirConexao();
     const media = new MessageMedia(anexo.mime, anexo.base64, anexo.nome, anexo.tamanho);
     let enviada: any;
@@ -579,6 +765,7 @@ export class WhatsAppWebClient implements IWhatsAppService, IWhatsAppChat {
       enviada = await this.client.sendMessage(conversaId, media, {
         caption: legenda || undefined,
         sendMediaAsDocument: anexo.modo === 'documento',
+        quotedMessageId: opcoes.citadaId,
         waitUntilMsgSent: true,
       });
     } catch (erro) {
@@ -590,11 +777,11 @@ export class WhatsAppWebClient implements IWhatsAppService, IWhatsAppChat {
     return mensagem;
   }
 
-  async enviarTexto(conversaId: string, texto: string): Promise<MensagemChatWhatsApp> {
+  async enviarTexto(conversaId: string, texto: string, opcoes: OpcoesEnvioWhatsApp = {}): Promise<MensagemChatWhatsApp> {
     this.exigirConexao();
     let enviada: any;
     try {
-      enviada = await this.client.sendMessage(conversaId, texto, { waitUntilMsgSent: true });
+      enviada = await this.client.sendMessage(conversaId, texto, { quotedMessageId: opcoes.citadaId, waitUntilMsgSent: true });
     } catch (erro) {
       this.tratarFalhaPagina(erro);
     }

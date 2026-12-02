@@ -1,4 +1,22 @@
-import type { AnexoEnvio, MensagemChatWhatsApp } from '../whatsappChat.js';
+import type { AckMensagemChat, AnexoEnvio, MensagemChatWhatsApp } from '../whatsappChat.js';
+
+/** Mudança no status de entrega de uma mensagem (evento `message_ack` do WhatsApp). */
+export interface ConfirmacaoMensagemWhatsApp {
+  mensagemId: string;
+  ack: AckMensagemChat;
+}
+
+/** Mensagem editada no WhatsApp (por qualquer aparelho do número ou pelo contato). */
+export interface EdicaoMensagemWhatsApp {
+  mensagemId: string;
+  texto: string;
+  editadaEm: number;
+}
+
+export interface OpcoesEnvioWhatsApp {
+  /** Responde citando esta mensagem (id completo). */
+  citadaId?: string;
+}
 
 export interface ConversaRecenteWhatsApp {
   conversaId: string;
@@ -15,15 +33,26 @@ export interface ConversaRecenteWhatsApp {
 export interface IWhatsAppChat {
   /** Toda mensagem criada numa conversa: recebida ou enviada de qualquer aparelho do número. */
   onMensagem(callback: (mensagem: MensagemChatWhatsApp) => void): void;
+  /** Enviada, entregue, lida ou reproduzida: o WhatsApp avisa a cada avanço. */
+  onConfirmacao(callback: (confirmacao: ConfirmacaoMensagemWhatsApp) => void): void;
+  onEdicao(callback: (edicao: EdicaoMensagemWhatsApp) => void): void;
+  /** Mensagem apagada para todos (pelo contato ou pelo número). */
+  onApagada(callback: (mensagemId: string) => void): void;
   /** Chamado a cada vez que a sessão fica pronta (inclusive após reconectar). */
   onConectado(callback: () => void): void;
   estaConectado(): boolean;
-  enviarTexto(conversaId: string, texto: string): Promise<MensagemChatWhatsApp>;
+  enviarTexto(conversaId: string, texto: string, opcoes?: OpcoesEnvioWhatsApp): Promise<MensagemChatWhatsApp>;
   listarConversasRecentes(limite: number): Promise<ConversaRecenteWhatsApp[]>;
   buscarMensagens(conversaId: string, limite: number): Promise<MensagemChatWhatsApp[]>;
   /** Baixa o arquivo de uma mensagem; `null` se o WhatsApp não o entregar mais. */
   baixarMidia(mensagemId: string): Promise<ArquivoMidiaWhatsApp | null>;
-  enviarMidia(conversaId: string, anexo: AnexoEnvio, legenda: string): Promise<MensagemChatWhatsApp>;
+  enviarMidia(conversaId: string, anexo: AnexoEnvio, legenda: string, opcoes?: OpcoesEnvioWhatsApp): Promise<MensagemChatWhatsApp>;
+  /** Edita texto ou legenda de mensagem do número; erro se o WhatsApp não permitir mais. */
+  editarMensagem(mensagemId: string, texto: string): Promise<void>;
+  /** Apaga para todos; erro (sem apagar só no aparelho) se o WhatsApp não permitir. */
+  apagarParaTodos(mensagemId: string): Promise<void>;
+  /** Encaminha a mensagem (com arquivo e legenda) para outra conversa. */
+  encaminhar(mensagemId: string, conversaId: string): Promise<void>;
 }
 
 export interface ArquivoMidiaWhatsApp {

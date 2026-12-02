@@ -48,7 +48,7 @@ export class ChatWhatsAppController {
     try {
       const usuario = res.locals.usuarioRadar as UsuarioRadar;
       const nome = await this.buscarNome(usuario.uid).catch(() => null);
-      const mensagem = await this.chat.enviar(req.params.id, req.body?.texto, { uid: usuario.uid, nome });
+      const mensagem = await this.chat.enviar(req.params.id, req.body?.texto, { uid: usuario.uid, nome }, req.body?.citadaId);
       res.json({ success: true, mensagem });
     } catch (erro) {
       responderErro(res, erro, 'Não foi possível enviar a mensagem pelo WhatsApp.');
@@ -59,7 +59,9 @@ export class ChatWhatsAppController {
     try {
       const usuario = res.locals.usuarioRadar as UsuarioRadar;
       const nome = await this.buscarNome(usuario.uid).catch(() => null);
-      const mensagem = await this.chat.enviarMidia(req.params.id, req.body?.arquivo, req.body?.legenda, { uid: usuario.uid, nome });
+      const mensagem = await this.chat.enviarMidia(
+        req.params.id, req.body?.arquivo, req.body?.legenda, { uid: usuario.uid, nome }, req.body?.citadaId,
+      );
       res.json({ success: true, mensagem });
     } catch (erro) {
       responderErro(res, erro, 'Não foi possível enviar o arquivo pelo WhatsApp.');
@@ -82,6 +84,41 @@ export class ChatWhatsAppController {
     } catch (erro) {
       res.set('Cache-Control', 'no-store');
       responderErro(res, erro, 'Não foi possível abrir o arquivo.');
+    }
+  }
+
+  /** Edita texto ou legenda (só quem enviou, até 15 minutos). */
+  async editar(req: Request, res: Response): Promise<void> {
+    try {
+      const usuario = res.locals.usuarioRadar as UsuarioRadar;
+      const nome = await this.buscarNome(usuario.uid).catch(() => null);
+      const mensagem = await this.chat.editar(req.params.mensagemId, req.body?.texto, { uid: usuario.uid, nome });
+      res.json({ success: true, mensagem });
+    } catch (erro) {
+      responderErro(res, erro, 'Não foi possível editar a mensagem.');
+    }
+  }
+
+  /** Apaga para todos (só quem enviou, dentro do prazo do WhatsApp). */
+  async apagar(req: Request, res: Response): Promise<void> {
+    try {
+      const usuario = res.locals.usuarioRadar as UsuarioRadar;
+      const mensagem = await this.chat.apagar(req.params.mensagemId, { uid: usuario.uid, nome: null });
+      res.json({ success: true, mensagem });
+    } catch (erro) {
+      responderErro(res, erro, 'Não foi possível apagar a mensagem.');
+    }
+  }
+
+  /** Encaminha para até 5 conversas do Radar; responde quais foram e quais falharam. */
+  async encaminhar(req: Request, res: Response): Promise<void> {
+    try {
+      const usuario = res.locals.usuarioRadar as UsuarioRadar;
+      const nome = await this.buscarNome(usuario.uid).catch(() => null);
+      const resultado = await this.chat.encaminhar(req.params.mensagemId, req.body?.conversas, { uid: usuario.uid, nome });
+      res.json({ success: true, ...resultado });
+    } catch (erro) {
+      responderErro(res, erro, 'Não foi possível encaminhar a mensagem.');
     }
   }
 

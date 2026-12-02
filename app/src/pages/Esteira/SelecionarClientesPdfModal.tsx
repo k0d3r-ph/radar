@@ -23,11 +23,16 @@ const chaveTreinador = (nome: string) => normalizar(nome).split(/\s+/)[0] ?? "";
 
 type FiltroMarcacao = "todos" | "marcados" | "desmarcados";
 
+/** Só entram no PDF clientes da esteira de implantação: em andamento, suspensos e
+ * concluídos (inclusive unilateralmente). Ongoing (base) e cancelados ficam de fora. */
+function clienteElegivelPdf(e: Empresa): boolean {
+  return !e.isCancelled && !e.isOngoing;
+}
+
 function situacaoCliente(e: Empresa): string {
-  if (e.isCancelled) return "Cancelado";
-  if (e.isOngoing) return "Ongoing";
   if (e.isSuspended) return "Suspenso";
-  if (e.dataFinalizacao?.trim() || e.conclusaoUnilateralCapacitacao) return "Concluído";
+  if (e.conclusaoUnilateralCapacitacao) return "Concluído unilateralmente";
+  if (e.dataFinalizacao?.trim()) return "Concluído";
   return "Em andamento";
 }
 
@@ -39,9 +44,12 @@ export function SelecionarClientesPdfModal({ empresas, ocorrencias, preSeleciona
   const [busca, setBusca] = useState("");
   const [treinador, setTreinador] = useState("");
   const [somenteComTemas, setSomenteComTemas] = useState(true);
-  const [selecionados, setSelecionados] = useState<Set<string>>(
-    () => new Set(preSelecionadoId ? [preSelecionadoId] : []),
-  );
+  // O cliente aberto na Esteira só vem marcado se puder entrar no PDF.
+  const [selecionados, setSelecionados] = useState<Set<string>>(() => {
+    if (!preSelecionadoId) return new Set();
+    const aberto = empresas.find((e) => String(e.id) === preSelecionadoId);
+    return new Set(aberto && clienteElegivelPdf(aberto) ? [preSelecionadoId] : []);
+  });
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -59,7 +67,7 @@ export function SelecionarClientesPdfModal({ empresas, ocorrencias, preSeleciona
   const clientes = useMemo(
     () =>
       empresas
-        .filter((e) => e.id && e.nomeEmpresa?.trim())
+        .filter((e) => e.id && e.nomeEmpresa?.trim() && clienteElegivelPdf(e))
         .map((e) => {
           const linhas = linhasAplicacaoDoCliente(e, ocorrencias);
           return {
@@ -148,7 +156,8 @@ export function SelecionarClientesPdfModal({ empresas, ocorrencias, preSeleciona
           </button>
         </header>
         <p className="pdf-clientes-ajuda">
-          Escolha um ou mais clientes. Cada cliente sai em página própria com o resumo, a tabela D-N e o
+          Escolha um ou mais clientes em acompanhamento, suspensos ou concluídos (clientes Ongoing e
+          cancelados não entram). Cada cliente sai em página própria com o resumo, a tabela D-N e o
           gráfico; com vários, o PDF começa com um quadro comparativo.
         </p>
 

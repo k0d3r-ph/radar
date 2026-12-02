@@ -120,8 +120,11 @@ function converterRegra(rule) {
   return novas;
 }
 
-/** Elementos que precisam ficar iguais nos dois temas (ex.: prévia exportada como imagem na Esteira). */
-const SELETOR_SEM_TEMA = /\.preview(?![\w-])/;
+/**
+ * Elementos que precisam ficar iguais nos dois temas: prévia exportada como imagem na Esteira
+ * e a imagem ampliada do chat (fundo escuro, como todo visualizador de fotos).
+ */
+const SELETOR_SEM_TEMA = /\.preview(?![\w-])|\.conversas-visualizador/;
 
 function prefixarSeletor(sel) {
   const s = sel.trim();

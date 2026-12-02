@@ -51,7 +51,9 @@ test('reproduz colisão da mídia e preserva MsgKey, legenda e campos do upload 
   const original = source.replace(/        \/\/ Radar: preservar o MsgKey ao enviar mídia\.\r?\n        delete message\.__x_id;\r?\n\r?\n/, '');
   for (const internalId of [undefined, 'id-da-midia']) {
     const media = { __x_id: internalId, preview: 'preview', clientUrl: 'upload', mediaKey: 'chave', toJSON: () => ({ type: 'image' }) };
-    await assert.rejects(enviar(original, media, true), /include an id/);
+    // A 1.34.8 passou a apagar o __x_id quando ele tem valor, mas não quando existe vazio:
+    // nesse caso a colisão continua sem o patch.
+    if (internalId === undefined) await assert.rejects(enviar(original, media, true), /include an id/);
     for (const lid of [true, false]) {
       const sent = await enviar(patchWhatsAppMedia(original), media, lid);
       assert.equal(sent.id.id, 'nova-mensagem');

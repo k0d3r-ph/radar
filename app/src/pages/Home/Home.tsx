@@ -493,6 +493,7 @@ export default function Home() {
   const [clienteForm, setClienteForm] = useState<Empresa>(EMPTY_CLIENTE);
   const [salvandoCliente, setSalvandoCliente] = useState(false);
   const salvandoClienteRef = useRef(false);
+  const abrindoEdicaoRef = useRef(false);
 
   // Garante que o valor já selecionado apareça no select mesmo se pertencer a um
   // usuário inativado — evita que editar um cliente antigo pareça ter perdido o
@@ -645,7 +646,32 @@ export default function Home() {
     setModalClienteAberto(true);
   }
 
-  function editarCliente(empresa: Empresa) {
+  /**
+   * Abre a edição com a versão atual do cadastro. A lista da Home pode estar até 5 min
+   * desatualizada (ex.: telefone vinculado pela tela Conversas em outra aba), e salvar a
+   * partir dela apagaria o que mudou. A sincronização é incremental: só lê o que mudou.
+   */
+  async function editarCliente(empresa: Empresa) {
+    if (abrindoEdicaoRef.current) return;
+    abrindoEdicaoRef.current = true;
+    let atual = empresa;
+    try {
+      const lista = await listarEmpresas(true);
+      setEmpresas(lista);
+      const encontrada = lista.find((e) => e.id === empresa.id);
+      if (encontrada) atual = { ...empresa, ...encontrada };
+    } catch (erro) {
+      console.error("Erro ao atualizar o cadastro antes de editar:", erro);
+      toast.error(
+        "Não foi possível buscar a versão mais recente do cliente. Confira os dados antes de salvar.",
+      );
+    } finally {
+      abrindoEdicaoRef.current = false;
+    }
+    preencherEdicaoCliente(atual);
+  }
+
+  function preencherEdicaoCliente(empresa: Empresa) {
     const temContatos = empresa.contatos && empresa.contatos.length > 0;
     const contatosMigrados =
       !temContatos && (empresa.telefone || empresa.contato)
@@ -4742,7 +4768,7 @@ export default function Home() {
               {(role === "treinador" || role === "master") && (
                 <button
                   className="btn-editar"
-                  onClick={() => editarCliente(clienteSelecionado)}
+                  onClick={() => void editarCliente(clienteSelecionado)}
                 >
                   Editar cliente
                 </button>
@@ -5107,6 +5133,7 @@ export default function Home() {
                                   <button
                                     type="button"
                                     className="contato-remover"
+                                    title="Remover este número"
                                     aria-label={`Remover telefone ${numeroIdx + 1} de ${c.nome || "contato"}`}
                                     onClick={() =>
                                       atualizarTelefones(
@@ -5147,8 +5174,8 @@ export default function Home() {
 
                       <button
                         type="button"
-                        className="contato-remover"
-                        title="Remover contato"
+                        className="contato-remover-contato"
+                        aria-label={`Remover o contato ${c.nome || "sem nome"} e seus telefones`}
                         onClick={() => {
                           const novaLista = (clienteForm.contatos || []).filter(
                             (_, i) => i !== idx,
@@ -5159,7 +5186,7 @@ export default function Home() {
                           });
                         }}
                       >
-                        ×
+                        Remover contato
                       </button>
                     </div>
                   );

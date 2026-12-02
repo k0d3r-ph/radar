@@ -1164,7 +1164,7 @@ button.stat-card-suspensos { font: inherit; text-align: left; }
 
 .contato-item {
   display: grid;
-  grid-template-columns: 1fr 1fr auto;
+  grid-template-columns: 1fr 1fr;
   gap: 0.6rem;
   /* Alinha pelo topo: o aviso de telefone abaixo do input não pode
      empurrar a coluna do nome para baixo. */
@@ -1262,6 +1262,31 @@ button.stat-card-suspensos { font: inherit; text-align: left; }
 }
 
 .cliente-modal .contato-remover:hover {
+  background: rgba(220, 38, 38, 0.22);
+  border-color: rgba(220, 38, 38, 0.6);
+  transform: none;
+}
+
+/* Remove o contato inteiro: texto explícito, em linha própria, para não ser confundido
+   com o "×" que remove só um número. */
+.cliente-modal .contato-remover-contato {
+  grid-column: 1 / -1;
+  justify-self: end;
+  width: auto;
+  padding: 0.45rem 0.9rem;
+  border-radius: 8px;
+  border: 1px solid rgba(220, 38, 38, 0.35);
+  background: rgba(220, 38, 38, 0.12);
+  color: #f87171;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background 0.2s ease,
+    border-color 0.2s ease;
+}
+
+.cliente-modal .contato-remover-contato:hover {
   background: rgba(220, 38, 38, 0.22);
   border-color: rgba(220, 38, 38, 0.6);
   transform: none;

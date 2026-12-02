@@ -15,6 +15,7 @@
     "sincronizar-ssx-desk": "tsx scripts/sincronizarSsxDesk.ts",
     "diagnosticar-training-stages": "tsx scripts/diagnosticarTrainingStages.ts",
     "db:local": "tsx scripts/iniciarBancoLocal.ts",
+    "db:local:importar": "tsx scripts/importarDumpBancoLocal.ts",
     "migrar-firestore": "tsx scripts/migrarFirestoreParaPostgres.ts",
     "emulators": "firebase emulators:start --only auth --config ../firebase.json --import ../.emulator-data --export-on-exit",
     "seed:emulador": "tsx scripts/seedEmulador.ts",
@@ -28,6 +29,7 @@
     "test:favoritos": "npm run build && node --test tests/favoritos.test.mjs",
     "test:sincronizacao": "npm run build && node --test tests/sincronizacao.test.mjs",
     "test:whatsapp-media": "npm run build && node --test tests/whatsappMedia.test.mjs",
+    "test:whatsapp-chat": "npm run build && node --test tests/whatsappChat.test.mjs tests/whatsapp.test.mjs",
     "test:centrais": "npm run build && node --test tests/planilhaCentrais.test.mjs",
     "seed:aplicacao": "tsx scripts/seedAplicacaoTemasEmulador.ts",
     "seed:validacao-parcial": "tsx scripts/seedValidacaoParcialEmulador.ts",
@@ -44,7 +46,7 @@
     "pg": "^8.23.1",
     "qrcode": "^1.5.4",
     "socket.io": "^4.8.1",
-    "whatsapp-web.js": "github:pedroslopez/whatsapp-web.js#main"
+    "whatsapp-web.js": "github:pedroslopez/whatsapp-web.js#38eb45b27594"
   },
   "devDependencies": {
     "@types/cors": "^2.8.17",

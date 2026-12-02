@@ -1,10 +1,13 @@
 /* ── Conversas (chat do WhatsApp) ── */
 
+/* A tela ocupa exatamente a janela: só a lista e as mensagens rolam, nunca a página. */
 .conversas-pagina {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(280px, 360px) minmax(0, 1fr);
   height: 100vh;
   min-height: 0;
+  overflow: hidden;
   background: #0b0f19;
   color: #e2e8f0;
 }
@@ -105,6 +108,9 @@
 }
 
 .conversas-lista {
+  /* Posicionada para que os textos de leitor de tela (.sr-only, absolutos) fiquem presos
+     aqui dentro; sem isso, os das últimas conversas esticavam a página e criavam rolagem. */
+  position: relative;
   flex: 1;
   min-height: 0;
   margin: 0;
@@ -268,6 +274,7 @@
 }
 
 .conversas-mensagens {
+  position: relative;
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -1315,6 +1322,7 @@ button.conversas-citacao:hover {
 }
 
 .conversas-modal-lista {
+  position: relative;
   display: flex;
   flex-direction: column;
   max-height: 220px;

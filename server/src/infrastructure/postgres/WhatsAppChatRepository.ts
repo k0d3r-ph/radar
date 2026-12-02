@@ -27,6 +27,7 @@ type LinhaConversa = {
   id: string;
   telefone: string | null;
   nome_contato: string | null;
+  nome_personalizado: string | null;
   ultima_mensagem_em: Date | null;
   ultima_mensagem_previa: string | null;
   ultima_mensagem_de_mim: boolean | null;
@@ -63,7 +64,7 @@ type LinhaMensagem = {
 };
 
 /** Conversa com o status e o autor da última mensagem (junção pela chave). */
-const SELECIONAR_CONVERSA = `select c.id, c.telefone, c.nome_contato, c.ultima_mensagem_em, c.ultima_mensagem_previa,
+const SELECIONAR_CONVERSA = `select c.id, c.telefone, c.nome_contato, c.nome_personalizado, c.ultima_mensagem_em, c.ultima_mensagem_previa,
     c.ultima_mensagem_de_mim, c.nao_lidas, m.ack as ultima_mensagem_ack, m.enviado_por_nome as ultima_mensagem_por_nome,
     m.tipo as ultima_mensagem_tipo, m.texto as ultima_mensagem_texto, m.apagada_em as ultima_mensagem_apagada_em
   from whatsapp_conversas c
@@ -99,6 +100,7 @@ function paraConversa(linha: LinhaConversa): ConversaChatRegistro {
     id: linha.id,
     telefone: linha.telefone,
     nomeContato: linha.nome_contato,
+    nomePersonalizado: linha.nome_personalizado ?? null,
     ultimaMensagemEm: linha.ultima_mensagem_em ? linha.ultima_mensagem_em.getTime() : null,
     ultimaMensagemPrevia: previaConversa(linha),
     ultimaMensagemDeMim: linha.ultima_mensagem_de_mim,
@@ -157,7 +159,7 @@ function paraMidiaGuardada(linha: LinhaMensagem): MidiaGuardadaChat {
 export class WhatsAppChatRepository implements RepositorioChatWhatsApp {
   constructor(private readonly pool: pg.Pool) {}
 
-  async registrarMensagem(mensagem: MensagemChatWhatsApp, opcoes: OpcoesRegistroMensagem): Promise<ResultadoRegistroMensagem> {
+  async registrarMensagem(mensagem: MensagemChatWhatsApp, opcoes: OpcoesRegistroMensagem): Promise<ResultadoRegistroMensagem | null> {
     const cliente = await this.pool.connect();
     try {
       await cliente.query('begin');
@@ -169,7 +171,20 @@ export class WhatsAppChatRepository implements RepositorioChatWhatsApp {
            nome_contato = coalesce(excluded.nome_contato, whatsapp_conversas.nome_contato)`,
         [mensagem.conversaId, mensagem.telefone, mensagem.nomeContato],
       );
-      await cliente.query('select 1 from whatsapp_conversas where id = $1 for update', [mensagem.conversaId]);
+      const trava = await cliente.query<{ excluida_em: Date | null }>(
+        'select excluida_em from whatsapp_conversas where id = $1 for update',
+        [mensagem.conversaId],
+      );
+      const excluidaEm = trava.rows[0]?.excluida_em ?? null;
+      if (excluidaEm) {
+        // Excluída do Radar: o que veio antes da exclusão (recuperação, reenvio) não volta;
+        // uma mensagem nova faz a conversa reaparecer.
+        if (mensagem.enviadaEm <= excluidaEm.getTime()) {
+          await cliente.query('rollback');
+          return null;
+        }
+        await cliente.query('update whatsapp_conversas set excluida_em = null where id = $1', [mensagem.conversaId]);
+      }
 
       const ack = normalizarAck(mensagem.ack);
       // A citada é procurada entre as gravadas da conversa: pelo id completo ou pelo final dele.
@@ -256,6 +271,7 @@ export class WhatsAppChatRepository implements RepositorioChatWhatsApp {
   async listarConversas(limite: number): Promise<ConversaChatRegistro[]> {
     const { rows } = await this.pool.query<LinhaConversa>(
       `${SELECIONAR_CONVERSA}
+       where c.excluida_em is null
        order by c.ultima_mensagem_em desc nulls last, c.id limit $1`,
       [limite],
     );
@@ -263,8 +279,62 @@ export class WhatsAppChatRepository implements RepositorioChatWhatsApp {
   }
 
   async obterConversa(id: string): Promise<ConversaChatRegistro | null> {
-    const { rows } = await this.pool.query<LinhaConversa>(`${SELECIONAR_CONVERSA} where c.id = $1`, [id]);
+    const { rows } = await this.pool.query<LinhaConversa>(
+      `${SELECIONAR_CONVERSA} where c.id = $1 and c.excluida_em is null`,
+      [id],
+    );
     return rows[0] ? paraConversa(rows[0]) : null;
+  }
+
+  async listarPlantonistas(): Promise<string[]> {
+    const { rows } = await this.pool.query<{ uid: string }>('select uid from whatsapp_plantonistas order by definido_em, uid');
+    return rows.map((r) => r.uid);
+  }
+
+  async definirPlantonista(uid: string, ativo: boolean, porNome: string | null): Promise<void> {
+    if (ativo) {
+      await this.pool.query(
+        'insert into whatsapp_plantonistas (uid, definido_por_nome) values ($1, $2) on conflict (uid) do nothing',
+        [uid, porNome],
+      );
+    } else {
+      await this.pool.query('delete from whatsapp_plantonistas where uid = $1', [uid]);
+    }
+  }
+
+  async excluirConversa(id: string): Promise<{ arquivos: string[] } | null> {
+    const cliente = await this.pool.connect();
+    try {
+      await cliente.query('begin');
+      // Mesma trava do registro de mensagens: nada é gravado na conversa durante a exclusão.
+      const trava = await cliente.query(
+        'select 1 from whatsapp_conversas where id = $1 and excluida_em is null for update',
+        [id],
+      );
+      if (trava.rowCount === 0) {
+        await cliente.query('rollback');
+        return null;
+      }
+      const arquivos = await cliente.query<{ midia_arquivo: string }>(
+        'select midia_arquivo from whatsapp_mensagens where conversa_id = $1 and midia_arquivo is not null',
+        [id],
+      );
+      // As reações saem junto (on delete cascade).
+      await cliente.query('delete from whatsapp_mensagens where conversa_id = $1', [id]);
+      await cliente.query(
+        `update whatsapp_conversas set excluida_em = now(), ultima_mensagem_id = null, ultima_mensagem_em = null,
+           ultima_mensagem_previa = null, ultima_mensagem_de_mim = null, nao_lidas = 0, atualizado_em = now()
+         where id = $1`,
+        [id],
+      );
+      await cliente.query('commit');
+      return { arquivos: arquivos.rows.map((r) => r.midia_arquivo) };
+    } catch (erro) {
+      await cliente.query('rollback').catch(() => undefined);
+      throw erro;
+    } finally {
+      cliente.release();
+    }
   }
 
   async listarMensagens(conversaId: string, limite: number, antes?: CursorMensagemChat): Promise<MensagemChatRegistro[]> {
@@ -330,7 +400,11 @@ export class WhatsAppChatRepository implements RepositorioChatWhatsApp {
   async criarConversa(id: string, telefone: string | null, nomeContato: string | null): Promise<ConversaChatRegistro> {
     await this.pool.query(
       `insert into whatsapp_conversas (id, telefone, nome_contato) values ($1, $2, $3)
-       on conflict (id) do update set telefone = coalesce(whatsapp_conversas.telefone, excluded.telefone)`,
+       on conflict (id) do update set
+         telefone = coalesce(whatsapp_conversas.telefone, excluded.telefone),
+         nome_contato = case when whatsapp_conversas.excluida_em is not null
+           then coalesce(excluded.nome_contato, whatsapp_conversas.nome_contato) else whatsapp_conversas.nome_contato end,
+         excluida_em = null`,
       [id, telefone, nomeContato],
     );
     const conversa = await this.obterConversa(id);
@@ -342,6 +416,14 @@ export class WhatsAppChatRepository implements RepositorioChatWhatsApp {
     const { rowCount } = await this.pool.query(
       'update whatsapp_conversas set nao_lidas = 0, atualizado_em = now() where id = $1',
       [conversaId],
+    );
+    return rowCount ? this.obterConversa(conversaId) : null;
+  }
+
+  async renomearConversa(conversaId: string, nome: string | null): Promise<ConversaChatRegistro | null> {
+    const { rowCount } = await this.pool.query(
+      'update whatsapp_conversas set nome_personalizado = $2, atualizado_em = now() where id = $1 and excluida_em is null',
+      [conversaId, nome],
     );
     return rowCount ? this.obterConversa(conversaId) : null;
   }
@@ -421,7 +503,7 @@ export class WhatsAppChatRepository implements RepositorioChatWhatsApp {
 
   async definirNaoLidas(conversaId: string, quantidade: number): Promise<void> {
     await this.pool.query(
-      'update whatsapp_conversas set nao_lidas = $2, atualizado_em = now() where id = $1',
+      'update whatsapp_conversas set nao_lidas = $2, atualizado_em = now() where id = $1 and excluida_em is null',
       [conversaId, Math.max(0, Math.floor(quantidade) || 0)],
     );
   }

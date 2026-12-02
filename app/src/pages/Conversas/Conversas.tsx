@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { ArrowLeft, Ban, FileText, Forward, Link2, MessagesSquare, Paperclip, Pencil, RefreshCw, Reply, Search, Send, Smile, SquarePen, X } from "lucide-react";
+import { ArrowLeft, Ban, BellRing, FileText, Forward, Headset, Link2, MessagesSquare, Paperclip, Pencil, RefreshCw, Reply, Search, Send, Smile, SquarePen, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "../../context/AuthContext";
 import { ConfirmacaoModal } from "../../components/ConfirmacaoModal";
@@ -11,6 +11,8 @@ import {
   editarMensagemChat,
   enviarMensagemChat,
   enviarMidiaChat,
+  excluirConversaChat,
+  iniciarConversaChat,
   listarConversasChat,
   listarMensagensChat,
   marcarConversaChatComoLida,
@@ -21,6 +23,9 @@ import {
 } from "../../services/conversasWhatsApp";
 import type { WhatsAppSessionState } from "../../services/whatsapp";
 import { invalidarCacheEmpresas } from "../../services/empresas";
+import type { Empresa } from "../../types";
+import type { AvisoSuporte } from "../../utils/avisosSuporte";
+import { obterDestinatariosCliente } from "../../utils/telefone";
 import {
   autorUltimaMensagem,
   diaBrasilia,
@@ -36,11 +41,18 @@ import {
   subtituloConversa,
   telefoneConversa,
   tituloConversa,
+  ehConversaDaEquipe,
+  NOME_EQUIPE,
 } from "./formatacaoChat";
 import { AcoesMensagem, type AcaoMensagem } from "./AcoesMensagem";
 import { AvatarContato } from "./AvatarContato";
+import { AvisoSuporteItem, PainelAvisosSuporte } from "./AvisosSuporte";
 import { CitacaoMensagem } from "./CitacaoMensagem";
 import { EncaminharModal } from "./EncaminharModal";
+import { MenuConversa } from "./MenuConversa";
+import { NomeContatoModal } from "./NomeContatoModal";
+import { PainelPlantao } from "./PainelPlantao";
+import { usePlantao } from "./usePlantao";
 import { MidiaMensagem } from "./MidiaMensagem";
 import { NovaConversaModal } from "./NovaConversaModal";
 import { ReacoesMensagem } from "./ReacoesMensagem";
@@ -49,6 +61,8 @@ import { posicaoSeletorEmoji, type PosicaoSeletor } from "./emojis";
 import { StatusEntrega } from "./StatusEntrega";
 import { TextoWhatsApp } from "./TextoWhatsApp";
 import { VincularConversaModal } from "./VincularConversaModal";
+import { VisualizadorImagem } from "./VisualizadorImagem";
+import { useAvisosSuporte } from "./useAvisosSuporte";
 import "./Conversas.css";
 
 type Filtro = "todas" | "naoLidas" | "semVinculo";
@@ -76,6 +90,20 @@ function lerComoBase64(arquivo: File): Promise<string> {
     leitor.onerror = () => reject(new Error("Não foi possível ler o arquivo escolhido. Tente de novo."));
     leitor.readAsDataURL(arquivo);
   });
+}
+
+const LARGURA_MENU_CONVERSA = 200;
+const ALTURA_MENU_CONVERSA = 60;
+
+/** Posição do menu da conversa: no cursor, ou junto ao item quando aberto pela tecla de menu. */
+function posicaoMenuConversa(evento: { clientX: number; clientY: number; currentTarget: Element }) {
+  const rect = evento.currentTarget.getBoundingClientRect();
+  const x = evento.clientX || rect.left + 24;
+  const y = evento.clientY || rect.top + rect.height / 2;
+  return {
+    x: Math.max(8, Math.min(x, window.innerWidth - LARGURA_MENU_CONVERSA - 8)),
+    y: Math.max(8, Math.min(y, window.innerHeight - ALTURA_MENU_CONVERSA - 8)),
+  };
 }
 
 function compararMensagens(a: MensagemChat, b: MensagemChat): number {
@@ -135,6 +163,37 @@ export function Conversas() {
   /** Mensagens com reação a caminho do WhatsApp (evita cliques repetidos). */
   const reagindoRef = useRef(new Set<string>());
   const [novaConversa, setNovaConversa] = useState(false);
+  /** Menu do botão direito numa conversa da lista. */
+  const [menuConversa, setMenuConversa] = useState<{ conversa: ConversaChat; posicao: { x: number; y: number } } | null>(null);
+  const [excluindoConversa, setExcluindoConversa] = useState<ConversaChat | null>(null);
+  /** Conversa sem vínculo recebendo um nome (botão direito ou lápis no cabeçalho). */
+  const [renomeando, setRenomeando] = useState<ConversaChat | null>(null);
+  const [exclusaoEmAndamento, setExclusaoEmAndamento] = useState(false);
+  /** Conversa que esta tela está excluindo: o aviso do socket não vira "excluída por outra pessoa". */
+  const excluindoIdRef = useRef<string | null>(null);
+  /** Foto do contato ampliada (clique no avatar do cabeçalho). */
+  const [fotoAmpliada, setFotoAmpliada] = useState<{ url: string; titulo: string } | null>(null);
+
+  const { avisos: avisosSuporte, marcarContatado, alternarContatoRealizado, ...estadoAvisos } = useAvisosSuporte(uid);
+
+  /** Plantão: quem recebe o pop-up de mensagem nova (painel aberto pelo botão do cabeçalho). */
+  const plantao = usePlantao();
+  const { aplicarPlantao, recarregar: recarregarPlantao } = plantao;
+  const [plantaoAberto, setPlantaoAberto] = useState(false);
+  const euDePlantao = !!uid && !!plantao.plantonistas?.includes(uid);
+  const [abrindoAvisoId, setAbrindoAvisoId] = useState<string | null>(null);
+  /** Aviso mais recente de cada cliente (a lista já vem do mais recente para o mais antigo). */
+  const avisoPorEmpresa = useMemo(() => {
+    const mapa = new Map<string, AvisoSuporte<Empresa>>();
+    for (const aviso of avisosSuporte) {
+      if (aviso.empresa.id && !mapa.has(aviso.empresa.id)) mapa.set(aviso.empresa.id, aviso);
+    }
+    return mapa;
+  }, [avisosSuporte]);
+  const avisoDaConversa = useCallback(
+    (conversa: ConversaChat) => conversa.vinculos.map((v) => avisoPorEmpresa.get(v.empresaId)).find(Boolean) ?? null,
+    [avisoPorEmpresa],
+  );
 
   const selecionadaRef = useRef(selecionadaId);
   useEffect(() => {
@@ -150,6 +209,26 @@ export function Conversas() {
     () => conversas?.find((c) => c.id === selecionadaId) ?? null,
     [conversas, selecionadaId],
   );
+
+  /** Tira a conversa excluída da lista e do histórico carregado; se estava aberta, volta para a lista. */
+  const removerConversaLocal = useCallback((conversaId: string) => {
+    setConversas((lista) => lista?.filter((c) => c.id !== conversaId) ?? lista);
+    setMensagens((atual) => {
+      if (!(conversaId in atual)) return atual;
+      const resto = { ...atual };
+      delete resto[conversaId];
+      return resto;
+    });
+    if (selecionadaRef.current === conversaId) {
+      setSearchParams({}, { replace: true });
+      return true;
+    }
+    return false;
+  }, [setSearchParams]);
+  const removerConversaLocalRef = useRef(removerConversaLocal);
+  useEffect(() => {
+    removerConversaLocalRef.current = removerConversaLocal;
+  }, [removerConversaLocal]);
 
   const atualizarConversa = useCallback((conversa: ConversaChat) => {
     setConversas((lista) => ordenarConversas([...(lista ?? []).filter((c) => c.id !== conversa.id), conversa]));
@@ -232,6 +311,7 @@ export function Conversas() {
       // Na reconexão, busca o que pode ter chegado enquanto o socket esteve fora.
       if (jaConectou) {
         carregarConversas();
+        void recarregarPlantao();
         const aberta = selecionadaRef.current;
         if (aberta) carregarMensagens(aberta);
       }
@@ -247,6 +327,16 @@ export function Conversas() {
     });
     socket.on("whatsapp-status", (estado: WhatsAppSessionState) => setSessao(estado));
     socket.on("whatsapp-chat", (evento: EventoChat) => {
+      if (evento.tipo === "conversa-excluida") {
+        const porOutraPessoa = excluindoIdRef.current !== evento.conversaId;
+        const estavaAberta = removerConversaLocalRef.current(evento.conversaId);
+        if (estavaAberta && porOutraPessoa) toast.info("A conversa aberta foi excluída do Radar por outra pessoa da equipe.");
+        return;
+      }
+      if (evento.tipo === "plantao") {
+        aplicarPlantao(evento.plantonistas);
+        return;
+      }
       atualizarConversa(evento.conversa);
       if (evento.tipo !== "mensagem") return;
       const { mensagem } = evento;
@@ -267,7 +357,7 @@ export function Conversas() {
     return () => {
       socket.disconnect();
     };
-  }, [atualizarConversa, carregarConversas, carregarMensagens, marcarComoLida]);
+  }, [aplicarPlantao, atualizarConversa, carregarConversas, carregarMensagens, marcarComoLida, recarregarPlantao]);
 
   // Ao abrir uma conversa (clique, link ou voltar do navegador), carrega o histórico uma vez.
   const historicoCarregado = selecionadaId ? !!mensagens[selecionadaId] : true;
@@ -524,6 +614,50 @@ export function Conversas() {
     abrirConversa(conversa.id);
   }
 
+  /**
+   * "Abrir conversa" de um aviso de Suporte: a conversa já existente com o cliente ou uma
+   * nova, com o primeiro telefone do cadastro.
+   */
+  function conversaDoAviso(aviso: AvisoSuporte<Empresa>) {
+    const existente = conversas?.find((c) => c.vinculos.some((v) => v.empresaId === aviso.empresa.id));
+    if (existente) return { abrir: () => abrirConversa(existente.id), motivo: null };
+    const destinatario = obterDestinatariosCliente(aviso.empresa)[0];
+    const nada = () => undefined;
+    if (!destinatario) return { abrir: nada, motivo: "O cliente não tem telefone no cadastro." };
+    if (!whatsappConectado) return { abrir: nada, motivo: "WhatsApp desconectado: reconecte para chamar o cliente." };
+    return {
+      abrir: async () => {
+        setAbrindoAvisoId(aviso.ocorrencia.id ?? null);
+        try {
+          conversaIniciada(await iniciarConversaChat(`+${destinatario.telefone}`, destinatario.nome));
+        } catch (erro) {
+          toast.error(erro instanceof Error ? erro.message : "Não foi possível abrir a conversa com o cliente.");
+        } finally {
+          setAbrindoAvisoId(null);
+        }
+      },
+      motivo: null,
+    };
+  }
+
+  async function confirmarExclusaoConversa() {
+    if (!excluindoConversa || exclusaoEmAndamento) return;
+    const { id } = excluindoConversa;
+    setExclusaoEmAndamento(true);
+    excluindoIdRef.current = id;
+    try {
+      await excluirConversaChat(id);
+      removerConversaLocal(id);
+      setExcluindoConversa(null);
+      toast.success("Conversa excluída do Radar.");
+    } catch (erro) {
+      toast.error(erro instanceof Error ? erro.message : "Não foi possível excluir a conversa.");
+    } finally {
+      setExclusaoEmAndamento(false);
+      excluindoIdRef.current = null;
+    }
+  }
+
   function tentarCarregarMensagens(conversaId: string) {
     setErrosMensagens((atual) => ({ ...atual, [conversaId]: "" }));
     carregarMensagens(conversaId);
@@ -545,7 +679,7 @@ export function Conversas() {
       if (filtro === "naoLidas" && c.naoLidas === 0) return false;
       if (filtro === "semVinculo" && c.vinculos.length > 0) return false;
       if (!termo) return true;
-      const textos = [tituloConversa(c), c.nomeContato ?? "", ...c.vinculos.map((v) => v.nomeEmpresa)];
+      const textos = [tituloConversa(c), c.nomePersonalizado ?? "", c.usuarioRadar?.nome ?? "", c.nomeContato ?? "", ...c.vinculos.map((v) => v.nomeEmpresa)];
       if (textos.some((t) => normalizarBusca(t).includes(termo))) return true;
       return digitos.length >= 3 && (c.telefone ?? "").includes(digitos);
     });
@@ -609,6 +743,10 @@ export function Conversas() {
                 className={`conversas-item${ativa ? " ativa" : ""}${conversa.naoLidas > 0 ? " nao-lida" : ""}`}
                 aria-current={ativa ? "true" : undefined}
                 onClick={() => abrirConversa(conversa.id)}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  setMenuConversa({ conversa, posicao: posicaoMenuConversa(e) });
+                }}
               >
                 <AvatarContato conversaId={conversa.id} titulo={tituloConversa(conversa)} tamanho={44} />
                 <span className="conversas-item-corpo">
@@ -617,7 +755,21 @@ export function Conversas() {
                     <span className="conversas-item-hora">{horarioLista(conversa.ultimaMensagemEm)}</span>
                   </span>
                   <span className="conversas-item-empresa">
-                    {subtitulo ?? <span className="conversas-selo-sem-vinculo">Sem vínculo</span>}
+                    {ehConversaDaEquipe(conversa) ? (
+                      <span
+                        className="conversas-selo-equipe"
+                        title={conversa.vinculos.length > 0 ? "Contato do cliente interno Systemsat" : "Telefone cadastrado em um usuário do Radar"}
+                      >
+                        {NOME_EQUIPE}
+                      </span>
+                    ) : conversa.vinculos.length > 0 ? subtitulo : (
+                      <span className="conversas-selo-sem-vinculo">Sem vínculo</span>
+                    )}
+                    {avisoDaConversa(conversa) && (
+                      <span className="conversas-selo-suporte" title="Cliente em treinamento que contatou o Suporte nas últimas 24 h">
+                        <Headset size={11} aria-hidden="true" /> Contatou o Suporte
+                      </span>
+                    )}
                   </span>
                   <span className="conversas-item-rodape">
                     <span className="conversas-item-previa">
@@ -752,6 +904,17 @@ export function Conversas() {
           </button>
           <button
             type="button"
+            className={`conversas-botao-secundario conversas-botao-plantao${euDePlantao ? " ativo" : ""}`}
+            onClick={() => setPlantaoAberto((aberto) => !aberto)}
+            aria-expanded={plantaoAberto}
+            aria-controls="conversas-plantao"
+            title={euDePlantao ? "Você está de plantão: recebe aviso de mensagem nova" : "Escolher quem recebe aviso de mensagem nova"}
+          >
+            <BellRing size={15} aria-hidden="true" /> Plantão
+            {plantao.plantonistas && <span className="conversas-plantao-contagem">{plantao.plantonistas.length}</span>}
+          </button>
+          <button
+            type="button"
             className="conversas-botao-icone"
             onClick={() => carregarConversas()}
             disabled={atualizandoLista}
@@ -761,6 +924,25 @@ export function Conversas() {
             <RefreshCw size={16} aria-hidden="true" className={atualizandoLista ? "girando" : undefined} />
           </button>
         </div>
+
+        {plantaoAberto && (
+          <PainelPlantao
+            id="conversas-plantao"
+            uid={uid}
+            plantonistas={plantao.plantonistas}
+            pessoas={plantao.pessoas}
+            erro={plantao.erro}
+            salvando={plantao.salvando}
+            permissao={plantao.permissao}
+            som={plantao.som}
+            onAlternarSom={plantao.alternarSom}
+            onTestarSom={plantao.testarSom}
+            onAlternar={plantao.alternar}
+            onPedirPermissao={plantao.pedirPermissao}
+            onRecarregar={() => void recarregarPlantao()}
+            onFechar={() => setPlantaoAberto(false)}
+          />
+        )}
 
         <div className="conversas-busca">
           <Search size={16} aria-hidden="true" />
@@ -791,6 +973,15 @@ export function Conversas() {
             </button>
           ))}
         </div>
+
+        <PainelAvisosSuporte
+          avisos={avisosSuporte}
+          conversaDoAviso={conversaDoAviso}
+          abrindoId={abrindoAvisoId}
+          onContatado={marcarContatado}
+          onContatoRealizado={alternarContatoRealizado}
+          {...estadoAvisos}
+        />
 
         {erroLista && conversas && (
           <p className="conversas-aviso" role="alert">{erroLista}</p>
@@ -826,9 +1017,23 @@ export function Conversas() {
                 conversaId={selecionadaId}
                 titulo={conversaSelecionada ? tituloConversa(conversaSelecionada) : ""}
                 tamanho={40}
+                onAmpliar={(url) => setFotoAmpliada({ url, titulo: conversaSelecionada ? tituloConversa(conversaSelecionada) : "Contato" })}
               />
               <div className="conversas-chat-identificacao">
-                <h2>{conversaSelecionada ? tituloConversa(conversaSelecionada) : "Conversa"}</h2>
+                <div className="conversas-chat-nome">
+                  <h2>{conversaSelecionada ? tituloConversa(conversaSelecionada) : "Conversa"}</h2>
+                  {conversaSelecionada && conversaSelecionada.vinculos.length === 0 && (
+                    <button
+                      type="button"
+                      className="conversas-botao-icone conversas-botao-renomear"
+                      onClick={() => setRenomeando(conversaSelecionada)}
+                      aria-label={conversaSelecionada.nomePersonalizado ? "Mudar o nome do contato" : "Dar nome ao contato"}
+                      title={conversaSelecionada.nomePersonalizado ? "Mudar o nome do contato" : "Dar nome ao contato"}
+                    >
+                      <Pencil size={14} aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
                 <p>
                   {conversaSelecionada && subtituloConversa(conversaSelecionada)
                     ? `${subtituloConversa(conversaSelecionada)} · `
@@ -836,6 +1041,17 @@ export function Conversas() {
                   {conversaSelecionada ? telefoneConversa(conversaSelecionada) : ""}
                 </p>
               </div>
+              {conversaSelecionada && (
+                <button
+                  type="button"
+                  className="conversas-botao-icone conversas-botao-excluir"
+                  onClick={() => setExcluindoConversa(conversaSelecionada)}
+                  aria-label="Excluir conversa do Radar"
+                  title="Excluir conversa do Radar"
+                >
+                  <Trash2 size={16} aria-hidden="true" />
+                </button>
+              )}
               {conversaSelecionada && conversaSelecionada.vinculos.length === 0 && (
                 <button
                   type="button"
@@ -846,6 +1062,19 @@ export function Conversas() {
                 </button>
               )}
             </header>
+
+            {conversaSelecionada && avisoDaConversa(conversaSelecionada) && (
+              <div className="conversas-chat-aviso-suporte" role="note" aria-label="Este cliente contatou o Suporte">
+                <Headset size={16} aria-hidden="true" />
+                <AvisoSuporteItem
+                  aviso={avisoDaConversa(conversaSelecionada)!}
+                  compacto
+                  onContatado={marcarContatado}
+                  onContatoRealizado={alternarContatoRealizado}
+                  {...estadoAvisos}
+                />
+              </div>
+            )}
 
             <div
               ref={listaMensagensRef}
@@ -1071,6 +1300,63 @@ export function Conversas() {
             reagir(mensagem, emoji);
           }}
           onFechar={() => setSeletorEmoji(null)}
+        />
+      )}
+
+      {menuConversa && (
+        <MenuConversa
+          posicao={menuConversa.posicao}
+          titulo={tituloConversa(menuConversa.conversa)}
+          onExcluir={() => {
+            setExcluindoConversa(menuConversa.conversa);
+            setMenuConversa(null);
+          }}
+          onRenomear={menuConversa.conversa.vinculos.length === 0 ? () => {
+            setRenomeando(menuConversa.conversa);
+            setMenuConversa(null);
+          } : undefined}
+          onFechar={() => setMenuConversa(null)}
+        />
+      )}
+
+      {renomeando && (
+        <NomeContatoModal
+          conversa={renomeando}
+          onFechar={() => setRenomeando(null)}
+          onSalvo={(conversa) => {
+            setRenomeando(null);
+            atualizarConversa(conversa);
+            toast.success(conversa.nomePersonalizado ? `Contato salvo como ${conversa.nomePersonalizado}.` : "Nome removido: volta o nome do WhatsApp.");
+          }}
+        />
+      )}
+
+      {excluindoConversa && (
+        <ConfirmacaoModal
+          titulo="Excluir conversa?"
+          descricao={`A conversa com ${tituloConversa(excluindoConversa)} sai do Radar, com todas as mensagens, reações e arquivos guardados. No WhatsApp do celular ela continua. Se o contato mandar mensagem de novo, a conversa volta a aparecer só com as mensagens novas. Não dá para desfazer.`}
+          textoConfirmar={exclusaoEmAndamento ? "Excluindo…" : "Excluir conversa"}
+          textoCancelar="Voltar"
+          destrutivo
+          onConfirmar={confirmarExclusaoConversa}
+          onCancelar={() => {
+            if (!exclusaoEmAndamento) setExcluindoConversa(null);
+          }}
+        />
+      )}
+
+      {fotoAmpliada && (
+        <VisualizadorImagem
+          url={fotoAmpliada.url}
+          descricao={`Foto de perfil de ${fotoAmpliada.titulo}`}
+          legenda={fotoAmpliada.titulo}
+          onBaixar={() => {
+            const link = document.createElement("a");
+            link.href = fotoAmpliada.url;
+            link.download = `foto-${fotoAmpliada.titulo.replace(/[^\p{L}\p{N}]+/gu, "-")}.jpg`;
+            link.click();
+          }}
+          onFechar={() => setFotoAmpliada(null)}
         />
       )}
 

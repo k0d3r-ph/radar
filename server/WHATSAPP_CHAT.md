@@ -52,10 +52,45 @@ As ações ficam no menu de cada bolha: a setinha que aparece ao passar o mouse 
 
 ## Foto do contato
 
-- A lista, o cabeçalho da conversa e o modal de encaminhar mostram a foto de perfil do WhatsApp. Sem foto (ou se o contato a esconde pela privacidade), aparecem as iniciais numa cor fixa da conversa; com nome que é só telefone, um ícone de pessoa.
+- A lista, o cabeçalho da conversa e o modal de encaminhar mostram a foto de perfil do WhatsApp. No cabeçalho, clicar na foto a amplia (com opção de baixar). Sem foto (ou se o contato a esconde pela privacidade), aparecem as iniciais numa cor fixa da conversa; com nome que é só telefone, um ícone de pessoa.
 - **Guarda:** o bot consulta o WhatsApp (`getProfilePicUrl`), baixa a imagem e guarda em `WHATSAPP_MIDIA_DIR/fotos/` (`<hash>.foto`, ou `<hash>.sem` quando não há foto). O link do WhatsApp expira e nunca vai para a tela. A foto vale por **24 h**; depois disso, a próxima vez que alguém vê a conversa faz uma nova consulta. Só imagens JPEG, PNG ou WebP de até 2 MB são servidas.
 - **Carga:** a tela só pede a foto das conversas que aparecem na tela, no máximo 2 por vez, e uma vez por abertura da página; o navegador guarda a resposta por 6 h. O bot consulta o WhatsApp uma conversa por vez, com 300 ms entre consultas, e junta pedidos simultâneos da mesma conversa. Cerca de 300 conversas ocupam poucos MB no disco. Nada vai para o banco.
 - Desconectado ou com falha na consulta, o bot serve a foto guardada (mesmo vencida) sem permitir cache no navegador e tenta de novo no próximo pedido. No modo "só clientes", conversas particulares não têm foto consultada.
+
+## Clientes que contataram o Suporte
+
+O mesmo aviso da Home ("Clientes em treinamento que contataram o Suporte") aparece na tela Conversas, com a mesma regra (`app/src/utils/avisosSuporte.ts`): dúvida de Suporte nas últimas 24 h, cliente na esteira (inclusive suspenso), aviso ligado no cadastro e ainda não marcado como contatado.
+
+- **Painel no topo da lista:** cada aviso tem "Abrir conversa" (abre a conversa já vinculada ao cliente ou inicia uma com o primeiro telefone do cadastro), "Contato realizado", "Marcar como contatado" e "Ver ocorrência". As ações gravam na ocorrência pelas mesmas funções da Home (`app/src/services/avisosSuporte.ts`), então o aviso some ou muda nas duas telas.
+- **Na lista:** conversas do cliente ganham o selo "Contatou o Suporte". **Na conversa aberta:** uma faixa com a dúvida e as ações, entre o cabeçalho e as mensagens.
+- Os dados vêm das listas sincronizadas de empresas e ocorrências, atualizadas a cada minuto (sincronização incremental, como na Home).
+
+## Excluir conversa
+
+Botão direito numa conversa da lista (ou a tecla de menu do teclado) → "Excluir conversa", ou o ícone de lixeira no cabeçalho da conversa aberta. Master e treinador podem excluir, sempre com confirmação.
+
+- A exclusão é **só do Radar**: apaga mensagens, reações e arquivos guardados no disco. No WhatsApp do celular a conversa continua.
+- A linha da conversa fica com `excluida_em` (migração 7) e sai da lista. Mensagens com horário anterior à exclusão são ignoradas, então a recuperação após queda não traz o histórico de volta. Uma mensagem nova do contato (ou "Nova conversa" com o número) faz a conversa reaparecer, só com o que vier depois.
+- As outras telas abertas recebem o evento `conversa-excluida` pelo socket; quem estava com ela aberta volta para a lista com um aviso.
+
+## Plantão (aviso de mensagem nova)
+
+Botão **Plantão** no cabeçalho da lista: caixas de seleção com os masters e treinadores. Quem estiver marcado recebe um pop-up a cada mensagem nova de contato, em qualquer tela do Radar, com o nome, a empresa, uma prévia e o botão "Abrir". Dá para marcar várias pessoas (ou todas). Qualquer master ou treinador pode mudar o plantão; cada caixa grava na hora e as outras telas atualizam pelo socket.
+
+- Lista guardada em `whatsapp_plantonistas` (migração 8) e mantida em memória no bot; a rota só aceita pôr no plantão quem tem perfil `master` ou `treinador`.
+- Só avisa mensagem **nova do contato, em tempo real**: as enviadas pelo número (Radar ou celular), reenvios, edições e a recuperação após queda não geram aviso.
+- O socket põe cada pessoa na sala `usuario:<uid>` e o aviso `whatsapp-notificacao` (`{ conversa, mensagem }`) vai só para as salas de quem está de plantão.
+- O pop-up é um cartão próprio (foto, nome, empresa, prévia de 2 linhas, "Abrir conversa") e toca um som curto gerado pelo navegador (Web Audio, sem arquivo). Mensagens seguidas da mesma conversa atualizam o mesmo cartão com a contagem, e o som toca no máximo uma vez a cada 1,5 s. O navegador só libera o som depois do primeiro clique ou tecla na página. Cada pessoa liga, desliga ou testa o som no painel do plantão; a preferência fica no navegador (`localStorage`).
+- Não aparece pop-up da conversa que já está aberta e visível. Com o Radar em outra aba, se a pessoa ativou as notificações do navegador no painel, aparece também a notificação do sistema (uma por conversa; o clique abre a conversa).
+
+## Nome de contato sem vínculo
+
+Contatos que não são de clientes (ex.: colaboradores da Systemsat que falam pelo número do Treinamento) podem ganhar um nome no Radar: lápis ao lado do nome no cabeçalho da conversa, ou botão direito na lista → "Dar nome ao contato". O nome vale para toda a equipe e entra na busca; no WhatsApp nada muda.
+
+- Guardado em `whatsapp_conversas.nome_personalizado` (migração 9), separado de `nome_contato`, que vem do WhatsApp e é atualizado a cada mensagem.
+- **Reconhecimento automático:** se o telefone estiver no cadastro de um usuário do Radar (campo `telefone`, conta não inativada), a conversa já aparece com o nome dele e o selo azul "Systemsat", sem precisar nomear. O índice de telefones (clientes e usuários) é relido a cada minuto. Conversas vinculadas só ao cliente interno Systemsat ganham o mesmo selo.
+- Ordem do título: contato do cadastro do cliente, nome dado pela equipe, usuário do Radar com esse telefone, nome no WhatsApp, telefone. Se a conversa for vinculada depois, vale o nome do cadastro.
+- Até 60 caracteres; vazio volta ao nome do WhatsApp.
 
 ## Nova conversa
 
@@ -74,11 +109,15 @@ O botão **Nova conversa** na lista abre um formulário para digitar o número (
 | `PATCH /api/whatsapp/mensagens/:mensagemId` `{ texto }` | Edita (só quem enviou, até 15 min) |
 | `DELETE /api/whatsapp/mensagens/:mensagemId` | Apaga para todos (só quem enviou, até 60 h); o texto fica no Radar com a marca |
 | `POST /api/whatsapp/mensagens/:mensagemId/encaminhar` `{ conversas: [ids] }` | Encaminha para até 5 conversas; responde `{ encaminhadas, falhas }` |
+| `DELETE /api/whatsapp/conversas/:id` | Exclui a conversa só do Radar (mensagens, reações e arquivos) |
+| `PUT /api/whatsapp/conversas/:id/nome` `{ nome }` | Nome dado pela equipe ao contato (`""` remove); responde a conversa |
+| `GET /api/whatsapp/plantao` | Uids de quem está de plantão: `{ plantonistas }` |
+| `PUT /api/whatsapp/plantao/:uid` `{ ativo }` | Põe (`true`) ou tira (`false`) alguém do plantão; responde a lista nova |
 | `POST /api/whatsapp/conversas` `{ telefone, nome? }` | Nova conversa: confere o número no WhatsApp e cria (ou devolve) a conversa |
 | `POST /api/whatsapp/mensagens/:mensagemId/reacao` `{ emoji }` | Reage pelo número (`""` tira); responde a mensagem com `reacoes` |
 | `GET /api/whatsapp/midias/:mensagemId` | Conteúdo do arquivo de uma mensagem (baixa do WhatsApp na hora se ainda não estiver guardado) |
 
-O socket do bot (já restrito a master e treinador) emite `whatsapp-chat` com `{ tipo: 'mensagem', conversa, mensagem }` ou `{ tipo: 'conversa', conversa }`.
+O socket do bot (já restrito a master e treinador) emite `whatsapp-chat` com `{ tipo: 'mensagem', conversa, mensagem }`, `{ tipo: 'conversa', conversa }`, `{ tipo: 'conversa-excluida', conversaId }` ou `{ tipo: 'plantao', plantonistas }`, e `whatsapp-notificacao` só para quem está de plantão (ver Plantão).
 
 ## Variáveis do bot
 
@@ -105,9 +144,9 @@ O socket do bot (já restrito a master e treinador) emite `whatsapp-chat` com `{
 
 ## Validação
 
-`npm run test:whatsapp-chat` (regras de telefone e tipos, gravação sem duplicar, não lidas, autor, paginação, recuperação, modo só clientes, bloqueio de envios, assinatura, arquivos recebidos e enviados, limites e guarda de 90 dias, tiques de entrega e autor na lista, download da recuperação, responder citando, editar, apagar e encaminhar com as regras de autor e prazo, reações, nova conversa e fotos de perfil) e `npm run test:postgres` (migrações).
+`npm run test:whatsapp-chat` (regras de telefone e tipos, gravação sem duplicar, não lidas, autor, paginação, recuperação, modo só clientes, bloqueio de envios, assinatura, arquivos recebidos e enviados, limites e guarda de 90 dias, tiques de entrega e autor na lista, download da recuperação, responder citando, editar, apagar e encaminhar com as regras de autor e prazo, reações, nova conversa, fotos de perfil e exclusão de conversa) e `npm run test:postgres` (migrações).
 
 ## Publicação
 
-- Reconstruir **API e bot** (`docker compose up -d --build`): as migrações 3, 4, 5 e 6 rodam sozinhas e o volume `whatsapp-midia` é criado pelo `docker-compose.yml`.
+- Reconstruir **API e bot** (`docker compose up -d --build`): as migrações 3 a 9 rodam sozinhas e o volume `whatsapp-midia` é criado pelo `docker-compose.yml`.
 - Se houver proxy (nginx ou similar) na frente do bot, o limite do corpo da requisição precisa aceitar anexos de 16 MB em base64 (cerca de 22 MB): por exemplo `client_max_body_size 25m;`. Sem isso, o envio de arquivos maiores falha com erro 413.

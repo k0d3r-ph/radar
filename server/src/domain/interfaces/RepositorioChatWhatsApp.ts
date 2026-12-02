@@ -4,6 +4,8 @@ export interface ConversaChatRegistro {
   id: string;
   telefone: string | null;
   nomeContato: string | null;
+  /** Nome dado pela equipe no Radar (ex.: colaborador sem vínculo com cliente). */
+  nomePersonalizado: string | null;
   ultimaMensagemEm: number | null;
   ultimaMensagemPrevia: string | null;
   ultimaMensagemDeMim: boolean | null;
@@ -116,12 +118,25 @@ export interface ResultadoRegistroMensagem {
 }
 
 export interface RepositorioChatWhatsApp {
-  registrarMensagem(mensagem: MensagemChatWhatsApp, opcoes: OpcoesRegistroMensagem): Promise<ResultadoRegistroMensagem>;
+  /** `null` quando a conversa foi excluída do Radar depois do horário da mensagem (não grava). */
+  registrarMensagem(mensagem: MensagemChatWhatsApp, opcoes: OpcoesRegistroMensagem): Promise<ResultadoRegistroMensagem | null>;
+  /**
+   * Exclui a conversa do Radar: apaga mensagens e reações e marca a data da exclusão.
+   * Devolve os arquivos guardados das mensagens (para apagar do disco), ou `null` se a
+   * conversa não existe ou já estava excluída.
+   */
+  excluirConversa(id: string): Promise<{ arquivos: string[] } | null>;
+  /** Uids de quem está de plantão (recebe o aviso de mensagem nova). */
+  listarPlantonistas(): Promise<string[]>;
+  /** Põe ou tira a pessoa do plantão (sem efeito se já estiver como pedido). */
+  definirPlantonista(uid: string, ativo: boolean, porNome: string | null): Promise<void>;
   listarConversas(limite: number): Promise<ConversaChatRegistro[]>;
   obterConversa(id: string): Promise<ConversaChatRegistro | null>;
   /** Mensagens em ordem cronológica; `antes` (a mais antiga já exibida) pagina para trás. */
   listarMensagens(conversaId: string, limite: number, antes?: CursorMensagemChat): Promise<MensagemChatRegistro[]>;
   marcarComoLida(conversaId: string): Promise<ConversaChatRegistro | null>;
+  /** Nome dado pela equipe (`null` volta ao nome do WhatsApp); `null` se a conversa não existe. */
+  renomearConversa(conversaId: string, nome: string | null): Promise<ConversaChatRegistro | null>;
   definirNaoLidas(conversaId: string, quantidade: number): Promise<void>;
   obterMidia(mensagemId: string): Promise<MidiaGuardadaChat | null>;
   /** Atualiza o arquivo da mensagem; `null` se a mensagem não existe. */
@@ -145,5 +160,6 @@ export interface RepositorioChatWhatsApp {
    */
   registrarReacao(reacao: RegistroReacao): Promise<MensagemChatRegistro | null>;
   /** Cria a conversa sem mensagens (iniciada pelo Radar); se já existe, devolve a atual. */
+  /** Cria a conversa ou devolve a existente; uma excluída volta a aparecer (vazia). */
   criarConversa(id: string, telefone: string | null, nomeContato: string | null): Promise<ConversaChatRegistro>;
 }

@@ -36,6 +36,8 @@
 
 .conversas-cabecalho {
   display: flex;
+  flex-wrap: wrap;
+  row-gap: 8px;
   align-items: center;
   justify-content: space-between;
   padding: 18px 16px 10px;
@@ -187,6 +189,17 @@
   border: 1px solid rgba(251, 191, 36, 0.5);
   border-radius: 999px;
   color: #fbbf24;
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+/* Telefone de alguém da equipe (cadastro de usuários do Radar). */
+.conversas-selo-equipe {
+  display: inline-block;
+  padding: 1px 7px;
+  border: 1px solid rgba(96, 165, 250, 0.5);
+  border-radius: 999px;
+  color: #93c5fd;
   font-size: 0.72rem;
   font-weight: 600;
 }
@@ -1375,6 +1388,34 @@ button.conversas-citacao:hover {
   margin-top: 12px;
 }
 
+.conversas-modal-acao-esquerda {
+  margin-right: auto;
+}
+
+.conversas-modal-ajuda {
+  margin: 6px 0 0;
+  font-size: 0.78rem;
+  color: #94a3b8;
+}
+
+/* Nome no cabeçalho da conversa com o lápis de "Dar nome ao contato". */
+.conversas-chat-nome {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.conversas-chat-nome h2 {
+  min-width: 0;
+}
+
+.conversas-botao-renomear {
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+}
+
 /* ── Telas estreitas: lista ou conversa, uma de cada vez ── */
 
 @media (max-width: 768px) {
@@ -1438,6 +1479,174 @@ button.conversas-citacao:hover {
 
 .conversas-nova-lista {
   max-height: 220px;
+}
+
+/* ── Plantão (quem recebe o aviso de mensagem nova) ── */
+
+.conversas-botao-plantao {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-right: 8px;
+  padding: 0.35rem 0.6rem;
+  font-size: 0.8rem;
+}
+
+.conversas-botao-plantao.ativo {
+  border-color: rgba(74, 222, 128, 0.6);
+  color: #86efac;
+}
+
+.conversas-plantao-contagem {
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.12);
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+}
+
+.conversas-plantao {
+  position: relative;
+  flex-shrink: 0;
+  max-height: 50%;
+  margin: 0 12px 10px;
+  padding: 10px 12px;
+  overflow-y: auto;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.6);
+}
+
+.conversas-plantao-cabecalho {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.conversas-plantao-cabecalho h2 {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: #f1f5f9;
+}
+
+.conversas-plantao-ajuda {
+  margin: 4px 0 8px;
+  font-size: 0.78rem;
+  color: #94a3b8;
+}
+
+.conversas-plantao-erro {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.8rem;
+  color: #fca5a5;
+}
+
+.conversas-plantao-lista {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.conversas-plantao-pessoa {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 7px;
+  font-size: 0.84rem;
+  color: #e2e8f0;
+  cursor: pointer;
+}
+
+.conversas-plantao-pessoa:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.conversas-plantao-pessoa.ativa {
+  background: rgba(74, 222, 128, 0.1);
+}
+
+.conversas-plantao-pessoa input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: #22c55e;
+  cursor: pointer;
+}
+
+.conversas-plantao-pessoa input:disabled {
+  cursor: progress;
+}
+
+.conversas-plantao-pessoa input:focus-visible {
+  outline: 2px solid #60a5fa;
+  outline-offset: 2px;
+}
+
+.conversas-plantao-salvando {
+  margin-left: auto;
+  font-size: 0.72rem;
+  color: #94a3b8;
+}
+
+.conversas-plantao-navegador {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  font-size: 0.78rem;
+  color: #cbd5e1;
+}
+
+.conversas-plantao-som {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+}
+
+.conversas-plantao-som .conversas-plantao-pessoa {
+  padding: 4px 0;
+}
+
+.conversas-plantao-som .conversas-plantao-pessoa:hover {
+  background: none;
+}
+
+.conversas-plantao-som .conversas-botao-secundario {
+  padding: 0.25rem 0.6rem;
+  font-size: 0.76rem;
+}
+
+.conversas-plantao-navegador span {
+  display: inline;
+}
+
+.conversas-plantao-navegador svg {
+  vertical-align: -2px;
+}
+
+.conversas-plantao-navegador .conversas-botao-secundario {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0.3rem 0.6rem;
+  font-size: 0.78rem;
 }
 
 /* ── Reações ── */
@@ -1649,4 +1858,284 @@ button.conversas-reacao:disabled {
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+
+/* ── Barras de rolagem: finas, engrossam ao passar o mouse ── */
+
+/* O "engrossar" é a borda transparente do polegar diminuindo: a largura reservada não muda,
+   então o conteúdo não pula. Chrome/Edge usam estas regras; o Firefox usa a barra fina padrão. */
+.conversas-pagina ::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+
+.conversas-pagina ::-webkit-scrollbar-track,
+.conversas-pagina ::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+.conversas-pagina ::-webkit-scrollbar-button {
+  display: none;
+}
+
+.conversas-pagina ::-webkit-scrollbar-thumb {
+  border: 4px solid transparent;
+  border-radius: 999px;
+  background-color: rgba(148, 163, 184, 0.4);
+  background-clip: padding-box;
+}
+
+.conversas-pagina ::-webkit-scrollbar-thumb:hover {
+  border-width: 2px;
+  background-color: rgba(148, 163, 184, 0.7);
+}
+
+.conversas-pagina ::-webkit-scrollbar-thumb:active {
+  border-width: 2px;
+  background-color: rgba(148, 163, 184, 0.9);
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  .conversas-pagina * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(148, 163, 184, 0.5) transparent;
+  }
+}
+
+/* ── Avisos de contato com o Suporte ── */
+
+.conversas-avisos-suporte {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  max-height: 45%;
+  margin: 0 12px 8px;
+  border: 1px solid rgba(248, 113, 113, 0.4);
+  border-radius: 10px;
+  background: rgba(248, 113, 113, 0.06);
+}
+
+.conversas-avisos-suporte-titulo {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  margin: 0;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 9px;
+  background: #b91c1c;
+  color: #ffffff;
+  font-size: 0.84rem;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+
+.conversas-avisos-suporte-titulo svg:first-child {
+  transition: transform 0.15s ease;
+}
+
+.conversas-avisos-suporte-titulo svg.aberta {
+  transform: rotate(90deg);
+}
+
+.conversas-avisos-suporte-lista {
+  /* Posicionada: textos de leitor de tela (.sr-only) ficam presos aqui (ver .conversas-lista). */
+  position: relative;
+  min-height: 0;
+  margin: 0;
+  padding: 0 8px 8px;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.conversas-avisos-suporte-lista > li + li {
+  margin-top: 6px;
+}
+
+.conversas-aviso-suporte {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.6);
+}
+
+.conversas-aviso-suporte p {
+  margin: 0;
+}
+
+.conversas-aviso-suporte-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.conversas-aviso-suporte-cliente {
+  overflow: hidden;
+  color: #f1f5f9;
+  font-size: 0.84rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.conversas-aviso-suporte-cliente span {
+  color: #94a3b8;
+}
+
+.conversas-aviso-suporte-status {
+  color: #4ade80;
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+
+.conversas-aviso-suporte-descricao {
+  display: -webkit-box;
+  overflow: hidden;
+  color: #e2e8f0;
+  font-size: 0.8rem;
+  line-height: 1.35;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+
+.conversas-aviso-suporte-data,
+.conversas-aviso-suporte-motivo {
+  color: #94a3b8;
+  font-size: 0.74rem;
+}
+
+.conversas-aviso-suporte-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.conversas-aviso-suporte-acoes .conversas-botao-primario,
+.conversas-aviso-suporte-acoes .conversas-botao-secundario {
+  padding: 0.3rem 0.6rem;
+  font-size: 0.76rem;
+}
+
+.conversas-aviso-suporte-acoes .conversas-botao-secundario.ativo {
+  border-color: #4ade80;
+  color: #4ade80;
+}
+
+.conversas-aviso-suporte-link {
+  color: #93c5fd;
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+
+.conversas-selo-suporte {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 6px;
+  padding: 1px 7px;
+  border: 1px solid rgba(248, 113, 113, 0.5);
+  border-radius: 999px;
+  color: #f87171;
+  font-size: 0.7rem;
+  font-weight: 600;
+  vertical-align: middle;
+}
+
+/* Aviso dentro da conversa aberta, entre o cabeçalho e as mensagens. */
+.conversas-chat-aviso-suporte {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 20px;
+  border-bottom: 1px solid rgba(248, 113, 113, 0.35);
+  background: rgba(248, 113, 113, 0.08);
+  color: #f87171;
+}
+
+.conversas-chat-aviso-suporte > svg {
+  flex-shrink: 0;
+  margin-top: 8px;
+}
+
+.conversas-chat-aviso-suporte .conversas-aviso-suporte {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  background: transparent;
+}
+
+.conversas-aviso-suporte.compacto {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.conversas-aviso-suporte.compacto .conversas-aviso-suporte-info {
+  flex: 1 1 260px;
+}
+
+.conversas-aviso-suporte.compacto .conversas-aviso-suporte-descricao {
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+/* ── Foto ampliável no cabeçalho ── */
+
+.conversas-avatar-ampliavel {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.conversas-avatar-botao {
+  margin: 0;
+  padding: 0;
+  border: none;
+  cursor: zoom-in;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.conversas-avatar-botao:hover {
+  transform: scale(1.06);
+  box-shadow: 0 0 0 2px #60a5fa;
+}
+
+.conversas-avatar-botao:focus-visible {
+  outline: 2px solid #60a5fa;
+  outline-offset: 2px;
+}
+
+.conversas-avisos-suporte-titulo:hover {
+  filter: brightness(1.08);
+}
+
+.conversas-avisos-suporte-titulo:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: -4px;
+}
+
+/* A lista fica abaixo do botão vermelho, com um respiro. */
+.conversas-avisos-suporte-titulo[aria-expanded="true"] + .conversas-avisos-suporte-lista {
+  padding-top: 8px;
+}
+
+/* ── Excluir conversa ── */
+
+/* Menu do botão direito na lista: fixo na posição do cursor (left/top vêm do componente). */
+.conversas-menu-conversa {
+  position: fixed;
+  top: auto;
+  right: auto;
+  z-index: 1000;
+  min-width: 190px;
+}
+
+.conversas-botao-excluir:hover:not(:disabled) {
+  color: #f87171;
 }

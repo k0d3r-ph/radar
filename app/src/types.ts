@@ -334,8 +334,9 @@ export type Ocorrencia = {
    * respondeu — diferente de avisoTreinamentoResolvidoPorId, não remove o
    * aviso da Home, só sinaliza que já houve tentativa de contato.
    */
-  avisoTreinamentoContatoRealizadoPorId?: string;
-  avisoTreinamentoContatoRealizadoEm?: number;
+  /** `null` desfaz a marcação (gravado assim para apagar o campo). */
+  avisoTreinamentoContatoRealizadoPorId?: string | null;
+  avisoTreinamentoContatoRealizadoEm?: number | null;
   treinamentoDataSolicitacao?: string;
   /** Contexto da espera longa; null remove uma classificação anterior após alterar as datas. */
   treinamentoMotivoEspera?: MotivoEsperaTreinamento | null;

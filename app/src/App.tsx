@@ -36,6 +36,7 @@ import { WhatsAppSettings } from "./pages/WhatsApp/WhatsAppSettings";
 import { Conversas } from "./pages/Conversas/Conversas";
 import { TiposOcorrencia } from "./pages/TiposOcorrencia/TiposOcorrencia";
 import ChecklistTarefas from "./components/ChecklistTarefas";
+import { NotificacoesWhatsApp } from "./components/NotificacoesWhatsApp";
 import { useVerificaVersao } from "./utils/useVerificaVersao";
 import { ValidacaoConhecimento } from "./pages/ValidacaoConhecimento/ValidacaoConhecimento";
 import { RelatorioIndicadoresTreinamento } from "./pages/RelatorioIndicadoresTreinamento/RelatorioIndicadoresTreinamento";
@@ -476,6 +477,7 @@ function AppRoutes() {
       </main>
 
       <ChecklistTarefas />
+      {(role === "master" || role === "treinador") && <NotificacoesWhatsApp />}
       {modalPerfilAberto && user && (
         <PerfilUsuarioModal
           uid={user.uid}

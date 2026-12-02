@@ -76,6 +76,11 @@ import {
   obterDestinatariosCliente,
 } from "../../utils/telefone";
 import { listarUsuarios, type UsuarioDocument } from "../../services/auth";
+import {
+  marcarAvisoSuporteContatado as gravarAvisoSuporteContatado,
+  marcarAvisoSuporteContatoRealizado as gravarAvisoSuporteContatoRealizado,
+} from "../../services/avisosSuporte";
+import { filtrarAvisosSuporte } from "../../utils/avisosSuporte";
 import { toast } from "sonner";
 import {
   obterDestinatariosGestao,
@@ -1389,72 +1394,22 @@ export default function Home() {
     [dados],
   );
 
-  // Janela de exibição do aviso: depois de algumas horas sem ninguém marcar como
-  // contatado, o aviso some por conta própria — segue sendo pendência, mas não
-  // vale mais a pena empilhar na Home um follow-up que já perdeu a urgência.
-  const HORAS_AVISO_SUPORTE_TREINAMENTO = 24;
-
-  /**
-   * Dúvidas de Suporte ainda não acompanhadas pelo Treinamento, para clientes
-   * que estão na esteira, inclusive suspensos (ao concluir um
-   * atendimento de Suporte com cliente em treinamento, o Treinamento precisa
-   * saber para sondar se a dúvida foi sanada).
-   */
-  const avisosSuporte = useMemo(() => {
-    const limite = agora - HORAS_AVISO_SUPORTE_TREINAMENTO * 60 * 60 * 1000;
-    const empresasPorNome = new Map(
-      dados
-        .filter(
-          (e) =>
-            !e.isOngoing && !e.isCancelled && e.exibirAvisosSuporte !== false,
-        )
-        .map((e) => [e.nomeEmpresa.trim().toLowerCase(), e]),
-    );
-    return historico
-      .filter(
-        (o) =>
-          o.departamento === "Suporte" &&
-          o.tipo === "Dúvida" &&
-          !o.avisoTreinamentoResolvidoPorId &&
-          o.dataOcorrencia >= limite,
-      )
-      .map((o) => {
-        const empresa = empresasPorNome.get(o.empresa.trim().toLowerCase());
-        return empresa ? { ocorrencia: o, empresa } : null;
-      })
-      .filter(
-        (item): item is { ocorrencia: Ocorrencia; empresa: LinhaEsteira } =>
-          !!item,
-      )
-      .sort(
-        (a, b) => b.ocorrencia.dataOcorrencia - a.ocorrencia.dataOcorrencia,
-      );
-  }, [historico, dados, agora]);
+  /** Dúvidas de Suporte ainda não acompanhadas pelo Treinamento (regra em utils/avisosSuporte.ts). */
+  const avisosSuporte = useMemo(
+    () => filtrarAvisosSuporte(historico, dados, agora),
+    [historico, dados, agora],
+  );
 
   const [avisosSuporteAbertos, setAvisosSuporteAbertos] = useState(false);
 
   async function marcarAvisoSuporteContatado(ocorrenciaId?: string) {
     if (!ocorrenciaId) return;
-    const resolvidoPorId = user?.uid || "";
-    const resolvidoEm = Date.now();
     try {
-      await salvarOcorrencia({
-        id: ocorrenciaId,
-        avisoTreinamentoResolvidoPorId: resolvidoPorId,
-        avisoTreinamentoResolvidoEm: resolvidoEm,
-      } as Ocorrencia);
+      const alteracao = await gravarAvisoSuporteContatado(ocorrenciaId, user?.uid || "");
       // Atualiza o estado local: o memo de avisosSuporte é derivado de `historico`,
       // então sem isso o item só sairia da lista num próximo carregamento da página.
       setHistorico((prev) =>
-        prev.map((o) =>
-          o.id === ocorrenciaId
-            ? {
-                ...o,
-                avisoTreinamentoResolvidoPorId: resolvidoPorId,
-                avisoTreinamentoResolvidoEm: resolvidoEm,
-              }
-            : o,
-        ),
+        prev.map((o) => (o.id === ocorrenciaId ? { ...o, ...alteracao } : o)),
       );
     } catch (error) {
       console.error("Erro ao marcar aviso de Suporte como contatado:", error);
@@ -1471,24 +1426,14 @@ export default function Home() {
     realizado: boolean,
   ) {
     if (!ocorrenciaId) return;
-    const contatoRealizadoPorId = realizado ? user?.uid || "" : (null as any);
-    const contatoRealizadoEm = realizado ? Date.now() : (null as any);
     try {
-      await salvarOcorrencia({
-        id: ocorrenciaId,
-        avisoTreinamentoContatoRealizadoPorId: contatoRealizadoPorId,
-        avisoTreinamentoContatoRealizadoEm: contatoRealizadoEm,
-      } as Ocorrencia);
+      const alteracao = await gravarAvisoSuporteContatoRealizado(
+        ocorrenciaId,
+        user?.uid || "",
+        realizado,
+      );
       setHistorico((prev) =>
-        prev.map((o) =>
-          o.id === ocorrenciaId
-            ? {
-                ...o,
-                avisoTreinamentoContatoRealizadoPorId: contatoRealizadoPorId,
-                avisoTreinamentoContatoRealizadoEm: contatoRealizadoEm,
-              }
-            : o,
-        ),
+        prev.map((o) => (o.id === ocorrenciaId ? { ...o, ...alteracao } : o)),
       );
     } catch (error) {
       console.error(

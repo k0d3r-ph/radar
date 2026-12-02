@@ -24,9 +24,13 @@ export function createExpressApp(
     const gestores = autenticador.exigir(PERFIS_GESTORES);
     app.get('/api/whatsapp/conversas', gestores, (req, res) => chat.conversas(req, res));
     app.post('/api/whatsapp/conversas', gestores, (req, res) => chat.iniciarConversa(req, res));
+    app.delete('/api/whatsapp/conversas/:id', gestores, (req, res) => chat.excluirConversa(req, res));
+    app.get('/api/whatsapp/plantao', gestores, (req, res) => chat.plantao(req, res));
+    app.put('/api/whatsapp/plantao/:uid', gestores, (req, res) => chat.definirPlantao(req, res));
     app.get('/api/whatsapp/conversas/:id/mensagens', gestores, (req, res) => chat.mensagens(req, res));
     app.post('/api/whatsapp/conversas/:id/mensagens', gestores, (req, res) => chat.enviar(req, res));
     app.post('/api/whatsapp/conversas/:id/lida', gestores, (req, res) => chat.marcarLida(req, res));
+    app.put('/api/whatsapp/conversas/:id/nome', gestores, (req, res) => chat.renomearConversa(req, res));
     app.get('/api/whatsapp/conversas/:id/foto', gestores, (req, res) => chat.foto(req, res));
     app.post('/api/whatsapp/conversas/:id/midias', gestores, (req, res) => chat.enviarMidia(req, res));
     app.get('/api/whatsapp/midias/:mensagemId', gestores, (req, res) => chat.midia(req, res));

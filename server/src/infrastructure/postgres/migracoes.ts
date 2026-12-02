@@ -196,4 +196,36 @@ create table whatsapp_reacoes (
 );
 `,
   },
+  {
+    versao: 7,
+    nome: 'conversas do chat do WhatsApp excluídas do Radar',
+    // excluida_em: a conversa some da lista e as mensagens são apagadas, mas a linha fica
+    // para a recuperação após queda não trazer de volta o que veio antes da exclusão. Uma
+    // mensagem posterior faz a conversa reaparecer, só com o que chegar depois.
+    sql: `
+alter table whatsapp_conversas
+  add column excluida_em timestamptz;
+`,
+  },
+  {
+    versao: 8,
+    nome: 'plantão do chat do WhatsApp (quem recebe o aviso de mensagem nova)',
+    sql: `
+create table whatsapp_plantonistas (
+  uid text primary key check (uid <> ''),
+  definido_em timestamptz not null default now(),
+  definido_por_nome text
+);
+`,
+  },
+  {
+    versao: 9,
+    nome: 'nome dado pela equipe a contatos do chat do WhatsApp',
+    // Separado de nome_contato (que vem do WhatsApp e é atualizado a cada mensagem), para o
+    // nome escolhido no Radar não ser sobrescrito.
+    sql: `
+alter table whatsapp_conversas
+  add column nome_personalizado text;
+`,
+  },
 ];

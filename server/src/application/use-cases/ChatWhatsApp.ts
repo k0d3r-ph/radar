@@ -32,6 +32,7 @@ import {
   tipoImagemFotoPerfil,
   verificarAcaoDoAutor,
   type IndiceTelefonesClientes,
+  type UsuarioRadarChat,
   type MensagemChatWhatsApp,
   type VinculoClienteChat,
 } from '../../domain/whatsappChat.js';
@@ -39,11 +40,22 @@ import {
 /** Conversa como a tela recebe: com os clientes vinculados pelo telefone. */
 export interface ConversaChat extends ConversaChatRegistro {
   vinculos: VinculoClienteChat[];
+  /** Usuário do Radar com este telefone no cadastro, ou `null`. */
+  usuarioRadar: UsuarioRadarChat | null;
 }
 
 export type EventoChat =
   | { tipo: 'mensagem'; conversa: ConversaChat; mensagem: MensagemChatRegistro }
-  | { tipo: 'conversa'; conversa: ConversaChat };
+  | { tipo: 'conversa'; conversa: ConversaChat }
+  | { tipo: 'conversa-excluida'; conversaId: string }
+  | { tipo: 'plantao'; plantonistas: string[] };
+
+/** Mensagem nova de um contato, para avisar só quem está de plantão. */
+export interface NotificacaoChat {
+  uids: string[];
+  conversa: ConversaChat;
+  mensagem: MensagemChatRegistro;
+}
 
 export interface ProvedorIndiceClientes {
   obter(opcoes?: { recarregar?: boolean }): Promise<IndiceTelefonesClientes>;
@@ -61,6 +73,8 @@ export interface OpcoesChatWhatsApp {
 
 export const LIMITE_CONVERSAS_LISTA = 300;
 export const LIMITE_MENSAGENS_PAGINA = 50;
+/** Nome dado pela equipe a um contato (mesmo limite visual da lista). */
+export const TAMANHO_MAXIMO_NOME_CONVERSA = 60;
 /** Espera antes de cada tentativa de recuperação após conectar (multiplicada pela tentativa). */
 const ESPERA_RECUPERACAO_MS = 20_000;
 const TENTATIVAS_RECUPERACAO = 3;
@@ -117,6 +131,9 @@ export interface ArquivoChat {
  */
 export class ChatWhatsApp {
   private readonly ouvintes: ((evento: EventoChat) => void)[] = [];
+  private readonly ouvintesNotificacao: ((notificacao: NotificacaoChat) => void)[] = [];
+  /** Plantonistas em memória: só este processo muda a lista, então basta ler uma vez. */
+  private plantonistas: Promise<string[]> | null = null;
   /** Downloads de arquivos em fila: um por vez, para não pesar no Chromium do bot. */
   private filaDownloads: Promise<unknown> = Promise.resolve();
   /** Download em andamento por mensagem: a fila e um pedido da tela não baixam o mesmo arquivo duas vezes. */
@@ -191,6 +208,42 @@ export class ChatWhatsApp {
     this.ouvintes.push(ouvinte);
   }
 
+  /** Avisos de mensagem nova para quem está de plantão (o socket entrega só a essas pessoas). */
+  aoNotificar(ouvinte: (notificacao: NotificacaoChat) => void): void {
+    this.ouvintesNotificacao.push(ouvinte);
+  }
+
+  listarPlantonistas(): Promise<string[]> {
+    if (!this.plantonistas) {
+      this.plantonistas = this.repositorio.listarPlantonistas().catch((erro) => {
+        this.plantonistas = null;
+        throw erro;
+      });
+    }
+    return this.plantonistas;
+  }
+
+  /**
+   * Põe ou tira alguém do plantão. Qualquer pessoa com acesso ao chat pode mudar (o plantão
+   * é da equipe); quem está na lista é validado pela rota. Todas as telas recebem a lista nova.
+   */
+  async definirPlantonista(uid: string, ativo: boolean, autor: AutorEnvioChat): Promise<string[]> {
+    await this.repositorio.definirPlantonista(uid, ativo, autor.nome);
+    this.plantonistas = this.repositorio.listarPlantonistas();
+    const lista = await this.plantonistas;
+    this.emitir({ tipo: 'plantao', plantonistas: lista });
+    return lista;
+  }
+
+  private async notificar(conversa: ConversaChat, mensagem: MensagemChatRegistro): Promise<void> {
+    if (this.ouvintesNotificacao.length === 0) return;
+    const uids = await this.listarPlantonistas();
+    if (uids.length === 0) return;
+    for (const ouvinte of this.ouvintesNotificacao) {
+      try { ouvinte({ uids, conversa, mensagem }); } catch (erro) { console.error('[Chat WhatsApp] Erro ao avisar o plantão:', erro); }
+    }
+  }
+
   private emitir(evento: EventoChat): void {
     for (const ouvinte of this.ouvintes) {
       try { ouvinte(evento); } catch (erro) { console.error('[Chat WhatsApp] Erro ao avisar a tela:', erro); }
@@ -198,7 +251,7 @@ export class ChatWhatsApp {
   }
 
   private decorar(conversa: ConversaChatRegistro, indice: IndiceTelefonesClientes): ConversaChat {
-    return { ...conversa, vinculos: indice.vinculos(conversa.telefone) };
+    return { ...conversa, vinculos: indice.vinculos(conversa.telefone), usuarioRadar: indice.usuario(conversa.telefone) };
   }
 
   /** Mensagem do evento do WhatsApp: a encaminhada pelo Radar ganha o autor de quem encaminhou. */
@@ -233,9 +286,17 @@ export class ChatWhatsApp {
     if (this.opcoes.somenteClientes && indice.vinculos(mensagem.telefone).length === 0) return 'ignorada';
 
     const resultado = await this.repositorio.registrarMensagem(mensagem, opcoes);
+    if (!resultado) return 'ignorada';
     // Reenvio já gravado só é avisado quando completa o autor (resposta do envio pelo Radar).
     if ((resultado.nova || opcoes.autor) && opcoes.avisar !== false) {
-      this.emitir({ tipo: 'mensagem', conversa: this.decorar(resultado.conversa, indice), mensagem: resultado.mensagem });
+      const conversa = this.decorar(resultado.conversa, indice);
+      this.emitir({ tipo: 'mensagem', conversa, mensagem: resultado.mensagem });
+      // Só mensagem nova do contato, em tempo real (a recuperação após queda não avisa).
+      if (resultado.nova && !resultado.mensagem.deMim) {
+        this.notificar(conversa, resultado.mensagem).catch((erro) => {
+          console.warn('[Chat WhatsApp] Não foi possível avisar o plantão:', erro);
+        });
+      }
     }
     if (resultado.nova && resultado.mensagem.midia?.status === 'pendente' && opcoes.baixarArquivo !== false) {
       this.agendarDownload(resultado.mensagem.id);
@@ -370,9 +431,36 @@ export class ChatWhatsApp {
       atualizada = await this.repositorio.atualizarMidia(mensagemId, {
         status: 'disponivel', arquivo: guardado, mime, nome, tamanho: arquivo.dados.length,
       });
+      // A mensagem sumiu durante o download (conversa excluída): o arquivo não fica órfão no disco.
+      if (!atualizada) await this.armazenamento.remover(guardado).catch(() => undefined);
     }
     if (atualizada) await this.avisarMensagem(atualizada);
     return this.repositorio.obterMidia(mensagemId);
+  }
+
+  /** Grava o que o Radar acabou de enviar. Só falha se a conversa foi excluída durante o envio. */
+  private async registrarEnviada(enviada: MensagemChatWhatsApp, autor: AutorEnvioChat) {
+    const resultado = await this.repositorio.registrarMensagem(enviada, { contarNaoLida: false, autor });
+    if (!resultado) {
+      throw new ErroChatWhatsApp(410, 'A mensagem foi enviada, mas a conversa foi excluída do Radar ao mesmo tempo. Abra a conversa de novo.');
+    }
+    return resultado;
+  }
+
+  /**
+   * Exclui a conversa só do Radar (no celular ela continua): mensagens, reações e arquivos
+   * guardados. Se o contato escrever de novo, ela volta só com as mensagens novas.
+   */
+  async excluirConversa(conversaId: string): Promise<void> {
+    await this.conversaExistente(conversaId);
+    const excluida = await this.repositorio.excluirConversa(conversaId);
+    if (!excluida) throw new ErroChatWhatsApp(404, 'Conversa não encontrada. Atualize a lista de conversas.');
+    for (const arquivo of excluida.arquivos) {
+      await this.armazenamento.remover(arquivo).catch((erro) => {
+        console.warn('[Chat WhatsApp] Não foi possível apagar um arquivo da conversa excluída:', erro);
+      });
+    }
+    this.emitir({ tipo: 'conversa-excluida', conversaId });
   }
 
   /** Avisa as telas de uma mensagem alterada (ex.: o arquivo ficou pronto). */
@@ -551,7 +639,7 @@ export class ChatWhatsApp {
       await this.whatsapp.enviarTexto(conversaId, assinarMensagem(autor.nome, conteudo), opcoesEnvio),
       citada,
     );
-    const resultado = await this.repositorio.registrarMensagem(enviada, { contarNaoLida: false, autor });
+    const resultado = await this.registrarEnviada(enviada, autor);
     const indice = await this.indice.obter();
     this.emitir({ tipo: 'mensagem', conversa: this.decorar(resultado.conversa, indice), mensagem: resultado.mensagem });
     return resultado.mensagem;
@@ -578,9 +666,9 @@ export class ChatWhatsApp {
       await this.whatsapp.enviarMidia(conversaId, anexo, assinarMensagem(autor.nome, textoLegenda), opcoesEnvio),
       citada,
     );
-    const resultado = await this.repositorio.registrarMensagem(
+    const resultado = await this.registrarEnviada(
       { ...enviada, midia: enviada.midia ?? { mime: anexo.mime, nome: anexo.nome, tamanho: anexo.tamanho } },
-      { contarNaoLida: false, autor },
+      autor,
     );
     let mensagem = resultado.mensagem;
     try {
@@ -661,6 +749,24 @@ export class ChatWhatsApp {
   async marcarComoLida(conversaId: string): Promise<ConversaChat> {
     await this.conversaExistente(conversaId);
     const conversa = await this.repositorio.marcarComoLida(conversaId);
+    if (!conversa) throw new ErroChatWhatsApp(404, 'Conversa não encontrada. Atualize a lista de conversas.');
+    const decorada = this.decorar(conversa, await this.indice.obter());
+    this.emitir({ tipo: 'conversa', conversa: decorada });
+    return decorada;
+  }
+
+  /**
+   * Dá um nome à conversa no Radar (ex.: colaborador que fala pelo número do Treinamento).
+   * Texto vazio volta ao nome do WhatsApp. As outras telas recebem a conversa atualizada.
+   */
+  async renomearConversa(conversaId: string, nome: unknown): Promise<ConversaChat> {
+    if (nome !== null && typeof nome !== 'string') throw new ErroChatWhatsApp(400, 'Informe o nome do contato.');
+    const limpo = (nome ?? '').replace(/\s+/g, ' ').trim();
+    if (limpo.length > TAMANHO_MAXIMO_NOME_CONVERSA) {
+      throw new ErroChatWhatsApp(400, `Use um nome com até ${TAMANHO_MAXIMO_NOME_CONVERSA} caracteres.`);
+    }
+    await this.conversaExistente(conversaId);
+    const conversa = await this.repositorio.renomearConversa(conversaId, limpo || null);
     if (!conversa) throw new ErroChatWhatsApp(404, 'Conversa não encontrada. Atualize a lista de conversas.');
     const decorada = this.decorar(conversa, await this.indice.obter());
     this.emitir({ tipo: 'conversa', conversa: decorada });

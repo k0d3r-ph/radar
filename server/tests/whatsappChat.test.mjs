@@ -28,6 +28,7 @@ import {
 import { citacaoDaMensagem, converterReacao } from '../dist/infrastructure/whatsapp/WhatsAppWebClient.js';
 import { ArmazenamentoMidiaDisco } from '../dist/infrastructure/whatsapp/ArmazenamentoMidiaDisco.js';
 import { ChatWhatsApp } from '../dist/application/use-cases/ChatWhatsApp.js';
+import { ChatWhatsAppController } from '../dist/adapters/controllers/ChatWhatsAppController.js';
 import { WhatsAppChatRepository } from '../dist/infrastructure/postgres/WhatsAppChatRepository.js';
 import { WhatsAppController } from '../dist/adapters/controllers/WhatsAppController.js';
 import { iniciarPostgresTeste } from './helpers/postgresTeste.mjs';
@@ -179,7 +180,7 @@ after(async () => {
   await pg?.encerrar();
   if (pastaMidia) await fs.rm(pastaMidia, { recursive: true, force: true });
 });
-beforeEach(async () => { await pg.pool.query('truncate whatsapp_reacoes, whatsapp_mensagens, whatsapp_conversas'); });
+beforeEach(async () => { await pg.pool.query('truncate whatsapp_reacoes, whatsapp_mensagens, whatsapp_conversas, whatsapp_plantonistas'); });
 
 const CLIENTE = '558681020204@c.us';
 const PESSOAL = '558699998888@c.us';
@@ -911,4 +912,147 @@ test('foto de perfil: conversa inexistente ou fora do modo "só clientes" não �
   await assert.rejects(chat.obterFotoPerfil(PESSOAL), (e) => e.status === 404);
   await assert.rejects(chat.obterFotoPerfil('nao-existe@c.us'), (e) => e.status === 404);
   assert.equal(whatsapp.consultasFoto, 0);
+});
+
+// ---------------------------------------------------------------- excluir conversa
+
+test('excluir conversa: some do Radar com mensagens e arquivos; a recuperação não traz de volta e mensagem nova reaparece', async () => {
+  const { chat, whatsapp, eventos, armazenamento } = criarChat();
+  const antiga = mensagem({ tipo: 'imagem', texto: 'print', midia: { mime: 'image/jpeg', nome: null, tamanho: 4 } });
+  whatsapp.arquivos.set(antiga.id, { dados: Buffer.from('JPEG'), mime: 'image/jpeg', nome: null });
+  await chat.registrar(antiga, { contarNaoLida: true });
+  await chat.aguardarDownloads();
+  const { rows: [{ midia_arquivo: arquivo }] } = await pg.pool.query('select midia_arquivo from whatsapp_mensagens where id = $1', [antiga.id]);
+  assert.ok(await armazenamento.ler(arquivo));
+  await chat.reagir(antiga.id, '👍', { uid: 'u1', nome: 'Ana' });
+
+  await chat.excluirConversa(CLIENTE);
+  assert.deepEqual(eventos.at(-1), { tipo: 'conversa-excluida', conversaId: CLIENTE });
+  assert.equal((await chat.listarConversas()).length, 0);
+  await assert.rejects(chat.listarMensagens(CLIENTE), (e) => e.status === 404);
+  assert.equal(await armazenamento.ler(arquivo), null, 'o arquivo sai do disco');
+  const { rows: restantes } = await pg.pool.query('select (select count(*) from whatsapp_mensagens)::int m, (select count(*) from whatsapp_reacoes)::int r');
+  assert.deepEqual(restantes[0], { m: 0, r: 0 });
+  await assert.rejects(chat.excluirConversa(CLIENTE), (e) => e.status === 404, 'excluir de novo');
+
+  // A recuperação após queda traz mensagens de antes da exclusão: ficam de fora.
+  assert.equal(await chat.registrar(antiga, { contarNaoLida: false, avisar: false }), 'ignorada');
+  assert.equal(await chat.registrar(mensagem(), { contarNaoLida: false, avisar: false }), 'ignorada');
+  assert.equal((await chat.listarConversas()).length, 0);
+
+  // O contato escreve de novo: a conversa volta só com a mensagem nova.
+  const nova = mensagem({ texto: 'Oi, voltei', enviadaEm: Date.now() + 1000 });
+  assert.equal(await chat.registrar(nova, { contarNaoLida: true }), 'nova');
+  const [conversa] = await chat.listarConversas();
+  assert.deepEqual([conversa.id, conversa.naoLidas, conversa.ultimaMensagemPrevia], [CLIENTE, 1, 'Oi, voltei']);
+  assert.deepEqual((await chat.listarMensagens(CLIENTE)).map((m) => m.id), [nova.id]);
+
+  // "Nova conversa" com o número de uma excluída também a traz de volta, vazia.
+  await chat.excluirConversa(CLIENTE);
+  whatsapp.numeros.set('558681020204', CLIENTE);
+  assert.equal((await chat.iniciarConversa('+55 86 8102-0204', null)).id, CLIENTE);
+  assert.deepEqual(await chat.listarMensagens(CLIENTE), []);
+});
+
+test('excluir conversa: no modo "só clientes", conversa particular não é encontrada', async () => {
+  const { chat } = criarChat(true);
+  await assert.rejects(chat.excluirConversa(PESSOAL), (e) => e.status === 404);
+});
+
+// ---------------------------------------------------------------- plantão
+
+test('plantão: só mensagem nova do contato, em tempo real, avisa quem está de plantão', async () => {
+  const { chat, eventos } = criarChat();
+  const avisos = [];
+  chat.aoNotificar((n) => avisos.push(n));
+  const esperar = () => new Promise((r) => setTimeout(r, 30));
+
+  // Sem ninguém de plantão, ninguém é avisado.
+  await chat.registrarEmTempoReal(mensagem());
+  await esperar();
+  assert.equal(avisos.length, 0);
+
+  assert.deepEqual(await chat.definirPlantonista('u1', true, { uid: 'u9', nome: 'Ana' }), ['u1']);
+  assert.deepEqual(await chat.definirPlantonista('u2', true, { uid: 'u9', nome: 'Ana' }), ['u1', 'u2']);
+  assert.deepEqual(await chat.definirPlantonista('u2', true, { uid: 'u9', nome: 'Ana' }), ['u1', 'u2'], 'repetir não duplica');
+  assert.deepEqual(eventos.at(-1), { tipo: 'plantao', plantonistas: ['u1', 'u2'] });
+
+  const recebida = mensagem({ texto: 'Preciso de ajuda' });
+  await chat.registrarEmTempoReal(recebida);
+  await esperar();
+  assert.equal(avisos.length, 1);
+  assert.deepEqual(avisos[0].uids, ['u1', 'u2']);
+  assert.equal(avisos[0].mensagem.texto, 'Preciso de ajuda');
+  assert.equal(avisos[0].conversa.vinculos[0].nomeEmpresa, 'Gama');
+
+  // Reenvio, mensagem do próprio número e recuperação após queda não avisam.
+  await chat.registrarEmTempoReal(recebida);
+  await chat.registrarEmTempoReal(mensagem({ deMim: true, texto: 'resposta pelo celular' }));
+  await chat.registrar(mensagem(), { contarNaoLida: false, avisar: false });
+  await esperar();
+  assert.equal(avisos.length, 1);
+
+  await chat.definirPlantonista('u1', false, { uid: 'u9', nome: 'Ana' });
+  assert.deepEqual(await chat.listarPlantonistas(), ['u2']);
+});
+
+test('plantão: a rota só aceita master ou treinador e exige ativo verdadeiro ou falso', async () => {
+  const { chat } = criarChat();
+  const perfis = { m1: 'master', t1: 'treinador', c1: 'cs' };
+  const controller = new ChatWhatsAppController(chat, async () => 'Ana', async (uid) => perfis[uid] ?? null);
+  const chamar = async (uid, corpo) => {
+    const res = { codigo: 200, corpo: null, status(c) { this.codigo = c; return this; }, json(b) { this.corpo = b; return this; }, locals: { usuarioRadar: { uid: 'm1', role: 'master' } } };
+    await controller.definirPlantao({ params: { uid }, body: corpo }, res);
+    return res;
+  };
+  assert.deepEqual((await chamar('t1', { ativo: true })).corpo, { success: true, plantonistas: ['t1'] });
+  assert.equal((await chamar('c1', { ativo: true })).codigo, 400, 'perfil sem acesso ao chat');
+  assert.equal((await chamar('inexistente', { ativo: true })).codigo, 400);
+  assert.equal((await chamar('t1', { ativo: 'sim' })).codigo, 400);
+  // Tirar do plantão vale mesmo para quem mudou de perfil ou saiu.
+  assert.deepEqual((await chamar('t1', { ativo: false })).corpo, { success: true, plantonistas: [] });
+});
+
+test('renomear contato: nome da equipe não é trocado pelo do WhatsApp; vazio volta ao original', async () => {
+  const { chat, eventos } = criarChat();
+  await chat.registrar(mensagem({ conversaId: PESSOAL, telefone: '558699998888', nomeContato: 'Zé' }), { contarNaoLida: true });
+  const renomeada = await chat.renomearConversa(PESSOAL, '  Maria   (Systemsat) ');
+  assert.equal(renomeada.nomePersonalizado, 'Maria (Systemsat)');
+  assert.equal(renomeada.nomeContato, 'Zé');
+  assert.equal(eventos.at(-1).tipo, 'conversa', 'as outras telas recebem o nome novo');
+  // Mensagem nova atualiza o nome do WhatsApp, mas não o dado pela equipe.
+  await chat.registrar(mensagem({ conversaId: PESSOAL, telefone: '558699998888', nomeContato: 'Zé Novo' }), { contarNaoLida: true });
+  const [conversa] = (await chat.listarConversas()).filter((c) => c.id === PESSOAL);
+  assert.equal(conversa.nomePersonalizado, 'Maria (Systemsat)');
+  assert.equal((await chat.renomearConversa(PESSOAL, '')).nomePersonalizado, null);
+  await assert.rejects(chat.renomearConversa(PESSOAL, 'x'.repeat(61)), { status: 400 });
+  await assert.rejects(chat.renomearConversa(PESSOAL, 42), { status: 400 });
+  await assert.rejects(chat.renomearConversa('5500000000000@c.us', 'Ana'), { status: 404 });
+});
+
+test('renomear contato: no modo "só clientes", conversa particular não é encontrada', async () => {
+  // A conversa existe (gravada antes de ligar o modo), mas não é de cliente.
+  await criarChat().chat.registrar(mensagem({ conversaId: PESSOAL }), { contarNaoLida: true });
+  const { chat } = criarChat(true);
+  await assert.rejects(chat.renomearConversa(PESSOAL, 'Ana'), { status: 404 });
+});
+
+test('usuário do Radar com o telefone no cadastro é reconhecido na conversa; inativo ou sem telefone, não', async () => {
+  const indice = new IndiceTelefonesClientes([], [
+    { id: 'u1', nome: 'Maria Souza', telefone: '(86) 9 9999-8888' },
+    { id: 'u2', nome: 'Inativo', telefone: '86 97777-6666', inativo: true },
+    { id: 'u3', nome: 'Sem telefone' },
+    { id: 'u4', email: 'so-email@exemplo.com', telefone: '86955554444' },
+  ]);
+  assert.deepEqual(indice.usuario('558699998888'), { uid: 'u1', nome: 'Maria Souza' }, 'sem o nono dígito também');
+  assert.equal(indice.usuario('5586977776666'), null);
+  assert.equal(indice.usuario('5586955554444').nome, 'so-email@exemplo.com');
+  assert.equal(indice.usuario(null), null);
+
+  const chat = new ChatWhatsApp(repositorio, whatsappFalso(), { obter: async () => indice }, new ArmazenamentoMidiaDisco(pastaMidia), { intervaloFotosMs: 0 });
+  const eventos = [];
+  chat.aoMudar((e) => eventos.push(e));
+  await chat.registrar(mensagem({ conversaId: PESSOAL }), { contarNaoLida: true });
+  assert.deepEqual(eventos.at(-1).conversa.usuarioRadar, { uid: 'u1', nome: 'Maria Souza' });
+  assert.deepEqual(eventos.at(-1).conversa.vinculos, []);
 });

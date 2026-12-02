@@ -34,6 +34,10 @@ export interface ConversaChat {
   id: string;
   telefone: string | null;
   nomeContato: string | null;
+  /** Nome dado pela equipe no Radar (contatos sem vínculo, como colaboradores). */
+  nomePersonalizado?: string | null;
+  /** Usuário do Radar com este telefone no cadastro (reconhecido sem nomear à mão). */
+  usuarioRadar?: { uid: string; nome: string } | null;
   ultimaMensagemEm: number | null;
   ultimaMensagemPrevia: string | null;
   ultimaMensagemDeMim: boolean | null;
@@ -112,7 +116,15 @@ export const MAXIMO_DESTINOS_ENCAMINHAR = 5;
 
 export type EventoChat =
   | { tipo: "mensagem"; conversa: ConversaChat; mensagem: MensagemChat }
-  | { tipo: "conversa"; conversa: ConversaChat };
+  | { tipo: "conversa"; conversa: ConversaChat }
+  | { tipo: "conversa-excluida"; conversaId: string }
+  | { tipo: "plantao"; plantonistas: string[] };
+
+/** Mensagem nova de um contato, enviada pelo socket só para quem está de plantão. */
+export interface NotificacaoChat {
+  conversa: ConversaChat;
+  mensagem: MensagemChat;
+}
 
 /**
  * `erroDoServidor403`: nas ações sobre uma mensagem, o 403 explica a regra ("só quem enviou
@@ -246,6 +258,49 @@ export async function iniciarConversaChat(telefone: string, nome: string | null)
     true,
   );
   return dados.conversa;
+}
+
+/**
+ * Exclui a conversa só do Radar (mensagens, reações e arquivos guardados); no celular ela
+ * continua. Se o contato escrever de novo, ela volta só com as mensagens novas.
+ */
+export async function excluirConversaChat(conversaId: string): Promise<void> {
+  await requisitar<{ success: true }>(
+    caminhoConversa(conversaId),
+    { method: "DELETE" },
+    "Não foi possível excluir a conversa.",
+  );
+}
+
+/** Mesmo limite do servidor para o nome dado a um contato. */
+export const TAMANHO_MAXIMO_NOME_CONVERSA = 60;
+
+/** Dá um nome ao contato no Radar (`""` volta ao nome do WhatsApp). */
+export async function renomearConversaChat(conversaId: string, nome: string): Promise<ConversaChat> {
+  const dados = await requisitar<{ conversa: ConversaChat }>(
+    `${caminhoConversa(conversaId)}/nome`,
+    { method: "PUT", body: JSON.stringify({ nome }) },
+    "Não foi possível salvar o nome do contato.",
+  );
+  return dados.conversa;
+}
+
+/** Uids de quem está de plantão (recebe o pop-up de mensagem nova). */
+export async function obterPlantaoChat(): Promise<string[]> {
+  const dados = await requisitar<{ plantonistas: string[] }>(
+    "/api/whatsapp/plantao", {}, "Não foi possível carregar o plantão.",
+  );
+  return dados.plantonistas;
+}
+
+/** Põe ou tira alguém do plantão; devolve a lista atualizada. */
+export async function definirPlantaoChat(uid: string, ativo: boolean): Promise<string[]> {
+  const dados = await requisitar<{ plantonistas: string[] }>(
+    `/api/whatsapp/plantao/${encodeURIComponent(uid)}`,
+    { method: "PUT", body: JSON.stringify({ ativo }) },
+    "Não foi possível atualizar o plantão.",
+  );
+  return dados.plantonistas;
 }
 
 export interface ResultadoEncaminhamento {

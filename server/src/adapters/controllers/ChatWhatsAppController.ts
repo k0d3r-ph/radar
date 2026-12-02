@@ -6,6 +6,11 @@ import type { UsuarioRadar } from '../middlewares/autenticacaoRadar.js';
 
 /** Nome de quem enviou pelo Radar, a partir do cadastro em `usuarios`. */
 export type BuscarNomeUsuario = (uid: string) => Promise<string | null>;
+/** Perfil do usuário no cadastro (`master`, `treinador`...), ou `null` se ele não existe. */
+export type BuscarPerfilUsuario = (uid: string) => Promise<string | null>;
+
+/** Só quem tem acesso ao chat pode estar de plantão. */
+const PERFIS_PLANTAO = new Set(['master', 'treinador']);
 
 function responderErro(res: Response, erro: unknown, padrao: string): void {
   if (erro instanceof ErroChatWhatsApp) {
@@ -24,7 +29,37 @@ function lerCursor(req: Request): CursorMensagemChat | undefined {
 
 /** Rotas do chat (ver server/WHATSAPP_CHAT.md). Exigem master ou treinador. */
 export class ChatWhatsAppController {
-  constructor(private readonly chat: ChatWhatsApp, private readonly buscarNome: BuscarNomeUsuario) {}
+  constructor(
+    private readonly chat: ChatWhatsApp,
+    private readonly buscarNome: BuscarNomeUsuario,
+    private readonly buscarPerfil: BuscarPerfilUsuario = async () => null,
+  ) {}
+
+  async plantao(_req: Request, res: Response): Promise<void> {
+    try {
+      res.json({ success: true, plantonistas: await this.chat.listarPlantonistas() });
+    } catch (erro) {
+      responderErro(res, erro, 'Não foi possível carregar o plantão.');
+    }
+  }
+
+  /** Põe (`ativo: true`) ou tira alguém do plantão. */
+  async definirPlantao(req: Request, res: Response): Promise<void> {
+    try {
+      const ativo = req.body?.ativo;
+      if (typeof ativo !== 'boolean') throw new ErroChatWhatsApp(400, 'Informe se a pessoa entra ou sai do plantão.');
+      const uid = req.params.uid;
+      if (ativo && !PERFIS_PLANTAO.has((await this.buscarPerfil(uid)) ?? '')) {
+        throw new ErroChatWhatsApp(400, 'Só master e treinador podem ficar de plantão nas conversas.');
+      }
+      const usuario = res.locals.usuarioRadar as UsuarioRadar;
+      const nome = await this.buscarNome(usuario.uid).catch(() => null);
+      const plantonistas = await this.chat.definirPlantonista(uid, ativo, { uid: usuario.uid, nome });
+      res.json({ success: true, plantonistas });
+    } catch (erro) {
+      responderErro(res, erro, 'Não foi possível atualizar o plantão.');
+    }
+  }
 
   async conversas(req: Request, res: Response): Promise<void> {
     try {
@@ -154,6 +189,16 @@ export class ChatWhatsAppController {
     }
   }
 
+  /** Exclui a conversa só do Radar (no celular ela continua). */
+  async excluirConversa(req: Request, res: Response): Promise<void> {
+    try {
+      await this.chat.excluirConversa(req.params.id);
+      res.json({ success: true });
+    } catch (erro) {
+      responderErro(res, erro, 'Não foi possível excluir a conversa.');
+    }
+  }
+
   /** Reage pelo número (emoji vazio tira a reação). */
   async reagir(req: Request, res: Response): Promise<void> {
     try {
@@ -163,6 +208,16 @@ export class ChatWhatsAppController {
       res.json({ success: true, mensagem });
     } catch (erro) {
       responderErro(res, erro, 'Não foi possível reagir à mensagem.');
+    }
+  }
+
+  /** Nome dado pela equipe (`""` ou `null` volta ao nome do WhatsApp). */
+  async renomearConversa(req: Request, res: Response): Promise<void> {
+    try {
+      const conversa = await this.chat.renomearConversa(req.params.id, req.body?.nome ?? null);
+      res.json({ success: true, conversa });
+    } catch (erro) {
+      responderErro(res, erro, 'Não foi possível renomear o contato.');
     }
   }
 

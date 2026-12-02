@@ -190,6 +190,12 @@ export interface VinculoClienteChat {
   contatoNome: string | null;
 }
 
+/** Usuário do Radar dono do telefone da conversa (ex.: colaborador no número do Treinamento). */
+export interface UsuarioRadarChat {
+  uid: string;
+  nome: string;
+}
+
 /** Tipos de mensagem do WhatsApp Web que não são conversa (avisos de sistema, reações etc.). */
 const TIPOS_IGNORADOS = new Set([
   'e2e_notification', 'notification', 'notification_template', 'gp2', 'group_notification',
@@ -276,11 +282,30 @@ interface EmpresaComTelefones {
   contatos?: { nome?: string; telefone?: string; telefones?: string[] }[];
 }
 
-/** Índice telefone → clientes, montado a partir do cadastro de empresas. */
+interface UsuarioComTelefone {
+  id: string;
+  nome?: string;
+  email?: string;
+  telefone?: string;
+  /** Conta desativada: o telefone deixa de identificar a pessoa. */
+  inativo?: boolean;
+}
+
+/**
+ * Índice telefone → clientes (cadastro de empresas) e telefone → usuário do Radar (campo
+ * `telefone` do cadastro de usuários), para a conversa ser reconhecida sem nomear à mão.
+ */
 export class IndiceTelefonesClientes {
   private readonly mapa = new Map<string, VinculoClienteChat[]>();
+  private readonly usuarios = new Map<string, UsuarioRadarChat>();
 
-  constructor(empresas: EmpresaComTelefones[]) {
+  constructor(empresas: EmpresaComTelefones[], usuarios: UsuarioComTelefone[] = []) {
+    for (const usuario of usuarios) {
+      const chave = chaveTelefone(usuario.telefone);
+      const nome = (typeof usuario.nome === 'string' && usuario.nome.trim()) || (typeof usuario.email === 'string' && usuario.email.trim()) || '';
+      // Dois usuários com o mesmo telefone: fica o primeiro (a ordem do banco é estável por id).
+      if (chave && nome && usuario.inativo !== true && !this.usuarios.has(chave)) this.usuarios.set(chave, { uid: usuario.id, nome });
+    }
     for (const empresa of empresas) {
       const nomeEmpresa = (empresa.nomeEmpresa || '').trim() || 'Cliente sem nome';
       const adicionar = (telefone: string | undefined, contatoNome: string | null) => {
@@ -307,6 +332,12 @@ export class IndiceTelefonesClientes {
   vinculos(telefone: string | null | undefined): VinculoClienteChat[] {
     const chave = chaveTelefone(telefone);
     return chave ? [...(this.mapa.get(chave) ?? [])] : [];
+  }
+
+  usuario(telefone: string | null | undefined): UsuarioRadarChat | null {
+    const chave = chaveTelefone(telefone);
+    const usuario = chave ? this.usuarios.get(chave) : undefined;
+    return usuario ? { ...usuario } : null;
   }
 }
 

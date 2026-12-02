@@ -7,6 +7,8 @@ import {
   type MensagemChat,
   type TipoMensagemChat,
 } from "../../services/conversasWhatsApp";
+import { isEmpresaInterna } from "../../services/empresas";
+import { formatarNome } from "../../utils/formatarNome";
 import { formatarTelefoneExibicao } from "../../utils/telefone";
 
 const ASSINATURA_NO_INICIO = /^\*([^*\n]{1,80}):\*\s*/;
@@ -89,21 +91,41 @@ export function rotuloDia(ms: number, agora = Date.now()): string {
   return dia;
 }
 
-/** Nome principal da conversa: contato do cadastro, nome no WhatsApp ou o telefone. */
+/**
+ * Nome principal da conversa: contato do cadastro do cliente, nome dado pela equipe,
+ * usuário do Radar com esse telefone, nome no WhatsApp ou o telefone.
+ */
 export function tituloConversa(conversa: ConversaChat): string {
   const vinculo = conversa.vinculos[0];
   return (
     vinculo?.contatoNome ||
+    conversa.nomePersonalizado ||
+    (conversa.usuarioRadar ? formatarNome(conversa.usuarioRadar.nome) || conversa.usuarioRadar.nome : "") ||
     conversa.nomeContato ||
     telefoneConversa(conversa) ||
     "Contato sem telefone"
   );
 }
 
-/** Linha secundária: empresa vinculada (com "+N" se o telefone estiver em mais de um cliente). */
+/** Rótulo de quem é da casa: usuário do Radar ou contato do cliente interno. */
+export const NOME_EQUIPE = "Systemsat";
+
+/**
+ * Conversa com alguém da Systemsat: telefone de um usuário do Radar ou só de contatos do
+ * cliente interno (o mesmo usado nos treinamentos da própria Systemsat).
+ */
+export function ehConversaDaEquipe(conversa: ConversaChat): boolean {
+  if (conversa.vinculos.length === 0) return !!conversa.usuarioRadar;
+  return conversa.vinculos.every((v) => isEmpresaInterna({ nomeEmpresa: v.nomeEmpresa }));
+}
+
+/**
+ * Linha secundária: empresa vinculada (com "+N" se o telefone estiver em mais de um cliente)
+ * ou "Systemsat" quando o telefone é de um usuário do Radar.
+ */
 export function subtituloConversa(conversa: ConversaChat): string | null {
   const empresas = Array.from(new Set(conversa.vinculos.map((v) => v.nomeEmpresa)));
-  if (empresas.length === 0) return null;
+  if (empresas.length === 0) return conversa.usuarioRadar ? NOME_EQUIPE : null;
   return empresas.length === 1 ? empresas[0] : `${empresas[0]} +${empresas.length - 1}`;
 }
 

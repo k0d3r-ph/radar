@@ -638,6 +638,51 @@ body.light-theme .espera-treinamento-dialog :focus-visible {
     outline: 3px solid #60a5fa
 }
 
+/* ── components/NotificacoesWhatsApp.css ── */
+body.light-theme .notificacao-whatsapp {
+    border: 1px solid #cbd5e1;
+    background: #f8fafc;
+    box-shadow: 0 12px 32px rgba(15, 23, 42, 0.099), 0 2px 6px rgba(15, 23, 42, 0.066);
+    color: #0f172a
+}
+body.light-theme .notificacao-whatsapp::before {
+    background: #22c55e
+}
+body.light-theme .notificacao-whatsapp-origem {
+    color: #18823e
+}
+body.light-theme .notificacao-whatsapp-contagem {
+    background: rgba(74, 222, 128, 0.14);
+    color: #11833b
+}
+body.light-theme .notificacao-whatsapp-fechar {
+    color: #475569
+}
+body.light-theme .notificacao-whatsapp-fechar:hover {
+    background: #f1f5f9;
+    color: #0f172a
+}
+body.light-theme .notificacao-whatsapp-nome {
+    color: #0f172a
+}
+body.light-theme .notificacao-whatsapp-empresa {
+    color: #475569
+}
+body.light-theme .notificacao-whatsapp-previa {
+    color: #334155
+}
+body.light-theme .notificacao-whatsapp-abrir {
+    background: #16a34a;
+    color: #ffffff
+}
+body.light-theme .notificacao-whatsapp-abrir:hover {
+    background: #15803d
+}
+body.light-theme .notificacao-whatsapp-fechar:focus-visible,
+body.light-theme .notificacao-whatsapp-abrir:focus-visible {
+    outline: 2px solid #60a5fa
+}
+
 /* ── components/PerfilUsuarioModal.css ── */
 body.light-theme .perfil-usuario-dialog {
     border: 1px solid #cbd5e1;
@@ -972,6 +1017,10 @@ body.light-theme .conversas-selo-sem-vinculo {
     border: 1px solid rgba(251, 191, 36, 0.5);
     color: #ab630e
 }
+body.light-theme .conversas-selo-equipe {
+    border: 1px solid rgba(96, 165, 250, 0.5);
+    color: #1271db
+}
 body.light-theme .conversas-item-previa {
     color: #475569
 }
@@ -1265,8 +1314,50 @@ body.light-theme .conversas-modal-vazio {
 body.light-theme .conversas-modal-erro {
     color: #e61313
 }
+body.light-theme .conversas-modal-ajuda {
+    color: #475569
+}
 body.light-theme .conversas-encaminhar-atual {
     color: #475569
+}
+body.light-theme .conversas-botao-plantao.ativo {
+    border-color: rgba(74, 222, 128, 0.6);
+    color: #86efac
+}
+body.light-theme .conversas-plantao-contagem {
+    background: #e2e8f0
+}
+body.light-theme .conversas-plantao {
+    border: 1px solid #d5dce5;
+    background: #ffffff
+}
+body.light-theme .conversas-plantao-cabecalho h2 {
+    color: #0f172a
+}
+body.light-theme .conversas-plantao-ajuda {
+    color: #475569
+}
+body.light-theme .conversas-plantao-erro {
+    color: #eb1313
+}
+body.light-theme .conversas-plantao-pessoa {
+    color: #0f172a
+}
+body.light-theme .conversas-plantao-pessoa:hover {
+    background: #f1f5f9
+}
+body.light-theme .conversas-plantao-pessoa.ativa {
+    background: rgba(74, 222, 128, 0.1)
+}
+body.light-theme .conversas-plantao-pessoa input:focus-visible {
+    outline: 2px solid #60a5fa
+}
+body.light-theme .conversas-plantao-salvando {
+    color: #475569
+}
+body.light-theme .conversas-plantao-navegador {
+    border-top: 1px solid #e2e8f0;
+    color: #334155
 }
 body.light-theme .conversas-acoes-reacoes {
     border-bottom: 1px solid #e2e8f0
@@ -1324,6 +1415,70 @@ body.light-theme .conversas-acoes-reacao:focus-visible {
 }
 body.light-theme .conversas-avatar {
     color: #ffffff
+}
+body.light-theme .conversas-pagina ::-webkit-scrollbar-thumb {
+    background-color: rgba(148, 163, 184, 0.4)
+}
+body.light-theme .conversas-pagina ::-webkit-scrollbar-thumb:hover {
+    background-color: rgba(148, 163, 184, 0.7)
+}
+body.light-theme .conversas-pagina ::-webkit-scrollbar-thumb:active {
+    background-color: rgba(148, 163, 184, 0.9)
+}
+body.light-theme .conversas-avisos-suporte {
+    border: 1px solid rgba(248, 113, 113, 0.4);
+    background: rgba(248, 113, 113, 0.06)
+}
+body.light-theme .conversas-avisos-suporte-titulo {
+    background: #b91c1c;
+    color: #ffffff
+}
+body.light-theme .conversas-aviso-suporte {
+    background: #ffffff
+}
+body.light-theme .conversas-aviso-suporte-cliente {
+    color: #0f172a
+}
+body.light-theme .conversas-aviso-suporte-cliente span {
+    color: #475569
+}
+body.light-theme .conversas-aviso-suporte-status {
+    color: #18823e
+}
+body.light-theme .conversas-aviso-suporte-descricao {
+    color: #0f172a
+}
+body.light-theme .conversas-aviso-suporte-data,
+body.light-theme .conversas-aviso-suporte-motivo {
+    color: #475569
+}
+body.light-theme .conversas-aviso-suporte-acoes .conversas-botao-secundario.ativo {
+    border-color: #4ade80;
+    color: #4ade80
+}
+body.light-theme .conversas-aviso-suporte-link {
+    color: #1271db
+}
+body.light-theme .conversas-selo-suporte {
+    border: 1px solid rgba(248, 113, 113, 0.5);
+    color: #e61313
+}
+body.light-theme .conversas-chat-aviso-suporte {
+    border-bottom: 1px solid rgba(248, 113, 113, 0.35);
+    background: rgba(248, 113, 113, 0.08);
+    color: #e61313
+}
+body.light-theme .conversas-avatar-botao:hover {
+    box-shadow: 0 0 0 2px rgba(96, 165, 250, 0.45)
+}
+body.light-theme .conversas-avatar-botao:focus-visible {
+    outline: 2px solid #60a5fa
+}
+body.light-theme .conversas-avisos-suporte-titulo:focus-visible {
+    outline: 2px solid #ffffff
+}
+body.light-theme .conversas-botao-excluir:hover:not(:disabled) {
+    color: #e61313
 }
 
 /* ── pages/Csat/Csat.css ── */

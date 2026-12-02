@@ -6,7 +6,7 @@ import type { ProvedorIndiceClientes } from '../../application/use-cases/ChatWha
 const VALIDADE_INDICE_MS = 60_000;
 
 /**
- * Índice telefone → cliente montado a partir da coleção `empresas`. Fica em memória por
+ * Índice telefone → cliente (coleção `empresas`) e → usuário do Radar (coleção `usuarios`). Fica em memória por
  * {@link VALIDADE_INDICE_MS}; a tela força a releitura logo após vincular um telefone.
  */
 export class IndiceClientesBanco implements ProvedorIndiceClientes {
@@ -26,9 +26,17 @@ export class IndiceClientesBanco implements ProvedorIndiceClientes {
   }
 
   private async carregar(): Promise<IndiceTelefonesClientes> {
-    const instantaneo = await this.banco.collection('empresas').get();
+    const [instantaneo, instantaneoUsuarios] = await Promise.all([
+      this.banco.collection('empresas').get(),
+      this.banco.collection('usuarios').get(),
+    ]);
     const empresas = instantaneo.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
-    const indice = new IndiceTelefonesClientes(empresas);
+    // Só o necessário para reconhecer o telefone (nada de perfil ou outros campos).
+    const usuarios = instantaneoUsuarios.docs.map((doc) => {
+      const dados = doc.data();
+      return { id: doc.id, nome: dados.nome, email: dados.email, telefone: dados.telefone, inativo: dados.inativo === true };
+    });
+    const indice = new IndiceTelefonesClientes(empresas, usuarios);
     this.cache = { indice, lidoEm: this.agora() };
     return indice;
   }

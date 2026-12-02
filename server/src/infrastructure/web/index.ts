@@ -60,10 +60,17 @@ async function bootstrap() {
       { somenteClientes: config.whatsappChatSomenteClientes },
     );
     chat.iniciar();
-    chatController = new ChatWhatsAppController(chat, async (uid) => {
-      const usuario = (await bancoChat.doc(`usuarios/${uid}`).get()).data();
-      return typeof usuario?.nome === 'string' && usuario.nome.trim() ? usuario.nome.trim() : null;
-    });
+    chatController = new ChatWhatsAppController(
+      chat,
+      async (uid) => {
+        const usuario = (await bancoChat.doc(`usuarios/${uid}`).get()).data();
+        return typeof usuario?.nome === 'string' && usuario.nome.trim() ? usuario.nome.trim() : null;
+      },
+      async (uid) => {
+        const usuario = (await bancoChat.doc(`usuarios/${uid}`).get()).data();
+        return typeof usuario?.role === 'string' ? usuario.role : null;
+      },
+    );
     if (config.whatsappChatSomenteClientes) {
       console.warn('[Chat WhatsApp] Gravando só conversas de telefones cadastrados em clientes (WHATSAPP_CHAT_SOMENTE_CLIENTES=true).');
     }
@@ -80,6 +87,10 @@ async function bootstrap() {
   const io = createSocketServer(httpServer, whatsappWebClient, autenticador);
   // O socket só aceita master e treinador, os mesmos perfis das rotas do chat.
   chat?.aoMudar((evento) => io.emit('whatsapp-chat', evento));
+  // Mensagem nova de contato: só as telas de quem está de plantão recebem o pop-up.
+  chat?.aoNotificar(({ uids, conversa, mensagem }) => {
+    io.to(uids.map((uid) => `usuario:${uid}`)).emit('whatsapp-notificacao', { conversa, mensagem });
+  });
 
   // 6. Inicia o servidor HTTP
   httpServer.listen(config.port, () => {

@@ -36,7 +36,10 @@ export function createSocketServer(
   io.use((socket, next) => {
     const token = typeof socket.handshake.auth?.token === 'string' ? socket.handshake.auth.token : undefined;
     autenticador.autenticar(token, PERFIS_GESTORES).then(
-      () => next(),
+      (usuario) => {
+        socket.data.uid = usuario.uid;
+        next();
+      },
       (erro) => {
         const indisponivel = !(erro instanceof AcessoNegadoError) || erro.status === 503;
         next(new Error(indisponivel ? ERRO_SOCKET_INDISPONIVEL : ERRO_SOCKET_NAO_AUTORIZADO));
@@ -46,6 +49,8 @@ export function createSocketServer(
 
   io.on('connection', (socket) => {
     console.log(`Cliente frontend conectado ao WebSocket (ID: ${socket.id})`);
+    // Sala por usuário: o aviso de mensagem nova vai só para quem está de plantão.
+    if (typeof socket.data.uid === 'string') void socket.join(`usuario:${socket.data.uid}`);
 
     // Envia o status atual imediatamente para o cliente que acabou de se conectar
     const currentStatus = whatsappService.getStatus();

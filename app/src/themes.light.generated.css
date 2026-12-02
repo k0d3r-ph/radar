@@ -1013,6 +1013,46 @@ body.light-theme .conversas-pagina .conversas-midia-ampliar:focus-visible {
 body.light-theme .conversas-midia-imagem {
     background: #f8fafc
 }
+body.light-theme .conversas-pagina .conversas-audio button:focus-visible,
+body.light-theme .conversas-audio-barra:focus-visible {
+    outline: 2px solid #60a5fa
+}
+body.light-theme .conversas-pagina .conversas-audio .conversas-audio-play {
+    background: #22c55e;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.055);
+    color: #052e16
+}
+body.light-theme .conversas-pagina .conversas-audio .conversas-audio-play:hover {
+    background: #4ade80
+}
+body.light-theme .conversas-audio-barra::-webkit-slider-runnable-track {
+    background: linear-gradient(
+    to right,
+    #4ade80 var(--progresso),
+    #cbd5e1 var(--progresso)
+  )
+}
+body.light-theme .conversas-audio-barra::-webkit-slider-thumb {
+    background: #4ade80
+}
+body.light-theme .conversas-audio-barra::-moz-range-track {
+    background: #cbd5e1
+}
+body.light-theme .conversas-audio-barra::-moz-range-progress {
+    background: #4ade80
+}
+body.light-theme .conversas-audio-barra::-moz-range-thumb {
+    background: #4ade80
+}
+body.light-theme .conversas-pagina .conversas-audio .conversas-audio-velocidade {
+    background: #e2e8f0
+}
+body.light-theme .conversas-pagina .conversas-audio .conversas-audio-velocidade:hover {
+    background: #cbd5e1
+}
+body.light-theme .conversas-pagina .conversas-audio .conversas-audio-baixar:hover:not(:disabled) {
+    background: #e2e8f0
+}
 body.light-theme .conversas-midia-video {
     background: #f4f6fa
 }

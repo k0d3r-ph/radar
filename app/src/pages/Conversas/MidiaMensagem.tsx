@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { Download, FileText, Play, RotateCw } from "lucide-react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { Download, FileText, Pause, Play, RotateCw } from "lucide-react";
 import { baixarMidiaChat, type MensagemChat } from "../../services/conversasWhatsApp";
 import { ROTULO_TIPO_MENSAGEM, diaBrasilia, formatarTamanho, horaBrasilia } from "./formatacaoChat";
 import { VisualizadorImagem } from "./VisualizadorImagem";
@@ -42,6 +42,130 @@ function salvarArquivo(url: string, nome: string) {
   document.body.appendChild(link);
   link.click();
   link.remove();
+}
+
+/** Velocidades do botão do áudio, na mesma ordem do WhatsApp. */
+const VELOCIDADES_AUDIO = [1, 1.5, 2] as const;
+
+/** Só um áudio toca por vez na página, como no WhatsApp. */
+let audioTocando: HTMLAudioElement | null = null;
+
+function formatarTempo(segundos: number): string {
+  const total = Number.isFinite(segundos) && segundos > 0 ? Math.floor(segundos) : 0;
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
+}
+
+/** Player de áudio no estilo do WhatsApp: play/pausa, barra para avançar, tempo e velocidade. */
+function AudioMensagem({ url, onBaixar, baixando }: { url: string; onBaixar: () => void; baixando: boolean }) {
+  const audioRef = useRef<HTMLAudioElement>(null);
+  const [tocando, setTocando] = useState(false);
+  const [atual, setAtual] = useState(0);
+  const [duracao, setDuracao] = useState(0);
+  const [indiceVelocidade, setIndiceVelocidade] = useState(0);
+  const velocidade = VELOCIDADES_AUDIO[indiceVelocidade];
+  const rotuloVelocidade = `${String(velocidade).replace(".", ",")}x`;
+  // Áudios do WhatsApp às vezes chegam sem duração conhecida até tocar até o fim.
+  const temDuracao = Number.isFinite(duracao) && duracao > 0;
+  const progresso = temDuracao ? Math.min(100, (atual / duracao) * 100) : 0;
+
+  // O navegador volta a 1x ao carregar o arquivo: reaplica a velocidade escolhida.
+  const aplicarVelocidade = () => {
+    if (audioRef.current) audioRef.current.playbackRate = velocidade;
+  };
+  useEffect(aplicarVelocidade);
+
+  useEffect(() => {
+    const audio = audioRef.current;
+    return () => {
+      if (audioTocando === audio) audioTocando = null;
+    };
+  }, []);
+
+  function alternar() {
+    const audio = audioRef.current;
+    if (!audio) return;
+    if (audio.paused) {
+      if (audioTocando && audioTocando !== audio) audioTocando.pause();
+      audioTocando = audio;
+      void audio.play().catch(() => setTocando(false));
+    } else {
+      audio.pause();
+    }
+  }
+
+  return (
+    <span className="conversas-audio">
+      <audio
+        ref={audioRef}
+        src={url}
+        preload="metadata"
+        onLoadedMetadata={(e) => {
+          setDuracao(e.currentTarget.duration);
+          aplicarVelocidade();
+        }}
+        onDurationChange={(e) => setDuracao(e.currentTarget.duration)}
+        onTimeUpdate={(e) => setAtual(e.currentTarget.currentTime)}
+        onPlay={() => setTocando(true)}
+        onPause={() => setTocando(false)}
+        onEnded={(e) => {
+          setTocando(false);
+          setAtual(0);
+          e.currentTarget.currentTime = 0;
+        }}
+      />
+      <button
+        type="button"
+        className="conversas-audio-play"
+        onClick={alternar}
+        aria-label={tocando ? "Pausar áudio" : "Tocar áudio"}
+      >
+        {tocando ? <Pause size={18} fill="currentColor" aria-hidden="true" /> : <Play size={18} fill="currentColor" className="conversas-audio-icone-play" aria-hidden="true" />}
+      </button>
+      <span className="conversas-audio-meio">
+        <input
+          type="range"
+          className="conversas-audio-barra"
+          min={0}
+          max={temDuracao ? duracao : 0}
+          step={0.1}
+          value={temDuracao ? Math.min(atual, duracao) : 0}
+          disabled={!temDuracao}
+          style={{ "--progresso": `${progresso}%` } as CSSProperties}
+          onChange={(e) => {
+            const audio = audioRef.current;
+            if (!audio) return;
+            audio.currentTime = Number(e.target.value);
+            setAtual(audio.currentTime);
+          }}
+          aria-label="Posição do áudio"
+          aria-valuetext={`${formatarTempo(atual)} de ${temDuracao ? formatarTempo(duracao) : "duração desconhecida"}`}
+        />
+        <span className="conversas-audio-tempo" aria-hidden="true">
+          {tocando || atual > 0 || !temDuracao ? formatarTempo(atual) : formatarTempo(duracao)}
+          {temDuracao && (tocando || atual > 0) ? ` / ${formatarTempo(duracao)}` : ""}
+        </span>
+      </span>
+      <button
+        type="button"
+        className="conversas-audio-velocidade"
+        onClick={() => setIndiceVelocidade((i) => (i + 1) % VELOCIDADES_AUDIO.length)}
+        aria-label={`Velocidade do áudio: ${rotuloVelocidade}. Clique para mudar.`}
+        title="Mudar a velocidade"
+      >
+        {rotuloVelocidade}
+      </button>
+      <button
+        type="button"
+        className="conversas-audio-baixar"
+        onClick={onBaixar}
+        disabled={baixando}
+        aria-label="Baixar áudio"
+        title="Baixar áudio"
+      >
+        <Download size={16} aria-hidden="true" />
+      </button>
+    </span>
+  );
 }
 
 /** Imagem, figurinha e áudio carregam sozinhos; vídeo e documento só quando a pessoa pede. */
@@ -201,7 +325,7 @@ export function MidiaMensagem({ mensagem }: Props) {
 
   if (tipo === "audio") {
     if (!url) return <span className="conversas-midia-carregando">Carregando áudio…</span>;
-    return <audio className="conversas-midia-audio" controls preload="metadata" src={url} aria-label="Áudio da mensagem" />;
+    return <AudioMensagem url={url} onBaixar={() => void baixar()} baixando={carregando} />;
   }
 
   if (tipo === "video") {

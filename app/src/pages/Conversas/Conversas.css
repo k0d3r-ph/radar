@@ -462,9 +462,168 @@
   object-fit: contain;
 }
 
-.conversas-midia-audio {
-  width: min(300px, 100%);
+/* Player de áudio próprio, no estilo do WhatsApp. Largura fixa: o balão se ajusta
+   ao conteúdo, e uma largura em % fazia o player encolher. As cores partem de
+   currentColor para combinar com o balão do contato e com o meu. */
+.conversas-audio {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 320px;
+  max-width: 100%;
+  /* Espaço para o tempo, que fica abaixo da barra. */
+  padding: 2px 0 10px;
+}
+
+.conversas-pagina .conversas-audio button {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  margin: 0;
+  border: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.conversas-pagina .conversas-audio button:focus-visible,
+.conversas-audio-barra:focus-visible {
+  outline: 2px solid #60a5fa;
+  outline-offset: 2px;
+}
+
+.conversas-pagina .conversas-audio .conversas-audio-play {
+  width: 40px;
   height: 40px;
+  padding: 0;
+  border-radius: 50%;
+  background: #22c55e;
+  color: #052e16;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+  transition: transform 0.12s ease, background 0.12s ease;
+}
+
+.conversas-pagina .conversas-audio .conversas-audio-play:hover {
+  background: #4ade80;
+  transform: scale(1.05);
+}
+
+/* O ícone de play fica levemente à direita para parecer centralizado. */
+.conversas-audio-icone-play {
+  margin-left: 1px;
+}
+
+/* O tempo fica fora do fluxo, logo abaixo da barra: assim a barra se alinha ao
+   centro do botão de play, do "1x" e do ícone de baixar. */
+.conversas-audio-meio {
+  position: relative;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+}
+
+.conversas-audio-barra {
+  --progresso: 0%;
+  width: 100%;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+.conversas-audio-barra:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.conversas-audio-barra::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 99px;
+  background: linear-gradient(
+    to right,
+    #4ade80 var(--progresso),
+    rgba(255, 255, 255, 0.22) var(--progresso)
+  );
+}
+
+.conversas-audio-barra::-webkit-slider-thumb {
+  width: 12px;
+  height: 12px;
+  margin-top: -4px;
+  border: none;
+  border-radius: 50%;
+  background: #4ade80;
+  -webkit-appearance: none;
+}
+
+.conversas-audio-barra::-moz-range-track {
+  height: 4px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.conversas-audio-barra::-moz-range-progress {
+  height: 4px;
+  border-radius: 99px;
+  background: #4ade80;
+}
+
+.conversas-audio-barra::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border: none;
+  border-radius: 50%;
+  background: #4ade80;
+}
+
+.conversas-audio-tempo {
+  position: absolute;
+  top: calc(50% + 10px);
+  left: 0;
+  line-height: 1;
+  white-space: nowrap;
+  font-size: 0.72rem;
+  opacity: 0.75;
+  font-variant-numeric: tabular-nums;
+}
+
+.conversas-pagina .conversas-audio .conversas-audio-velocidade {
+  min-width: 40px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.14);
+  font-size: 0.75rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.conversas-pagina .conversas-audio .conversas-audio-velocidade:hover {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+.conversas-pagina .conversas-audio .conversas-audio-baixar {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 50%;
+  background: transparent;
+  opacity: 0.75;
+}
+
+.conversas-pagina .conversas-audio .conversas-audio-baixar:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.12);
+  opacity: 1;
+}
+
+.conversas-pagina .conversas-audio .conversas-audio-baixar:disabled {
+  cursor: progress;
+  opacity: 0.4;
 }
 
 .conversas-midia-video {
@@ -933,6 +1092,11 @@
 
   .conversas-mensagem {
     max-width: 88%;
+  }
+
+  .conversas-audio {
+    width: 250px;
+    gap: 8px;
   }
 
   .conversas-envio {

@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { WhatsAppController } from '../dist/adapters/controllers/WhatsAppController.js';
-import { WhatsAppWebClient } from '../dist/infrastructure/whatsapp/WhatsAppWebClient.js';
+import {
+  MENSAGEM_WHATSAPP_RECONECTANDO,
+  WhatsAppWebClient,
+  paginaDoWhatsAppCaiu,
+} from '../dist/infrastructure/whatsapp/WhatsAppWebClient.js';
 
 function response() {
   return {
@@ -94,6 +98,64 @@ test('envio de imagem preserva legenda e usa ID resolvido', async () => {
 test('retorno vazio do envio não vira sucesso', async () => {
   const service = client(async () => ({ _serialized: 'resolvido@c.us' }), async () => undefined);
   await assert.rejects(service.sendMessage('558681020204', 'Teste'), /não confirmou/);
+});
+
+const ERRO_FRAME = new Error("Attempted to use detached Frame 'C2A0C3B258F2B7B769F831FA9167A5E7'.");
+
+test('reconhece a página morta do WhatsApp Web, mas não um tempo limite comum', () => {
+  for (const mensagem of [
+    ERRO_FRAME.message,
+    'Execution context was destroyed, most likely because of a navigation.',
+    'Protocol error (Runtime.callFunctionOn): Session closed. Most likely the page has been closed.',
+    'Protocol error (Runtime.callFunctionOn): Target closed',
+  ]) {
+    assert.equal(paginaDoWhatsAppCaiu(new Error(mensagem)), true, mensagem);
+  }
+  assert.equal(paginaDoWhatsAppCaiu(new Error('Tempo limite ao verificar o número no WhatsApp.')), false);
+  assert.equal(paginaDoWhatsAppCaiu(new Error('Falha no upload da imagem')), false);
+});
+
+function clienteChat(sendMessage) {
+  const service = client(async () => ({ _serialized: 'x@c.us' }), sendMessage);
+  const reaberturas = [];
+  service.reabrirPagina = async (motivo) => { reaberturas.push(motivo); };
+  return { service, reaberturas };
+}
+
+test('página morta no envio reabre o WhatsApp Web, avisa e não reenvia sozinha', async () => {
+  let tentativas = 0;
+  const { service, reaberturas } = clienteChat(async () => { tentativas++; throw ERRO_FRAME; });
+  await assert.rejects(service.enviarTexto('5521999999999@c.us', 'Teste'), { message: MENSAGEM_WHATSAPP_RECONECTANDO });
+  await assert.rejects(
+    service.enviarMidia('5521999999999@c.us', { mime: 'image/png', base64: 'YWJj', nome: 'a.png', tamanho: 3, modo: 'midia' }, ''),
+    { message: MENSAGEM_WHATSAPP_RECONECTANDO },
+  );
+  await assert.rejects(service.sendMessage('558681020204', 'Teste'), { message: MENSAGEM_WHATSAPP_RECONECTANDO });
+  assert.equal(tentativas, 3, 'cada envio tenta uma única vez');
+  assert.equal(reaberturas.length, 3);
+});
+
+test('outras falhas de envio continuam com a mensagem original e não reabrem a página', async () => {
+  const { service, reaberturas } = clienteChat(async () => { throw new Error('Falha no upload da imagem'); });
+  await assert.rejects(service.enviarTexto('5521999999999@c.us', 'Teste'), /Falha no upload da imagem/);
+  assert.equal(reaberturas.length, 0);
+});
+
+test('reabrir a página fecha o Chromium antigo e inicia de novo uma única vez', async () => {
+  const service = new WhatsAppWebClient();
+  service.session.status = 'connected';
+  let fechou = 0;
+  let iniciou = 0;
+  service.client = { destroy: async () => { fechou++; } };
+  service.initialize = async () => { iniciou++; };
+  const status = [];
+  service.onStatusChange((s) => status.push(s.status));
+  await Promise.all([service.reabrirPagina('teste'), service.reabrirPagina('teste')]);
+  assert.equal(fechou, 1);
+  assert.equal(iniciou, 1);
+  assert.equal(status.at(-1), 'authenticating');
+  // Enquanto o WhatsApp Web não fica pronto de novo, nenhum envio sai.
+  await assert.rejects(service.enviarTexto('x@c.us', 'Teste'), /sessão conectada/);
 });
 
 test('falha ao concluir envio de mídia chega à API sem confirmar sucesso', async () => {

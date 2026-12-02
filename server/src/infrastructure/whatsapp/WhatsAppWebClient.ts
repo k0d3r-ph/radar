@@ -23,6 +23,23 @@ const TIPOS_COM_ARQUIVO = new Set<TipoMensagemChat>(['imagem', 'video', 'audio',
 /** Tempo máximo para o WhatsApp Web entregar um arquivo. */
 const TEMPO_LIMITE_DOWNLOAD_MS = 90_000;
 
+/** De quanto em quanto tempo o bot confere se a página do WhatsApp Web ainda responde. */
+const INTERVALO_VERIFICACAO_PAGINA_MS = 60_000;
+
+export const MENSAGEM_WHATSAPP_RECONECTANDO =
+  'A conexão com o WhatsApp Web caiu e está sendo refeita. Aguarde alguns segundos e envie de novo.';
+
+/**
+ * Erros do Puppeteer que indicam que a página do WhatsApp Web morreu (recarregou por conta
+ * própria, o Chromium fechou ou o computador hibernou). Daí em diante toda chamada falha
+ * até a página ser reaberta; um tempo limite comum não entra aqui.
+ */
+export function paginaDoWhatsAppCaiu(erro: unknown): boolean {
+  const mensagem = erro instanceof Error ? erro.message : String(erro ?? '');
+  return /detached Frame|Navigating frame was detached|Execution context was destroyed|Session closed|Target closed|Connection closed|page has been closed|Protocol error.*(closed|detached)/i
+    .test(mensagem);
+}
+
 /** Dados do arquivo informados pelo WhatsApp Web, antes de baixar. */
 function infoMidia(msg: any, tipo: TipoMensagemChat): InfoMidiaWhatsApp | null {
   if (!msg.hasMedia || !TIPOS_COM_ARQUIVO.has(tipo)) return null;
@@ -45,6 +62,9 @@ export class WhatsAppWebClient implements IWhatsAppService, IWhatsAppChat {
   /** `@lid` de cada conversa `@c.us` já consultada (`null`: o WhatsApp não informou um). */
   private readonly lidsTelefone = new Map<string, string | null>();
   private initializingPromise: Promise<void> | null = null;
+  /** Reabertura da página em andamento (só uma por vez). */
+  private reaberturaPromise: Promise<void> | null = null;
+  private verificacaoPagina: ReturnType<typeof setInterval> | null = null;
 
   constructor() {
     this.session = new WhatsAppSession('disconnected');
@@ -81,6 +101,71 @@ export class WhatsAppWebClient implements IWhatsAppService, IWhatsAppChat {
 
   getStatus(): WhatsAppSession {
     return this.session;
+  }
+
+  private iniciarVerificacaoPagina() {
+    this.pararVerificacaoPagina();
+    this.verificacaoPagina = setInterval(() => void this.verificarPagina(), INTERVALO_VERIFICACAO_PAGINA_MS);
+    this.verificacaoPagina.unref?.();
+  }
+
+  private pararVerificacaoPagina() {
+    if (this.verificacaoPagina) clearInterval(this.verificacaoPagina);
+    this.verificacaoPagina = null;
+  }
+
+  /** Detecta a página morta antes que alguém tente enviar (e enquanto mensagens deixariam de chegar). */
+  private async verificarPagina() {
+    if (!this.estaConectado() || this.reaberturaPromise) return;
+    try {
+      if (!this.client.pupPage || this.client.pupPage.isClosed?.()) throw new Error('page has been closed');
+      await this.client.pupPage.evaluate(() => 1);
+    } catch (erro) {
+      if (paginaDoWhatsAppCaiu(erro)) void this.reabrirPagina(erro instanceof Error ? erro.message : String(erro));
+    }
+  }
+
+  /**
+   * Fecha o Chromium e abre o WhatsApp Web de novo com a sessão salva (sem QR Code).
+   * Ao ficar pronto, o evento `ready` dispara a recuperação das mensagens do período.
+   */
+  reabrirPagina(motivo: string): Promise<void> {
+    if (this.reaberturaPromise) return this.reaberturaPromise;
+    this.reaberturaPromise = (async () => {
+      console.warn(`[WhatsApp] A página do WhatsApp Web caiu (${motivo}). Reabrindo com a sessão salva...`);
+      this.pararVerificacaoPagina();
+      const antigo = this.client;
+      this.client = null;
+      this.initializingPromise = null;
+      this.updateStatus('authenticating');
+      try {
+        await antigo?.destroy();
+      } catch (erro) {
+        console.warn('[WhatsApp] Erro ao fechar a página antiga (pode ser ignorado):', erro);
+      }
+      try {
+        await this.initialize();
+      } catch (erro) {
+        console.error('[WhatsApp] Não foi possível reabrir o WhatsApp Web:', erro);
+      }
+    })().finally(() => {
+      this.reaberturaPromise = null;
+    });
+    return this.reaberturaPromise;
+  }
+
+  /** Se a falha veio da página morta, dispara a reabertura e troca o erro técnico por um aviso claro. */
+  private tratarFalhaPagina(erro: unknown): never {
+    if (paginaDoWhatsAppCaiu(erro)) {
+      void this.reabrirPagina(erro instanceof Error ? erro.message : String(erro));
+      throw new Error(MENSAGEM_WHATSAPP_RECONECTANDO);
+    }
+    throw erro;
+  }
+
+  private exigirConexao() {
+    if (this.reaberturaPromise) throw new Error(MENSAGEM_WHATSAPP_RECONECTANDO);
+    if (!this.estaConectado()) throw new Error('Não há uma sessão conectada ativa no WhatsApp.');
   }
 
   private cleanSingletonLock() {
@@ -173,6 +258,9 @@ export class WhatsAppWebClient implements IWhatsAppService, IWhatsAppChat {
             // Em ambientes Windows, o puppeteer geralmente encontra a instalação local
           }
         });
+        // Eventos atrasados de um cliente já substituído (após reabrir a página) são ignorados.
+        const cliente = this.client;
+        const ehAtual = () => this.client === cliente;
 
         // Timeout de segurança para evitar travamento infinito no estado 'authenticating'.
         // Definido como 360s (6 min) — acima do authTimeoutMs de 300s — para que o
@@ -216,7 +304,9 @@ export class WhatsAppWebClient implements IWhatsAppService, IWhatsAppChat {
         });
 
         this.client.on('auth_failure', async (msg: any) => {
+          if (!ehAtual()) return;
           clearInitTimeout();
+          this.pararVerificacaoPagina();
           console.error('Falha na autenticação do WhatsApp Web:', msg);
           this.updateStatus('disconnected');
           try {
@@ -230,8 +320,10 @@ export class WhatsAppWebClient implements IWhatsAppService, IWhatsAppChat {
         });
 
         this.client.on('ready', () => {
+          if (!ehAtual()) return;
           clearInitTimeout();
           console.log('WhatsApp Web está pronto!');
+          this.iniciarVerificacaoPagina();
           const name = this.client.info?.pushname || 'Radar CRM';
           const number = this.client.info?.wid?.user || '';
           this.updateStatus('connected', undefined, { name, number });
@@ -260,7 +352,9 @@ export class WhatsAppWebClient implements IWhatsAppService, IWhatsAppChat {
         });
 
         this.client.on('disconnected', async (reason: any) => {
+          if (!ehAtual()) return;
           clearInitTimeout();
+          this.pararVerificacaoPagina();
           console.log('Cliente desconectado do WhatsApp Web. Razão:', reason);
           this.updateStatus('disconnected');
           try {
@@ -302,6 +396,7 @@ export class WhatsAppWebClient implements IWhatsAppService, IWhatsAppChat {
     }
 
     console.log('Desconectando e limpando sessão do WhatsApp...');
+    this.pararVerificacaoPagina();
     try {
       this.updateStatus('authenticating');
       await this.client.logout();
@@ -320,9 +415,7 @@ export class WhatsAppWebClient implements IWhatsAppService, IWhatsAppChat {
   }
 
   async sendMessage(to: string, message: string, imageBase64?: string, filename?: string): Promise<boolean> {
-    if (this.session.status !== 'connected' || !this.client) {
-      throw new Error('Não há uma sessão conectada ativa no WhatsApp.');
-    }
+    this.exigirConexao();
 
     try {
       // Cada chamada deve conter apenas um número, nunca uma lista concatenada.
@@ -389,7 +482,7 @@ export class WhatsAppWebClient implements IWhatsAppService, IWhatsAppChat {
       return true;
     } catch (error) {
       console.error('Erro ao enviar mensagem pelo WhatsApp:', error);
-      throw error;
+      this.tratarFalhaPagina(error);
     }
   }
 
@@ -454,11 +547,11 @@ export class WhatsAppWebClient implements IWhatsAppService, IWhatsAppChat {
   }
 
   async baixarMidia(mensagemId: string): Promise<ArquivoMidiaWhatsApp | null> {
-    if (!this.estaConectado()) return null;
-    const msg = await this.client.getMessageById(mensagemId);
-    if (!msg?.hasMedia) return null;
+    if (!this.estaConectado() || this.reaberturaPromise) return null;
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
+      const msg = await this.client.getMessageById(mensagemId);
+      if (!msg?.hasMedia) return null;
       const media = await Promise.race([
         msg.downloadMedia(),
         new Promise<never>((_, reject) => {
@@ -471,21 +564,26 @@ export class WhatsAppWebClient implements IWhatsAppService, IWhatsAppChat {
         mime: media.mimetype || null,
         nome: media.filename || null,
       };
+    } catch (erro) {
+      return this.tratarFalhaPagina(erro);
     } finally {
       clearTimeout(timer);
     }
   }
 
   async enviarMidia(conversaId: string, anexo: AnexoEnvio, legenda: string): Promise<MensagemChatWhatsApp> {
-    if (!this.estaConectado()) {
-      throw new Error('Não há uma sessão conectada ativa no WhatsApp.');
-    }
+    this.exigirConexao();
     const media = new MessageMedia(anexo.mime, anexo.base64, anexo.nome, anexo.tamanho);
-    const enviada = await this.client.sendMessage(conversaId, media, {
-      caption: legenda || undefined,
-      sendMediaAsDocument: anexo.modo === 'documento',
-      waitUntilMsgSent: true,
-    });
+    let enviada: any;
+    try {
+      enviada = await this.client.sendMessage(conversaId, media, {
+        caption: legenda || undefined,
+        sendMediaAsDocument: anexo.modo === 'documento',
+        waitUntilMsgSent: true,
+      });
+    } catch (erro) {
+      this.tratarFalhaPagina(erro);
+    }
     if (!enviada) throw new Error('O WhatsApp não confirmou o envio do arquivo.');
     const mensagem = await this.converterMensagem(enviada);
     if (!mensagem) throw new Error('O WhatsApp enviou o arquivo, mas não foi possível registrá-lo no Radar.');
@@ -493,10 +591,13 @@ export class WhatsAppWebClient implements IWhatsAppService, IWhatsAppChat {
   }
 
   async enviarTexto(conversaId: string, texto: string): Promise<MensagemChatWhatsApp> {
-    if (!this.estaConectado()) {
-      throw new Error('Não há uma sessão conectada ativa no WhatsApp.');
+    this.exigirConexao();
+    let enviada: any;
+    try {
+      enviada = await this.client.sendMessage(conversaId, texto, { waitUntilMsgSent: true });
+    } catch (erro) {
+      this.tratarFalhaPagina(erro);
     }
-    const enviada = await this.client.sendMessage(conversaId, texto, { waitUntilMsgSent: true });
     if (!enviada) throw new Error('O WhatsApp não confirmou o envio da mensagem.');
     const mensagem = await this.converterMensagem(enviada);
     if (!mensagem) throw new Error('O WhatsApp enviou a mensagem, mas não foi possível registrá-la no Radar.');

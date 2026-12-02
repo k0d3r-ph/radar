@@ -6163,8 +6163,9 @@ export default function Home() {
                   </label>
                 </div>
               </div>
-            </div>
 
+            {/* Reduções e pontos somados rolam junto com as perguntas: fora da área
+                rolável, eles espremiam a lista de perguntas no limite de altura do modal. */}
             {clienteSelecionado &&
               obterAjustesAtivos(clienteSelecionado).length > 0 && (
                 <div className="home-score-deducoes-ativas">
@@ -6229,6 +6230,7 @@ export default function Home() {
               }
               salvo={clienteSelecionado?.scoreAjustePercepcao}
             />
+            </div>
 
             <div className="home-score-modal-footer">
               <div className="home-score-calculo-previo">

@@ -1577,9 +1577,16 @@
   display: flex;
   flex-direction: column;
   gap: 14px;
-  max-height: 480px;
+  /* Ocupa o espaço entre cabeçalho e rodapé (o card limita a 90vh) e rola. */
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
   padding-right: 4px;
+}
+
+.score-modal-header,
+.score-modal-footer {
+  flex-shrink: 0;
 }
 
 .score-modal-body::-webkit-scrollbar {
@@ -1800,6 +1807,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
   border-top: 1px solid #f1f5f9;
   padding-top: 16px;
 }

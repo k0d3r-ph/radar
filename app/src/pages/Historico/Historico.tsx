@@ -7936,8 +7936,9 @@ Score atual: ${novoScore !== null ? novoScore : "Neutro"}${linhaAjustePercepcao}
                   </label>
                 </div>
               </div>
-            </div>
 
+            {/* Reduções e pontos somados rolam junto com as perguntas: fora da área
+                rolável, eles espremiam a lista de perguntas no limite de altura do modal. */}
             {selectedEmpresaObj &&
               obterAjustesAtivos(selectedEmpresaObj).length > 0 && (
                 <div className="score-deducoes-ativas">
@@ -8006,6 +8007,7 @@ Score atual: ${novoScore !== null ? novoScore : "Neutro"}${linhaAjustePercepcao}
                 selectedEmpresaObj?.scoreAjustePercepcao
               }
             />
+            </div>
 
             <div className="score-modal-footer">
               <div className="score-calculo-previo">

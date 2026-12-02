@@ -178,4 +178,22 @@ alter table whatsapp_mensagens
   add column apagada_em timestamptz;
 `,
   },
+  {
+    versao: 6,
+    nome: 'reações nas mensagens do chat do WhatsApp',
+    // Uma reação por pessoa e mensagem (regra do WhatsApp). autor: 'eu' para o número do
+    // Radar ou o id do contato. emoji vazio = reação tirada (fica para descartar eventos
+    // atrasados). por_*: quem reagiu pelo Radar.
+    sql: `
+create table whatsapp_reacoes (
+  mensagem_id text not null references whatsapp_mensagens (id) on delete cascade,
+  autor text not null,
+  emoji text not null,
+  reagida_em timestamptz not null,
+  por_uid text,
+  por_nome text,
+  primary key (mensagem_id, autor)
+);
+`,
+  },
 ];

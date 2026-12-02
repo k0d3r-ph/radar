@@ -1,9 +1,11 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
-import { ChevronDown, Copy, Forward, Pencil, Reply, Trash2 } from "lucide-react";
+import { ChevronDown, Copy, Forward, Pencil, Plus, Reply, Trash2 } from "lucide-react";
 import type { MensagemChat } from "../../services/conversasWhatsApp";
 import { acoesPermitidas } from "./formatacaoChat";
+import { REACOES_RAPIDAS } from "./emojis";
 
-export type AcaoMensagem = "responder" | "encaminhar" | "copiar" | "editar" | "apagar";
+/** `reagir`: abrir o seletor com todos os emojis para reagir. */
+export type AcaoMensagem = "responder" | "encaminhar" | "copiar" | "editar" | "apagar" | "reagir";
 
 interface Props {
   mensagem: MensagemChat;
@@ -12,9 +14,11 @@ interface Props {
   /** Responder, editar e apagar precisam do WhatsApp conectado. */
   conectado: boolean;
   onAcao: (acao: AcaoMensagem, mensagem: MensagemChat) => void;
+  /** Reação pelo número; emoji vazio tira a reação atual. */
+  onReagir: (mensagem: MensagemChat, emoji: string) => void;
 }
 
-const OPCOES: { acao: AcaoMensagem; rotulo: string; Icone: typeof Reply; precisaConexao: boolean; perigo?: boolean }[] = [
+const OPCOES: { acao: Exclude<AcaoMensagem, "reagir">; rotulo: string; Icone: typeof Reply; precisaConexao: boolean; perigo?: boolean }[] = [
   { acao: "responder", rotulo: "Responder", Icone: Reply, precisaConexao: true },
   { acao: "encaminhar", rotulo: "Encaminhar", Icone: Forward, precisaConexao: true },
   { acao: "copiar", rotulo: "Copiar texto", Icone: Copy, precisaConexao: false },
@@ -23,8 +27,10 @@ const OPCOES: { acao: AcaoMensagem; rotulo: string; Icone: typeof Reply; precisa
 ];
 
 /** Largura e altura máximas do menu, para não abrir para fora da tela no clique direito. */
-const LARGURA_MENU = 200;
-const ALTURA_MENU = 230;
+const LARGURA_MENU = 236;
+const ALTURA_MENU = 280;
+
+const ITENS_MENU = "[role='menuitem'], [role='menuitemcheckbox']";
 
 /**
  * Botão com o menu de ações da mensagem (como a setinha do WhatsApp Web). Abre por clique,
@@ -32,7 +38,7 @@ const ALTURA_MENU = 230;
  * Esc fecha e devolve o foco ao botão. Com texto selecionado ou sobre um link, o botão
  * direito mantém o menu do navegador, para copiar o trecho ou o endereço.
  */
-export function AcoesMensagem({ mensagem, uid, conectado, onAcao }: Props) {
+export function AcoesMensagem({ mensagem, uid, conectado, onAcao, onReagir }: Props) {
   const [aberto, setAberto] = useState(false);
   const [paraCima, setParaCima] = useState(false);
   /** Aberto pelo botão direito: o menu fica na posição do cursor. */
@@ -45,10 +51,13 @@ export function AcoesMensagem({ mensagem, uid, conectado, onAcao }: Props) {
 
   const permitidas = acoesPermitidas(mensagem, uid, agora);
   const opcoes = OPCOES.filter((o) => permitidas[o.acao] && (!o.precisaConexao || conectado));
+  // Reação é do número (uma por mensagem): qualquer pessoa da equipe troca ou tira.
+  const podeReagir = conectado && !mensagem.apagadaEm;
+  const reacaoDoNumero = mensagem.reacoes?.find((r) => r.deMim)?.emoji ?? "";
 
   useEffect(() => {
     if (!aberto) return;
-    menuRef.current?.querySelector<HTMLButtonElement>("[role='menuitem']")?.focus();
+    menuRef.current?.querySelector<HTMLButtonElement>(ITENS_MENU)?.focus();
     function aoClicarFora(evento: PointerEvent) {
       const alvo = evento.target as Node;
       if (!menuRef.current?.contains(alvo) && !botaoRef.current?.contains(alvo)) setAberto(false);
@@ -93,7 +102,7 @@ export function AcoesMensagem({ mensagem, uid, conectado, onAcao }: Props) {
   function abrir(instante: number) {
     const rect = botaoRef.current?.getBoundingClientRect();
     // Perto do fim da tela, o menu abre para cima para não ficar cortado.
-    setParaCima(!!rect && window.innerHeight - rect.bottom < 240);
+    setParaCima(!!rect && window.innerHeight - rect.bottom < ALTURA_MENU + 10);
     setNoCursor(null);
     setAgora(instante);
     setAberto(true);
@@ -105,20 +114,26 @@ export function AcoesMensagem({ mensagem, uid, conectado, onAcao }: Props) {
   }
 
   function escolher(acao: AcaoMensagem) {
-    fechar(acao === "copiar");
+    // Copiar e o seletor de emojis devolvem o foco à mensagem; os demais o levam ao campo ou ao modal.
+    fechar(acao === "copiar" || acao === "reagir");
     onAcao(acao, mensagem);
   }
 
+  function reagir(emoji: string) {
+    fechar(true);
+    onReagir(mensagem, emoji === reacaoDoNumero ? "" : emoji);
+  }
+
   function navegar(evento: KeyboardEvent<HTMLDivElement>) {
-    const itens = Array.from(menuRef.current?.querySelectorAll<HTMLButtonElement>("[role='menuitem']") ?? []);
+    const itens = Array.from(menuRef.current?.querySelectorAll<HTMLButtonElement>(ITENS_MENU) ?? []);
     const atual = itens.indexOf(document.activeElement as HTMLButtonElement);
     if (evento.key === "Escape") {
       evento.preventDefault();
       evento.stopPropagation();
       fechar(true);
-    } else if (evento.key === "ArrowDown" || evento.key === "ArrowUp") {
+    } else if (["ArrowDown", "ArrowUp", "ArrowRight", "ArrowLeft"].includes(evento.key)) {
       evento.preventDefault();
-      const passo = evento.key === "ArrowDown" ? 1 : -1;
+      const passo = evento.key === "ArrowDown" || evento.key === "ArrowRight" ? 1 : -1;
       itens[(atual + passo + itens.length) % itens.length]?.focus();
     } else if (evento.key === "Home" || evento.key === "End") {
       evento.preventDefault();
@@ -159,6 +174,39 @@ export function AcoesMensagem({ mensagem, uid, conectado, onAcao }: Props) {
           style={noCursor ? { left: noCursor.x, top: noCursor.y } : undefined}
           onKeyDown={navegar}
         >
+          {podeReagir && (
+            <div className="conversas-acoes-reacoes" role="group" aria-label="Reagir">
+              {REACOES_RAPIDAS.map((emoji) => {
+                const atual = emoji === reacaoDoNumero;
+                return (
+                  <button
+                    key={emoji}
+                    type="button"
+                    role="menuitemcheckbox"
+                    aria-checked={atual}
+                    tabIndex={-1}
+                    className={`conversas-acoes-reacao${atual ? " atual" : ""}`}
+                    aria-label={atual ? `Tirar a reação ${emoji}` : `Reagir com ${emoji}`}
+                    title={atual ? "Tirar a reação" : `Reagir com ${emoji}`}
+                    onClick={() => reagir(emoji)}
+                  >
+                    {emoji}
+                  </button>
+                );
+              })}
+              <button
+                type="button"
+                role="menuitem"
+                tabIndex={-1}
+                className="conversas-acoes-reacao conversas-acoes-reacao-mais"
+                aria-label="Reagir com outro emoji"
+                title="Outros emojis"
+                onClick={() => escolher("reagir")}
+              >
+                <Plus size={16} aria-hidden="true" />
+              </button>
+            </div>
+          )}
           {opcoes.length === 0 ? (
             <p className="conversas-acoes-vazio">Reconecte o WhatsApp para responder ou encaminhar.</p>
           ) : (

@@ -389,6 +389,61 @@ export function validarDestinosEncaminhar(entrada: unknown): string[] {
   return destinos;
 }
 
+/**
+ * Telefone digitado para iniciar uma conversa, só com dígitos e com DDI. Números do Brasil
+ * podem vir sem o 55 (DDD + número, com ou sem o 9).
+ */
+export function normalizarTelefoneNovaConversa(entrada: unknown): string {
+  const texto = typeof entrada === 'string' ? entrada.trim() : '';
+  const digitos = texto.replace(/\D/g, '').replace(/^0+/, '');
+  // Sem "+", número de 10 dígitos (DDD + fixo) ou de 11 com o 9 do celular é brasileiro.
+  // Com "+", vale como digitado: o código do país já veio (ex.: +1 415 555 2671).
+  const brasileiroSemDdi = !texto.startsWith('+')
+    && (digitos.length === 10 || (digitos.length === 11 && digitos[2] === '9'));
+  const comDdi = brasileiroSemDdi ? `55${digitos}` : digitos;
+  const brasil = comDdi.startsWith('55');
+  if ((brasil && comDdi.length !== 12 && comDdi.length !== 13) || comDdi.length < 10 || comDdi.length > 15) {
+    throw new ErroChatWhatsApp(400, 'Telefone inválido. Use DDD e número, por exemplo (86) 98102-0204, ou o código do país para números de fora.');
+  }
+  return comDdi;
+}
+
+/** Autor da reação feita pelo número do Radar (as do contato usam o id dele no WhatsApp). */
+export const AUTOR_REACAO_NUMERO = 'eu';
+
+/**
+ * Emoji de reação: um único emoji (com tons de pele e combinações), ou vazio para tirar.
+ * Texto comum é recusado, porque o WhatsApp só aceita emoji.
+ */
+export function validarEmojiReacao(entrada: unknown): string {
+  if (entrada === '' || entrada === null) return '';
+  const emoji = typeof entrada === 'string' ? entrada.trim() : '';
+  const segmentos = emoji ? [...new Intl.Segmenter('pt-BR', { granularity: 'grapheme' }).segment(emoji)] : [];
+  if (segmentos.length !== 1 || !/\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(emoji) || emoji.length > 32) {
+    throw new ErroChatWhatsApp(400, 'Escolha um emoji para reagir.');
+  }
+  return emoji;
+}
+
 export class ErroChatWhatsApp extends Error {
   constructor(public readonly status: 400 | 403 | 404 | 410 | 413 | 503, message: string) { super(message); }
+}
+
+// ---------------------------------------------------------------- fotos de perfil
+
+/** Por quanto tempo a foto (ou a falta dela) guardada vale antes de perguntar de novo ao WhatsApp. */
+export const VALIDADE_FOTO_PERFIL_MS = 24 * 60 * 60 * 1000;
+/** Fotos de perfil do WhatsApp têm dezenas de KB; acima disso algo está errado. */
+export const TAMANHO_MAXIMO_FOTO_PERFIL = 2 * 1024 * 1024;
+
+/**
+ * Tipo da imagem pelo conteúdo (não pelo que o servidor diz): só JPEG, PNG e WebP são
+ * servidos como foto. `null` para qualquer outra coisa.
+ */
+export function tipoImagemFotoPerfil(dados: Buffer): string | null {
+  if (dados.length < 12 || dados.length > TAMANHO_MAXIMO_FOTO_PERFIL) return null;
+  if (dados[0] === 0xff && dados[1] === 0xd8 && dados[2] === 0xff) return 'image/jpeg';
+  if (dados.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png';
+  if (dados.toString('latin1', 0, 4) === 'RIFF' && dados.toString('latin1', 8, 12) === 'WEBP') return 'image/webp';
+  return null;
 }

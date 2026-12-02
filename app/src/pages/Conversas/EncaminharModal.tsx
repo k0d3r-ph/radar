@@ -6,6 +6,7 @@ import {
   type MensagemChat,
   type ResultadoEncaminhamento,
 } from "../../services/conversasWhatsApp";
+import { AvatarContato } from "./AvatarContato";
 import { normalizarBusca, resumoCitacao, subtituloConversa, telefoneConversa, tituloConversa } from "./formatacaoChat";
 
 interface Props {
@@ -142,6 +143,7 @@ export function EncaminharModal({ mensagem, nomeContato, conversas, onFechar, on
                     disabled={enviando || (!marcada && noLimite)}
                     onChange={() => alternar(conversa.id)}
                   />
+                  <AvatarContato conversaId={conversa.id} titulo={tituloConversa(conversa)} tamanho={32} />
                   <span className="conversas-encaminhar-nome">
                     <span>
                       {tituloConversa(conversa)}

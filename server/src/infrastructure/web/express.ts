@@ -23,14 +23,17 @@ export function createExpressApp(
   if (chat) {
     const gestores = autenticador.exigir(PERFIS_GESTORES);
     app.get('/api/whatsapp/conversas', gestores, (req, res) => chat.conversas(req, res));
+    app.post('/api/whatsapp/conversas', gestores, (req, res) => chat.iniciarConversa(req, res));
     app.get('/api/whatsapp/conversas/:id/mensagens', gestores, (req, res) => chat.mensagens(req, res));
     app.post('/api/whatsapp/conversas/:id/mensagens', gestores, (req, res) => chat.enviar(req, res));
     app.post('/api/whatsapp/conversas/:id/lida', gestores, (req, res) => chat.marcarLida(req, res));
+    app.get('/api/whatsapp/conversas/:id/foto', gestores, (req, res) => chat.foto(req, res));
     app.post('/api/whatsapp/conversas/:id/midias', gestores, (req, res) => chat.enviarMidia(req, res));
     app.get('/api/whatsapp/midias/:mensagemId', gestores, (req, res) => chat.midia(req, res));
     app.patch('/api/whatsapp/mensagens/:mensagemId', gestores, (req, res) => chat.editar(req, res));
     app.delete('/api/whatsapp/mensagens/:mensagemId', gestores, (req, res) => chat.apagar(req, res));
     app.post('/api/whatsapp/mensagens/:mensagemId/encaminhar', gestores, (req, res) => chat.encaminhar(req, res));
+    app.post('/api/whatsapp/mensagens/:mensagemId/reacao', gestores, (req, res) => chat.reagir(req, res));
   }
 
   // Status e desconexão: mesmos perfis da tela /whatsapp. O status traz o número conectado e o QR Code.

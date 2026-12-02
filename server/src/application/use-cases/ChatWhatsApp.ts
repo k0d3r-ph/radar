@@ -1,9 +1,10 @@
-import type { ArmazenamentoMidiaChat } from '../../domain/interfaces/ArmazenamentoMidiaChat.js';
+import type { ArmazenamentoMidiaChat, FotoPerfilGuardada } from '../../domain/interfaces/ArmazenamentoMidiaChat.js';
 import type {
   ConfirmacaoMensagemWhatsApp,
   EdicaoMensagemWhatsApp,
   IWhatsAppChat,
   OpcoesEnvioWhatsApp,
+  ReacaoWhatsApp,
 } from '../../domain/interfaces/IWhatsAppChat.js';
 import type {
   AutorEnvioChat,
@@ -14,16 +15,21 @@ import type {
   RepositorioChatWhatsApp,
 } from '../../domain/interfaces/RepositorioChatWhatsApp.js';
 import {
+  AUTOR_REACAO_NUMERO,
   DIAS_GUARDA_MIDIA,
   ErroChatWhatsApp,
   TAMANHO_MAXIMO_MENSAGEM_CHAT,
   TAMANHO_MAXIMO_MIDIA_RECEBIDA,
+  VALIDADE_FOTO_PERFIL_MS,
   assinarMensagem,
   ehConversaIndividual,
   extensaoMidia,
   validarAnexoEnvio,
+  normalizarTelefoneNovaConversa,
   validarDestinosEncaminhar,
+  validarEmojiReacao,
   validarTextoEnvio,
+  tipoImagemFotoPerfil,
   verificarAcaoDoAutor,
   type IndiceTelefonesClientes,
   type MensagemChatWhatsApp,
@@ -49,6 +55,8 @@ export interface OpcoesChatWhatsApp {
    * conectado a um número pessoal, para não guardar conversas particulares.
    */
   somenteClientes: boolean;
+  /** Pausa entre consultas de foto de perfil ao WhatsApp (padrão: 300 ms). */
+  intervaloFotosMs?: number;
 }
 
 export const LIMITE_CONVERSAS_LISTA = 300;
@@ -82,6 +90,20 @@ export interface ResultadoEncaminhamento {
   falhas: { conversaId: string; erro: string }[];
 }
 
+/**
+ * Foto de perfil para a tela. `conferida: false` quando não deu para consultar o WhatsApp
+ * agora (desconectado ou falha): a tela recebe a foto guardada, se houver, sem guardar em cache.
+ */
+export interface FotoPerfilChat {
+  foto: { dados: Buffer; mime: string } | null;
+  conferida: boolean;
+}
+
+function fotoValida(dados: Buffer | null): FotoPerfilChat['foto'] {
+  const mime = dados ? tipoImagemFotoPerfil(dados) : null;
+  return dados && mime ? { dados, mime } : null;
+}
+
 /** Arquivo pronto para a tela baixar. */
 export interface ArquivoChat {
   dados: Buffer;
@@ -99,6 +121,9 @@ export class ChatWhatsApp {
   private filaDownloads: Promise<unknown> = Promise.resolve();
   /** Download em andamento por mensagem: a fila e um pedido da tela não baixam o mesmo arquivo duas vezes. */
   private readonly downloadsEmAndamento = new Map<string, Promise<MidiaGuardadaChat | null>>();
+  /** Consultas de foto de perfil: uma por vez, com pausa entre elas, para não sobrecarregar o número. */
+  private filaFotos: Promise<unknown> = Promise.resolve();
+  private readonly fotosEmAndamento = new Map<string, Promise<FotoPerfilGuardada | null>>();
   /** Quem encaminhou para cada conversa, esperando a mensagem encaminhada chegar (em ordem). */
   private readonly encaminhamentosPendentes = new Map<string, { autor: AutorEnvioChat; ate: number }[]>();
 
@@ -125,6 +150,11 @@ export class ChatWhatsApp {
     this.whatsapp.onEdicao((edicao) => {
       this.registrarEdicao(edicao).catch((erro) => {
         console.error('[Chat WhatsApp] Falha ao gravar a edição da mensagem:', erro);
+      });
+    });
+    this.whatsapp.onReacao((reacao) => {
+      this.registrarReacao(reacao).catch((erro) => {
+        console.error('[Chat WhatsApp] Falha ao gravar a reação:', erro);
       });
     });
     this.whatsapp.onApagada((mensagemId) => {
@@ -237,6 +267,53 @@ export class ChatWhatsApp {
     return atualizada;
   }
 
+  /**
+   * Abre uma conversa com um número que ainda não falou com o Radar (ou devolve a que já
+   * existe). O WhatsApp confirma se o número tem conta; a primeira mensagem sai pelo envio
+   * normal. No modo "só clientes", o número precisa estar no cadastro de um cliente.
+   */
+  async iniciarConversa(telefone: unknown, nomeContato: unknown): Promise<ConversaChat> {
+    const numero = normalizarTelefoneNovaConversa(telefone);
+    const indice = await this.indice.obter();
+    if (this.opcoes.somenteClientes && indice.vinculos(numero).length === 0) {
+      throw new ErroChatWhatsApp(403, 'Neste ambiente só dá para conversar com números cadastrados em clientes.');
+    }
+    this.exigirConectado();
+    const resolvido = await this.whatsapp.resolverNumero(numero);
+    if (!resolvido) {
+      throw new ErroChatWhatsApp(404, 'Este número não tem WhatsApp. Confira o DDD e os dígitos.');
+    }
+    const nome = typeof nomeContato === 'string' && nomeContato.trim() ? nomeContato.trim().slice(0, 120) : null;
+    const conversa = await this.repositorio.criarConversa(resolvido.conversaId, resolvido.telefone ?? numero, nome);
+    const decorada = this.decorar(conversa, indice);
+    this.emitir({ tipo: 'conversa', conversa: decorada });
+    return decorada;
+  }
+
+  /** Reação feita, trocada ou tirada no WhatsApp (pelo contato ou pelo número). */
+  async registrarReacao(reacao: ReacaoWhatsApp): Promise<MensagemChatRegistro | null> {
+    const atualizada = await this.repositorio.registrarReacao(reacao);
+    if (atualizada) await this.avisarMensagem(atualizada);
+    return atualizada;
+  }
+
+  /**
+   * Reage pelo número do Radar (emoji vazio tira a reação). O número tem uma reação só por
+   * mensagem: qualquer pessoa da equipe troca ou tira, e o Radar guarda quem foi.
+   */
+  async reagir(mensagemId: string, emoji: unknown, autor: AutorEnvioChat): Promise<MensagemChatRegistro> {
+    const valor = validarEmojiReacao(emoji);
+    const mensagem = await this.mensagemExistente(mensagemId);
+    if (mensagem.apagadaEm !== null) throw new ErroChatWhatsApp(400, 'Não dá para reagir a uma mensagem apagada.');
+    this.exigirConectado();
+    await this.whatsapp.reagir(mensagemId, valor);
+    const atualizada = await this.repositorio.registrarReacao({
+      mensagemId, autor: AUTOR_REACAO_NUMERO, emoji: valor, reagidaEm: Date.now(), por: autor,
+    });
+    if (atualizada) await this.avisarMensagem(atualizada);
+    return atualizada ?? (await this.mensagemExistente(mensagemId));
+  }
+
   /** Apagada para todos: o texto continua guardado e a tela mostra a marca. */
   async registrarApagada(mensagemId: string): Promise<MensagemChatRegistro | null> {
     const atualizada = await this.repositorio.marcarApagada(mensagemId, Date.now());
@@ -342,6 +419,52 @@ export class ChatWhatsApp {
       throw new ErroChatWhatsApp(410, 'O arquivo é grande demais para o Radar. Abra no celular para ver.');
     }
     throw new ErroChatWhatsApp(410, 'O WhatsApp não entregou este arquivo. Abra no celular para ver.');
+  }
+
+  /**
+   * Foto de perfil do contato. A guardada vale por 24 h; depois disso (ou na primeira vez)
+   * o WhatsApp é consultado, uma conversa por vez. Sem conexão, vale a guardada.
+   */
+  async obterFotoPerfil(conversaId: string, agora = Date.now()): Promise<FotoPerfilChat> {
+    await this.conversaExistente(conversaId);
+    const guardada = await this.armazenamento.lerFotoPerfil(conversaId);
+    if (guardada && agora - guardada.conferidaEm < VALIDADE_FOTO_PERFIL_MS) {
+      return { foto: fotoValida(guardada.dados), conferida: true };
+    }
+    const consultada = this.whatsapp.estaConectado() ? await this.consultarFotoPerfil(conversaId, agora) : null;
+    if (consultada) return { foto: fotoValida(consultada.dados), conferida: true };
+    return { foto: fotoValida(guardada?.dados ?? null), conferida: false };
+  }
+
+  private consultarFotoPerfil(conversaId: string, agora: number): Promise<FotoPerfilGuardada | null> {
+    const emAndamento = this.fotosEmAndamento.get(conversaId);
+    if (emAndamento) return emAndamento;
+    const consulta = this.filaFotos.then(() => this.executarConsultaFoto(conversaId, agora));
+    const intervalo = this.opcoes.intervaloFotosMs ?? 300;
+    const pausa = () => new Promise<void>((resolve) => setTimeout(resolve, intervalo));
+    this.filaFotos = consulta.then(pausa, pausa);
+    const final = consulta.finally(() => this.fotosEmAndamento.delete(conversaId));
+    this.fotosEmAndamento.set(conversaId, final);
+    return final;
+  }
+
+  /** `null` quando não deu para consultar (tenta de novo no próximo pedido). */
+  private async executarConsultaFoto(conversaId: string, agora: number): Promise<FotoPerfilGuardada | null> {
+    // Outro pedido pode ter guardado a foto enquanto este esperava na fila.
+    const guardada = await this.armazenamento.lerFotoPerfil(conversaId);
+    if (guardada && guardada.conferidaEm >= agora) return guardada;
+    if (!this.whatsapp.estaConectado()) return null;
+    try {
+      const recebida = await this.whatsapp.baixarFotoPerfil(conversaId);
+      // Conteúdo que não é imagem conta como "sem foto" até a próxima consulta.
+      const dados = recebida && tipoImagemFotoPerfil(recebida) ? recebida : null;
+      await this.armazenamento.salvarFotoPerfil(conversaId, dados);
+      return { dados, conferidaEm: Date.now() };
+    } catch (erro) {
+      const motivo = erro instanceof Error ? erro.message : String(erro);
+      console.warn(`[Chat WhatsApp] Não foi possível consultar a foto de ${conversaId}: ${motivo}`);
+      return null;
+    }
   }
 
   /** Apaga os arquivos guardados há mais de DIAS_GUARDA_MIDIA dias; a mensagem continua no histórico. */

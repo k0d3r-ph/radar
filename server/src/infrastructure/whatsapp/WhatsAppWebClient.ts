@@ -11,9 +11,11 @@ import type {
   EdicaoMensagemWhatsApp,
   IWhatsAppChat,
   OpcoesEnvioWhatsApp,
+  ReacaoWhatsApp,
 } from '../../domain/interfaces/IWhatsAppChat.js';
 import { WhatsAppSession, ConnectionStatus } from '../../domain/entities/WhatsAppSession.js';
 import {
+  AUTOR_REACAO_NUMERO,
   ErroChatWhatsApp,
   classificarTipoMensagem,
   ehConversaIndividual,
@@ -35,6 +37,7 @@ const TIPOS_COM_ARQUIVO = new Set<TipoMensagemChat>(['imagem', 'video', 'audio',
  * a antiga depende de o celular de quem enviou mandar de novo, o que costuma não acontecer.
  */
 const TEMPO_LIMITE_DOWNLOAD_MS = 45_000;
+const TEMPO_LIMITE_FOTO_PERFIL_MS = 15_000;
 
 /** De quanto em quanto tempo o bot confere se a página do WhatsApp Web ainda responde. */
 const INTERVALO_VERIFICACAO_PAGINA_MS = 60_000;
@@ -78,6 +81,21 @@ export function citacaoDaMensagem(dados: any, idsDoContato: string[]): CitacaoWh
   return { id: null, idCurto, tipo, texto, deMim };
 }
 
+/**
+ * Reação do evento `message_reaction` no formato do Radar; `null` se faltar a mensagem.
+ * O horário vem em segundos em algumas versões do WhatsApp Web e em milissegundos em outras.
+ */
+export function converterReacao(reacao: any): ReacaoWhatsApp | null {
+  const mensagemId = idSerializado(reacao?.msgId);
+  if (!mensagemId) return null;
+  const doNumero = reacao?.id?.fromMe === true;
+  const autor = doNumero ? AUTOR_REACAO_NUMERO : idSerializado(reacao?.senderId);
+  if (!autor) return null;
+  const bruto = Number(reacao?.timestamp) || 0;
+  const reagidaEm = bruto > 0 ? (bruto < 1e12 ? bruto * 1000 : bruto) : Date.now();
+  return { mensagemId, autor, emoji: typeof reacao?.reaction === 'string' ? reacao.reaction : '', reagidaEm };
+}
+
 /** Dados do arquivo informados pelo WhatsApp Web, antes de baixar. */
 function infoMidia(msg: any, tipo: TipoMensagemChat): InfoMidiaWhatsApp | null {
   if (!msg.hasMedia || !TIPOS_COM_ARQUIVO.has(tipo)) return null;
@@ -98,6 +116,7 @@ export class WhatsAppWebClient implements IWhatsAppService, IWhatsAppChat {
   private readonly confirmacaoCallbacks: ((confirmacao: ConfirmacaoMensagemWhatsApp) => void)[] = [];
   private readonly edicaoCallbacks: ((edicao: EdicaoMensagemWhatsApp) => void)[] = [];
   private readonly apagadaCallbacks: ((mensagemId: string) => void)[] = [];
+  private readonly reacaoCallbacks: ((reacao: ReacaoWhatsApp) => void)[] = [];
   /** Telefone de cada conversa `@lid` já resolvido (o WhatsApp não muda esse vínculo). */
   private readonly telefonesLid = new Map<string, string | null>();
   /** `@lid` de cada conversa `@c.us` já consultada (`null`: o WhatsApp não informou um). */
@@ -135,6 +154,10 @@ export class WhatsAppWebClient implements IWhatsAppService, IWhatsAppChat {
 
   onApagada(callback: (mensagemId: string) => void): void {
     this.apagadaCallbacks.push(callback);
+  }
+
+  onReacao(callback: (reacao: ReacaoWhatsApp) => void): void {
+    this.reacaoCallbacks.push(callback);
   }
 
   estaConectado(): boolean {
@@ -434,6 +457,20 @@ export class WhatsAppWebClient implements IWhatsAppService, IWhatsAppChat {
           }
         });
 
+        // Reação feita, trocada ou tirada (texto vazio), pelo contato ou pelo próprio número.
+        this.client.on('message_reaction', (reacao: any) => {
+          if (!ehAtual() || this.reacaoCallbacks.length === 0) return;
+          const convertida = converterReacao(reacao);
+          if (!convertida) return;
+          for (const callback of this.reacaoCallbacks) {
+            try {
+              callback(convertida);
+            } catch (erro) {
+              console.error('[WhatsApp] Erro ao repassar reação:', erro);
+            }
+          }
+        });
+
         // Apagada para todos. O id pode vir na própria mensagem ou na chave do aviso de remoção.
         this.client.on('message_revoke_everyone', (msg: any, anterior: any) => {
           if (!ehAtual() || this.apagadaCallbacks.length === 0) return;
@@ -717,6 +754,30 @@ export class WhatsAppWebClient implements IWhatsAppService, IWhatsAppChat {
     }
   }
 
+  async resolverNumero(telefone: string): Promise<{ conversaId: string; telefone: string | null } | null> {
+    this.exigirConexao();
+    let numero: unknown;
+    try {
+      numero = await this.client.getNumberId(telefone);
+    } catch (erro) {
+      this.tratarFalhaPagina(erro);
+    }
+    const idWhatsApp = idSerializado(numero);
+    if (!idWhatsApp || !ehConversaIndividual(idWhatsApp)) return null;
+    const conversaId = await this.idConversaRadar(idWhatsApp);
+    return { conversaId, telefone: (await this.resolverTelefone(conversaId)) ?? telefoneDoIdConversa(idWhatsApp) };
+  }
+
+  async reagir(mensagemId: string, emoji: string): Promise<void> {
+    this.exigirConexao();
+    const msg = await this.mensagemDoWhatsApp(mensagemId);
+    try {
+      await msg.react(emoji);
+    } catch (erro) {
+      this.tratarFalhaPagina(erro);
+    }
+  }
+
   async encaminhar(mensagemId: string, conversaId: string): Promise<void> {
     this.exigirConexao();
     const msg = await this.mensagemDoWhatsApp(mensagemId);
@@ -725,6 +786,30 @@ export class WhatsAppWebClient implements IWhatsAppService, IWhatsAppChat {
     } catch (erro) {
       this.tratarFalhaPagina(erro);
     }
+  }
+
+  async baixarFotoPerfil(conversaId: string): Promise<Buffer | null> {
+    this.exigirConexao();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let url: string | undefined;
+    try {
+      url = await Promise.race([
+        this.client.getProfilePicUrl(conversaId) as Promise<string | undefined>,
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new Error('Tempo limite ao consultar a foto no WhatsApp.')), TEMPO_LIMITE_FOTO_PERFIL_MS);
+        }),
+      ]);
+    } catch (erro) {
+      this.tratarFalhaPagina(erro);
+    } finally {
+      clearTimeout(timer);
+    }
+    if (!url) return null;
+    // O link do WhatsApp expira: a imagem é baixada aqui e o link nunca vai para a tela.
+    const resposta = await fetch(url, { signal: AbortSignal.timeout(TEMPO_LIMITE_FOTO_PERFIL_MS) });
+    if (resposta.status === 404) return null;
+    if (!resposta.ok) throw new Error(`O WhatsApp respondeu ${resposta.status} ao baixar a foto.`);
+    return Buffer.from(await resposta.arrayBuffer());
   }
 
   async baixarMidia(mensagemId: string): Promise<ArquivoMidiaWhatsApp | null> {

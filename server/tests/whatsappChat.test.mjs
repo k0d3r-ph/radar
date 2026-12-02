@@ -17,11 +17,15 @@ import {
   statusInicialMidia,
   telefoneDoIdConversa,
   validarAnexoEnvio,
+  normalizarTelefoneNovaConversa,
   validarDestinosEncaminhar,
+  validarEmojiReacao,
   validarTextoEnvio,
+  tipoImagemFotoPerfil,
+  VALIDADE_FOTO_PERFIL_MS,
   verificarAcaoDoAutor,
 } from '../dist/domain/whatsappChat.js';
-import { citacaoDaMensagem } from '../dist/infrastructure/whatsapp/WhatsAppWebClient.js';
+import { citacaoDaMensagem, converterReacao } from '../dist/infrastructure/whatsapp/WhatsAppWebClient.js';
 import { ArmazenamentoMidiaDisco } from '../dist/infrastructure/whatsapp/ArmazenamentoMidiaDisco.js';
 import { ChatWhatsApp } from '../dist/application/use-cases/ChatWhatsApp.js';
 import { WhatsAppChatRepository } from '../dist/infrastructure/postgres/WhatsAppChatRepository.js';
@@ -175,7 +179,7 @@ after(async () => {
   await pg?.encerrar();
   if (pastaMidia) await fs.rm(pastaMidia, { recursive: true, force: true });
 });
-beforeEach(async () => { await pg.pool.query('truncate whatsapp_mensagens, whatsapp_conversas'); });
+beforeEach(async () => { await pg.pool.query('truncate whatsapp_reacoes, whatsapp_mensagens, whatsapp_conversas'); });
 
 const CLIENTE = '558681020204@c.us';
 const PESSOAL = '558699998888@c.us';
@@ -200,6 +204,15 @@ function whatsappFalso() {
     onConfirmacao(cb) { falso.confirmar = cb; },
     onEdicao(cb) { falso.editar = cb; },
     onApagada(cb) { falso.apagar = cb; },
+    onReacao(cb) { falso.reagirEvento = cb; },
+    reacoes: [],
+    async reagir(id, emoji) { falso.reacoes.push({ id, emoji }); },
+    /** Números com WhatsApp: telefone -> id da conversa. */
+    numeros: new Map(),
+    async resolverNumero(telefone) {
+      const conversaId = falso.numeros.get(telefone);
+      return conversaId ? { conversaId, telefone } : null;
+    },
     estaConectado: () => falso.conectado,
     async enviarTexto(conversaId, texto, opcoes = {}) {
       falso.enviados.push({ conversaId, texto, ...(opcoes.citadaId ? { citadaId: opcoes.citadaId } : {}) });
@@ -238,6 +251,16 @@ function whatsappFalso() {
         midia: { mime: anexo.mime, nome: anexo.nome, tamanho: anexo.tamanho },
       });
     },
+    /** Fotos de perfil por conversa (ausente: sem foto); `falhaFoto` simula erro na consulta. */
+    fotos: new Map(),
+    consultasFoto: 0,
+    falhaFoto: false,
+    async baixarFotoPerfil(conversaId) {
+      falso.consultasFoto += 1;
+      await new Promise((r) => setTimeout(r, 5));
+      if (falso.falhaFoto) throw new Error('Tempo limite ao consultar a foto no WhatsApp.');
+      return falso.fotos.get(conversaId) ?? null;
+    },
     async listarConversasRecentes() { return falso.recentes; },
     async buscarMensagens(id) { return falso.historico.get(id) ?? []; },
   };
@@ -249,7 +272,7 @@ const indiceFixo = { obter: async () => new IndiceTelefonesClientes([{ id: 'e1',
 function criarChat(somenteClientes = false) {
   const whatsapp = whatsappFalso();
   const armazenamento = new ArmazenamentoMidiaDisco(pastaMidia);
-  const chat = new ChatWhatsApp(repositorio, whatsapp, indiceFixo, armazenamento, { somenteClientes });
+  const chat = new ChatWhatsApp(repositorio, whatsapp, indiceFixo, armazenamento, { somenteClientes, intervaloFotosMs: 0 });
   const eventos = [];
   chat.aoMudar((e) => eventos.push(e));
   return { chat, whatsapp, eventos, armazenamento };
@@ -734,4 +757,158 @@ test('encaminhar: vai para cada conversa escolhida, registra quem encaminhou e i
   const peloCelular = mensagem({ conversaId: PESSOAL, deMim: true, nomeContato: null, encaminhada: true, enviadaEm: Date.now() + 1 });
   await chat.registrarEmTempoReal(peloCelular);
   assert.equal((await chat.listarMensagens(PESSOAL)).at(-1).enviadoPorNome, null);
+});
+
+// ---------------------------------------------------------------- reações e nova conversa
+
+test('reação: um emoji só (com tom de pele) ou vazio para tirar; texto é recusado', () => {
+  assert.equal(validarEmojiReacao('👍'), '👍');
+  assert.equal(validarEmojiReacao('👍🏽'), '👍🏽');
+  assert.equal(validarEmojiReacao('❤️'), '❤️');
+  assert.equal(validarEmojiReacao(''), '');
+  for (const invalido of ['ok', '👍👍', 'a👍', undefined, 3]) {
+    assert.throws(() => validarEmojiReacao(invalido), (e) => e.status === 400, String(invalido));
+  }
+  // Evento do WhatsApp: horário em segundos ou milissegundos; do número vira "eu".
+  assert.deepEqual(
+    converterReacao({ msgId: { _serialized: 'm1' }, id: { fromMe: true }, senderId: 'x@c.us', reaction: '🙏', timestamp: 1_700_000_000 }),
+    { mensagemId: 'm1', autor: 'eu', emoji: '🙏', reagidaEm: 1_700_000_000_000 },
+  );
+  assert.deepEqual(
+    converterReacao({ msgId: { _serialized: 'm1' }, id: { fromMe: false }, senderId: '558681020204@c.us', reaction: '', timestamp: 1_700_000_000_500 }),
+    { mensagemId: 'm1', autor: '558681020204@c.us', emoji: '', reagidaEm: 1_700_000_000_500 },
+  );
+  assert.equal(converterReacao({ reaction: '👍' }), null);
+});
+
+test('reagir: guarda quem reagiu, qualquer um troca ou tira, e eventos atrasados não voltam a reação', async () => {
+  const { chat, whatsapp, eventos } = criarChat();
+  const pergunta = mensagem({ texto: 'Recebeu o boleto?' });
+  await chat.registrar(pergunta, { contarNaoLida: false });
+
+  const reagida = await chat.reagir(pergunta.id, '👍', { uid: 'u1', nome: 'Ana' });
+  assert.deepEqual(whatsapp.reacoes, [{ id: pergunta.id, emoji: '👍' }]);
+  assert.deepEqual(reagida.reacoes.map((r) => [r.emoji, r.deMim, r.porNome]), [['👍', true, 'Ana']]);
+  assert.deepEqual(eventos.at(-1).mensagem.reacoes.map((r) => r.emoji), ['👍']);
+
+  // O evento do próprio WhatsApp chega depois, sem autor: não muda nada nem avisa de novo.
+  const total = eventos.length;
+  assert.equal(await chat.registrarReacao({ mensagemId: pergunta.id, autor: 'eu', emoji: '👍', reagidaEm: Date.now() }), null);
+  assert.equal(eventos.length, total);
+
+  // Outra pessoa da equipe troca a reação do número (uma só por mensagem).
+  await chat.reagir(pergunta.id, '❤️', { uid: 'u2', nome: 'Bruno' });
+  // O contato também reage.
+  await chat.registrarReacao({ mensagemId: pergunta.id, autor: '558681020204@c.us', emoji: '😂', reagidaEm: Date.now() + 1 });
+  let [gravada] = await chat.listarMensagens(CLIENTE);
+  assert.deepEqual(gravada.reacoes.map((r) => [r.emoji, r.deMim, r.porNome]), [['❤️', true, 'Bruno'], ['😂', false, null]]);
+
+  // Evento atrasado (anterior à troca) não traz o 👍 de volta.
+  await chat.registrarReacao({ mensagemId: pergunta.id, autor: 'eu', emoji: '👍', reagidaEm: 1_000 });
+  // Trocada pelo celular: perde o autor do Radar.
+  await chat.registrarReacao({ mensagemId: pergunta.id, autor: 'eu', emoji: '🙏', reagidaEm: Date.now() + 10 });
+  [gravada] = await chat.listarMensagens(CLIENTE);
+  assert.deepEqual(gravada.reacoes.find((r) => r.deMim), { emoji: '🙏', deMim: true, porNome: null, reagidaEm: gravada.reacoes.find((r) => r.deMim).reagidaEm });
+
+  // Tirar a reação.
+  await new Promise((r) => setTimeout(r, 15));
+  const sem = await chat.reagir(pergunta.id, '', { uid: 'u1', nome: 'Ana' });
+  assert.deepEqual(sem.reacoes.map((r) => r.emoji), ['😂']);
+
+  // Reação a mensagem não gravada é ignorada; mensagem apagada não recebe reação.
+  assert.equal(await chat.registrarReacao({ mensagemId: 'nao-existe', autor: 'eu', emoji: '👍', reagidaEm: Date.now() }), null);
+  await chat.registrarApagada(pergunta.id);
+  await assert.rejects(chat.reagir(pergunta.id, '👍', { uid: 'u1', nome: 'Ana' }), (e) => e.status === 400);
+  await assert.rejects(chat.reagir(pergunta.id, 'legal', { uid: 'u1', nome: 'Ana' }), (e) => e.status === 400);
+});
+
+test('nova conversa: confere o número no WhatsApp, cria uma vez só e permite enviar', async () => {
+  assert.equal(normalizarTelefoneNovaConversa('(86) 98102-0204'), '5586981020204');
+  assert.equal(normalizarTelefoneNovaConversa('+55 86 8102-0204'), '558681020204');
+  assert.equal(normalizarTelefoneNovaConversa('1 415 555 2671'), '14155552671');
+  for (const invalido of ['123', '', '55 86 123', null]) {
+    assert.throws(() => normalizarTelefoneNovaConversa(invalido), (e) => e.status === 400, String(invalido));
+  }
+
+  const { chat, whatsapp, eventos } = criarChat();
+  await assert.rejects(chat.iniciarConversa('86 99999-0000', null), (e) => e.status === 404, 'número sem WhatsApp');
+
+  const NOVO = '5586977776666@c.us';
+  whatsapp.numeros.set('5586977776666', NOVO);
+  const conversa = await chat.iniciarConversa('(86) 97777-6666', 'Carla');
+  assert.equal(conversa.id, NOVO);
+  assert.equal(conversa.nomeContato, 'Carla');
+  assert.equal(eventos.at(-1).tipo, 'conversa');
+  assert.equal((await chat.iniciarConversa('86977776666', null)).id, NOVO, 'a segunda vez devolve a mesma');
+  assert.equal((await chat.listarConversas()).filter((c) => c.id === NOVO).length, 1);
+
+  await chat.enviar(NOVO, 'Olá, Carla!', { uid: 'u1', nome: 'Ana' });
+  assert.equal(whatsapp.enviados.at(-1).conversaId, NOVO);
+
+  whatsapp.conectado = false;
+  await assert.rejects(chat.iniciarConversa('86977776666', null), (e) => e.status === 503);
+
+  // Modo "só clientes": número fora do cadastro é recusado antes de consultar o WhatsApp.
+  const restrito = criarChat(true);
+  restrito.whatsapp.numeros.set('5586977776666', NOVO);
+  await assert.rejects(restrito.chat.iniciarConversa('86977776666', null), (e) => e.status === 403);
+  restrito.whatsapp.numeros.set('5586981020204', CLIENTE);
+  assert.equal((await restrito.chat.iniciarConversa('86 98102-0204', null)).vinculos[0].nomeEmpresa, 'Gama');
+});
+
+// ---------------------------------------------------------------- fotos de perfil
+
+const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(60, 1)]);
+
+test('foto de perfil: só JPEG, PNG ou WebP de até 2 MB', () => {
+  assert.equal(tipoImagemFotoPerfil(JPEG), 'image/jpeg');
+  assert.equal(tipoImagemFotoPerfil(Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(10)])), 'image/png');
+  assert.equal(tipoImagemFotoPerfil(Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WEBP'), Buffer.alloc(4)])), 'image/webp');
+  assert.equal(tipoImagemFotoPerfil(Buffer.from('<html>nao e imagem</html>')), null);
+  assert.equal(tipoImagemFotoPerfil(Buffer.concat([JPEG, Buffer.alloc(2 * 1024 * 1024)])), null);
+});
+
+test('foto de perfil: consulta uma vez, guarda por 24 h e serve a guardada quando desconecta', async () => {
+  const { chat, whatsapp } = criarChat();
+  await chat.registrar(mensagem(), { contarNaoLida: false });
+  whatsapp.fotos.set(CLIENTE, JPEG);
+
+  // Pedidos ao mesmo tempo (lista e cabeçalho) viram uma consulta só.
+  const [a, b] = await Promise.all([chat.obterFotoPerfil(CLIENTE), chat.obterFotoPerfil(CLIENTE)]);
+  assert.equal(whatsapp.consultasFoto, 1);
+  assert.deepEqual([a.foto.mime, a.conferida, b.foto.dados.equals(JPEG)], ['image/jpeg', true, true]);
+
+  // Dentro das 24 h, nem pergunta ao WhatsApp.
+  assert.ok((await chat.obterFotoPerfil(CLIENTE)).foto);
+  assert.equal(whatsapp.consultasFoto, 1);
+
+  // Vencida e desconectado: serve a guardada, sem marcar como conferida (a tela não guarda em cache).
+  const depois = Date.now() + VALIDADE_FOTO_PERFIL_MS + 1000;
+  whatsapp.conectado = false;
+  const offline = await chat.obterFotoPerfil(CLIENTE, depois);
+  assert.deepEqual([!!offline.foto, offline.conferida, whatsapp.consultasFoto], [true, false, 1]);
+
+  // Vencida e com falha na consulta: idem, e tenta de novo depois.
+  whatsapp.conectado = true;
+  whatsapp.falhaFoto = true;
+  const falhou = await chat.obterFotoPerfil(CLIENTE, depois);
+  assert.deepEqual([!!falhou.foto, falhou.conferida, whatsapp.consultasFoto], [true, false, 2]);
+
+  // O contato tirou a foto: passa a "sem foto" por 24 h.
+  whatsapp.falhaFoto = false;
+  whatsapp.fotos.delete(CLIENTE);
+  assert.deepEqual(await chat.obterFotoPerfil(CLIENTE, depois), { foto: null, conferida: true });
+  assert.deepEqual(await chat.obterFotoPerfil(CLIENTE), { foto: null, conferida: true });
+  assert.equal(whatsapp.consultasFoto, 3);
+
+  // Conteúdo que não é imagem não é servido.
+  whatsapp.fotos.set(CLIENTE, Buffer.from('<html></html>'));
+  assert.equal((await chat.obterFotoPerfil(CLIENTE, depois + VALIDADE_FOTO_PERFIL_MS)).foto, null);
+});
+
+test('foto de perfil: conversa inexistente ou fora do modo "só clientes" não é consultada', async () => {
+  const { chat, whatsapp } = criarChat(true);
+  await assert.rejects(chat.obterFotoPerfil(PESSOAL), (e) => e.status === 404);
+  await assert.rejects(chat.obterFotoPerfil('nao-existe@c.us'), (e) => e.status === 404);
+  assert.equal(whatsapp.consultasFoto, 0);
 });

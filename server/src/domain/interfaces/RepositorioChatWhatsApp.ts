@@ -34,6 +34,30 @@ export interface MensagemChatRegistro {
   editadaEm: number | null;
   /** Apagada para todos (ms). O texto original continua guardado para a equipe. */
   apagadaEm: number | null;
+  /**
+   * Reações atuais. Só vem nas listagens e na resposta de reagir; ausente nas demais
+   * atualizações (a tela mantém as que já tinha).
+   */
+  reacoes?: ReacaoMensagemChat[];
+}
+
+export interface ReacaoMensagemChat {
+  emoji: string;
+  /** Reação do número do Radar (uma só, compartilhada pela equipe). */
+  deMim: boolean;
+  /** Quem reagiu pelo Radar; `null` quando veio do celular ou do contato. */
+  porNome: string | null;
+  reagidaEm: number;
+}
+
+export interface RegistroReacao {
+  mensagemId: string;
+  /** `AUTOR_REACAO_NUMERO` para o número do Radar ou o id do contato. */
+  autor: string;
+  /** Vazio quando a reação foi tirada. */
+  emoji: string;
+  reagidaEm: number;
+  por?: AutorEnvioChat;
 }
 
 export interface CitacaoMensagemChat {
@@ -114,4 +138,12 @@ export interface RepositorioChatWhatsApp {
   /** Marca como apagada para todos, sem perder o texto. Devolve a mensagem só na primeira vez. */
   marcarApagada(mensagemId: string, apagadaEm: number): Promise<MensagemChatRegistro | null>;
   obterMensagem(mensagemId: string): Promise<MensagemChatRegistro | null>;
+  /**
+   * Grava, troca ou tira (emoji vazio) a reação de um autor. Reação mais antiga que a
+   * gravada é ignorada (eventos fora de ordem). Devolve a mensagem com as reações
+   * atuais, ou `null` se nada mudou ou se a mensagem não está gravada.
+   */
+  registrarReacao(reacao: RegistroReacao): Promise<MensagemChatRegistro | null>;
+  /** Cria a conversa sem mensagens (iniciada pelo Radar); se já existe, devolve a atual. */
+  criarConversa(id: string, telefone: string | null, nomeContato: string | null): Promise<ConversaChatRegistro>;
 }

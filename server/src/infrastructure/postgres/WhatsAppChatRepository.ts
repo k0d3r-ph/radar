@@ -6,10 +6,13 @@ import type {
   MensagemChatRegistro,
   MidiaGuardadaChat,
   OpcoesRegistroMensagem,
+  ReacaoMensagemChat,
+  RegistroReacao,
   RepositorioChatWhatsApp,
   ResultadoRegistroMensagem,
 } from '../../domain/interfaces/RepositorioChatWhatsApp.js';
 import {
+  AUTOR_REACAO_NUMERO,
   PREVIA_MENSAGEM_APAGADA,
   normalizarAck,
   previaMensagem,
@@ -272,7 +275,67 @@ export class WhatsAppChatRepository implements RepositorioChatWhatsApp {
        order by enviada_em desc, id desc limit $2`,
       [conversaId, limite, antes?.enviadaEm ?? null, antes?.id ?? ''],
     );
-    return rows.map(paraMensagem).reverse();
+    return this.comReacoes(rows.map(paraMensagem).reverse());
+  }
+
+  /** Junta as reações atuais (sem as tiradas) às mensagens, numa consulta só. */
+  private async comReacoes(mensagens: MensagemChatRegistro[]): Promise<MensagemChatRegistro[]> {
+    if (mensagens.length === 0) return mensagens;
+    const { rows } = await this.pool.query<{
+      mensagem_id: string; autor: string; emoji: string; reagida_em: Date; por_nome: string | null;
+    }>(
+      `select mensagem_id, autor, emoji, reagida_em, por_nome from whatsapp_reacoes
+       where mensagem_id = any($1::text[]) and emoji <> ''
+       order by reagida_em, autor`,
+      [mensagens.map((m) => m.id)],
+    );
+    const porMensagem = new Map<string, ReacaoMensagemChat[]>();
+    for (const linha of rows) {
+      const lista = porMensagem.get(linha.mensagem_id) ?? [];
+      lista.push({
+        emoji: linha.emoji,
+        deMim: linha.autor === AUTOR_REACAO_NUMERO,
+        porNome: linha.por_nome,
+        reagidaEm: linha.reagida_em.getTime(),
+      });
+      porMensagem.set(linha.mensagem_id, lista);
+    }
+    return mensagens.map((m) => ({ ...m, reacoes: porMensagem.get(m.id) ?? [] }));
+  }
+
+  async registrarReacao(reacao: RegistroReacao): Promise<MensagemChatRegistro | null> {
+    // Evento atrasado (mais antigo que o gravado) não volta a reação. O mesmo emoji vindo
+    // do WhatsApp sem autor mantém quem reagiu pelo Radar; emoji trocado no celular perde.
+    const { rowCount } = await this.pool.query(
+      `insert into whatsapp_reacoes (mensagem_id, autor, emoji, reagida_em, por_uid, por_nome)
+       select $1, $2, $3, to_timestamp($4::double precision / 1000), $5, $6
+       where exists (select 1 from whatsapp_mensagens where id = $1)
+       on conflict (mensagem_id, autor) do update set
+         emoji = excluded.emoji,
+         reagida_em = excluded.reagida_em,
+         por_uid = case when excluded.por_uid is not null then excluded.por_uid
+           when excluded.emoji = whatsapp_reacoes.emoji then whatsapp_reacoes.por_uid end,
+         por_nome = case when excluded.por_uid is not null then excluded.por_nome
+           when excluded.emoji = whatsapp_reacoes.emoji then whatsapp_reacoes.por_nome end
+       where excluded.reagida_em >= whatsapp_reacoes.reagida_em
+         and (excluded.emoji is distinct from whatsapp_reacoes.emoji
+           or (excluded.por_uid is not null and excluded.por_uid is distinct from whatsapp_reacoes.por_uid))`,
+      [reacao.mensagemId, reacao.autor, reacao.emoji, reacao.reagidaEm, reacao.por?.uid ?? null, reacao.por?.nome ?? null],
+    );
+    if (!rowCount) return null;
+    const mensagem = await this.obterMensagem(reacao.mensagemId);
+    return mensagem ? (await this.comReacoes([mensagem]))[0] : null;
+  }
+
+  async criarConversa(id: string, telefone: string | null, nomeContato: string | null): Promise<ConversaChatRegistro> {
+    await this.pool.query(
+      `insert into whatsapp_conversas (id, telefone, nome_contato) values ($1, $2, $3)
+       on conflict (id) do update set telefone = coalesce(whatsapp_conversas.telefone, excluded.telefone)`,
+      [id, telefone, nomeContato],
+    );
+    const conversa = await this.obterConversa(id);
+    if (!conversa) throw new Error('A conversa não foi criada.');
+    return conversa;
   }
 
   async marcarComoLida(conversaId: string): Promise<ConversaChatRegistro | null> {

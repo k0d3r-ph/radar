@@ -13,6 +13,15 @@ export interface EdicaoMensagemWhatsApp {
   editadaEm: number;
 }
 
+/** Reação feita, trocada ou tirada (emoji vazio) por qualquer lado da conversa. */
+export interface ReacaoWhatsApp {
+  mensagemId: string;
+  /** `AUTOR_REACAO_NUMERO` quando foi o próprio número. */
+  autor: string;
+  emoji: string;
+  reagidaEm: number;
+}
+
 export interface OpcoesEnvioWhatsApp {
   /** Responde citando esta mensagem (id completo). */
   citadaId?: string;
@@ -38,6 +47,7 @@ export interface IWhatsAppChat {
   onEdicao(callback: (edicao: EdicaoMensagemWhatsApp) => void): void;
   /** Mensagem apagada para todos (pelo contato ou pelo número). */
   onApagada(callback: (mensagemId: string) => void): void;
+  onReacao(callback: (reacao: ReacaoWhatsApp) => void): void;
   /** Chamado a cada vez que a sessão fica pronta (inclusive após reconectar). */
   onConectado(callback: () => void): void;
   estaConectado(): boolean;
@@ -53,6 +63,18 @@ export interface IWhatsAppChat {
   apagarParaTodos(mensagemId: string): Promise<void>;
   /** Encaminha a mensagem (com arquivo e legenda) para outra conversa. */
   encaminhar(mensagemId: string, conversaId: string): Promise<void>;
+  /**
+   * Confere se o telefone (só dígitos, com DDI) tem WhatsApp e devolve o id da conversa no
+   * Radar; `null` quando o número não tem WhatsApp.
+   */
+  resolverNumero(telefone: string): Promise<{ conversaId: string; telefone: string | null } | null>;
+  /** Reage com o emoji; vazio tira a reação do número. */
+  reagir(mensagemId: string, emoji: string): Promise<void>;
+  /**
+   * Imagem da foto de perfil do contato; `null` quando ele não tem foto ou a esconde pela
+   * privacidade. Lança erro quando não deu para consultar (tentar de novo depois).
+   */
+  baixarFotoPerfil(conversaId: string): Promise<Buffer | null>;
 }
 
 export interface ArquivoMidiaWhatsApp {

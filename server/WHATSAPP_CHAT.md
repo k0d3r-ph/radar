@@ -43,6 +43,24 @@ As ações ficam no menu de cada bolha: a setinha que aparece ao passar o mouse 
 - **Apagar para todos:** mesma regra de autor, até cerca de 2 dias e meio (60 h) depois do envio, com confirmação. O cliente passa a ver "Mensagem apagada". **No Radar o texto continua visível para a equipe**, com a marca "Apagada para todos" ou, quando foi o contato que apagou (evento `message_revoke_everyone`), "Apagada pelo contato"; a prévia da lista mostra "🚫 Mensagem apagada". O bot não usa `Message.delete(true)` da biblioteca: fora do prazo ela apaga só no aparelho do Radar sem avisar. Aqui a recusa do WhatsApp vira erro e nada é marcado.
 - Mensagens enviadas pelo celular ou por outro sistema não têm autor no Radar e não podem ser editadas nem apagadas por ele. Responder, encaminhar e copiar valem para todas.
 
+## Reações e emojis
+
+- **Reagir:** o menu da mensagem traz as reações rápidas (👍 ❤️ 😂 😮 😢 🙏) e o "+" com todos os emojis. Pelo WhatsApp, o número tem **uma reação por mensagem**; como ela é compartilhada pela equipe, qualquer pessoa troca ou tira (clicar na reação atual, marcada no menu, ou no selo dela abaixo da bolha). O Radar guarda quem reagiu por último.
+- **Onde ficam:** tabela `whatsapp_reacoes` (migração 6), uma linha por mensagem e autor (`eu` para o número, o id do contato para ele). Reação tirada fica com emoji vazio, para descartar eventos atrasados: um evento mais antigo que o gravado não traz a reação de volta. O evento `message_reaction` do WhatsApp grava as do contato e as feitas pelo celular (essas ficam sem autor do Radar). Reações feitas com o bot desligado **não** são recuperadas depois.
+- **Na tela:** selos abaixo da bolha com o emoji e quem reagiu (nome de quem reagiu pelo Radar, "Equipe" quando foi pelo celular, nome do contato). As reações vêm nas listagens de mensagens e na resposta de reagir; eventos do socket sem o campo `reacoes` (ex.: mudança de tiques) mantêm as que a tela já tem.
+- **Emojis no campo de mensagem:** o botão 🙂 ao lado do clipe abre o seletor (lista própria de cerca de 290 emojis em grupos, busca em português sem acento, setas para navegar, Esc fecha). O emoji entra onde está o cursor.
+
+## Foto do contato
+
+- A lista, o cabeçalho da conversa e o modal de encaminhar mostram a foto de perfil do WhatsApp. Sem foto (ou se o contato a esconde pela privacidade), aparecem as iniciais numa cor fixa da conversa; com nome que é só telefone, um ícone de pessoa.
+- **Guarda:** o bot consulta o WhatsApp (`getProfilePicUrl`), baixa a imagem e guarda em `WHATSAPP_MIDIA_DIR/fotos/` (`<hash>.foto`, ou `<hash>.sem` quando não há foto). O link do WhatsApp expira e nunca vai para a tela. A foto vale por **24 h**; depois disso, a próxima vez que alguém vê a conversa faz uma nova consulta. Só imagens JPEG, PNG ou WebP de até 2 MB são servidas.
+- **Carga:** a tela só pede a foto das conversas que aparecem na tela, no máximo 2 por vez, e uma vez por abertura da página; o navegador guarda a resposta por 6 h. O bot consulta o WhatsApp uma conversa por vez, com 300 ms entre consultas, e junta pedidos simultâneos da mesma conversa. Cerca de 300 conversas ocupam poucos MB no disco. Nada vai para o banco.
+- Desconectado ou com falha na consulta, o bot serve a foto guardada (mesmo vencida) sem permitir cache no navegador e tenta de novo no próximo pedido. No modo "só clientes", conversas particulares não têm foto consultada.
+
+## Nova conversa
+
+O botão **Nova conversa** na lista abre um formulário para digitar o número (com DDD) ou buscar um contato de cliente cadastrado, e um nome opcional para a lista. Números de 10 dígitos, ou de 11 com o 9 do celular, ganham o 55; com `+` na frente o número vale como digitado (outros países). O bot confere o número no WhatsApp (`getNumberId`): sem WhatsApp, a tela avisa e mantém o que foi digitado. Se a conversa já existe (mesmo contato com ou sem o nono dígito), abre a mesma. No modo "só clientes", só números cadastrados em clientes são aceitos.
+
 ## Rotas (processo do bot, só `master` e `treinador`)
 
 | Rota | Uso |
@@ -50,11 +68,14 @@ As ações ficam no menu de cada bolha: a setinha que aparece ao passar o mouse 
 | `GET /api/whatsapp/conversas[?recarregar=1]` | Lista (até 300), com `vinculos` do cadastro |
 | `GET /api/whatsapp/conversas/:id/mensagens[?antesEm=&antesId=]` | 50 mensagens por página, da mais recente para trás |
 | `POST /api/whatsapp/conversas/:id/mensagens` `{ texto, citadaId? }` | Envia texto e registra quem enviou; com `citadaId`, responde citando |
+| `GET /api/whatsapp/conversas/:id/foto` | Foto de perfil do contato (imagem); 404 quando ele não tem foto |
 | `POST /api/whatsapp/conversas/:id/lida` | Zera as não lidas no Radar (não marca como lida no celular) |
 | `POST /api/whatsapp/conversas/:id/midias` `{ arquivo: { base64, mime, nome }, legenda, citadaId? }` | Envia um arquivo (até 16 MB) |
 | `PATCH /api/whatsapp/mensagens/:mensagemId` `{ texto }` | Edita (só quem enviou, até 15 min) |
 | `DELETE /api/whatsapp/mensagens/:mensagemId` | Apaga para todos (só quem enviou, até 60 h); o texto fica no Radar com a marca |
 | `POST /api/whatsapp/mensagens/:mensagemId/encaminhar` `{ conversas: [ids] }` | Encaminha para até 5 conversas; responde `{ encaminhadas, falhas }` |
+| `POST /api/whatsapp/conversas` `{ telefone, nome? }` | Nova conversa: confere o número no WhatsApp e cria (ou devolve) a conversa |
+| `POST /api/whatsapp/mensagens/:mensagemId/reacao` `{ emoji }` | Reage pelo número (`""` tira); responde a mensagem com `reacoes` |
 | `GET /api/whatsapp/midias/:mensagemId` | Conteúdo do arquivo de uma mensagem (baixa do WhatsApp na hora se ainda não estiver guardado) |
 
 O socket do bot (já restrito a master e treinador) emite `whatsapp-chat` com `{ tipo: 'mensagem', conversa, mensagem }` ou `{ tipo: 'conversa', conversa }`.
@@ -84,9 +105,9 @@ O socket do bot (já restrito a master e treinador) emite `whatsapp-chat` com `{
 
 ## Validação
 
-`npm run test:whatsapp-chat` (regras de telefone e tipos, gravação sem duplicar, não lidas, autor, paginação, recuperação, modo só clientes, bloqueio de envios, assinatura, arquivos recebidos e enviados, limites e guarda de 90 dias, tiques de entrega e autor na lista, download da recuperação, responder citando, editar, apagar e encaminhar com as regras de autor e prazo) e `npm run test:postgres` (migrações).
+`npm run test:whatsapp-chat` (regras de telefone e tipos, gravação sem duplicar, não lidas, autor, paginação, recuperação, modo só clientes, bloqueio de envios, assinatura, arquivos recebidos e enviados, limites e guarda de 90 dias, tiques de entrega e autor na lista, download da recuperação, responder citando, editar, apagar e encaminhar com as regras de autor e prazo, reações, nova conversa e fotos de perfil) e `npm run test:postgres` (migrações).
 
 ## Publicação
 
-- Reconstruir **API e bot** (`docker compose up -d --build`): as migrações 3, 4 e 5 rodam sozinhas e o volume `whatsapp-midia` é criado pelo `docker-compose.yml`.
+- Reconstruir **API e bot** (`docker compose up -d --build`): as migrações 3, 4, 5 e 6 rodam sozinhas e o volume `whatsapp-midia` é criado pelo `docker-compose.yml`.
 - Se houver proxy (nginx ou similar) na frente do bot, o limite do corpo da requisição precisa aceitar anexos de 16 MB em base64 (cerca de 22 MB): por exemplo `client_max_body_size 25m;`. Sem isso, o envio de arquivos maiores falha com erro 413.

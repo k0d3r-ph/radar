@@ -87,6 +87,28 @@ export class ChatWhatsAppController {
     }
   }
 
+  /** Foto de perfil do contato; 404 quando ele não tem foto (a tela mostra as iniciais). */
+  async foto(req: Request, res: Response): Promise<void> {
+    try {
+      const { foto, conferida } = await this.chat.obterFotoPerfil(req.params.id);
+      // O navegador guarda por 6 h; o bot consulta o WhatsApp de novo a cada 24 h.
+      res.set('Cache-Control', conferida ? 'private, max-age=21600' : 'no-store');
+      if (!foto) {
+        res.status(404).json({ success: false, semFoto: true });
+        return;
+      }
+      res.set({
+        'Content-Type': foto.mime,
+        'Content-Length': String(foto.dados.length),
+        'X-Content-Type-Options': 'nosniff',
+      });
+      res.send(foto.dados);
+    } catch (erro) {
+      res.set('Cache-Control', 'no-store');
+      responderErro(res, erro, 'Não foi possível carregar a foto do contato.');
+    }
+  }
+
   /** Edita texto ou legenda (só quem enviou, até 15 minutos). */
   async editar(req: Request, res: Response): Promise<void> {
     try {
@@ -119,6 +141,28 @@ export class ChatWhatsAppController {
       res.json({ success: true, ...resultado });
     } catch (erro) {
       responderErro(res, erro, 'Não foi possível encaminhar a mensagem.');
+    }
+  }
+
+  /** Abre conversa com um número novo (ou devolve a existente). */
+  async iniciarConversa(req: Request, res: Response): Promise<void> {
+    try {
+      const conversa = await this.chat.iniciarConversa(req.body?.telefone, req.body?.nome);
+      res.json({ success: true, conversa });
+    } catch (erro) {
+      responderErro(res, erro, 'Não foi possível iniciar a conversa.');
+    }
+  }
+
+  /** Reage pelo número (emoji vazio tira a reação). */
+  async reagir(req: Request, res: Response): Promise<void> {
+    try {
+      const usuario = res.locals.usuarioRadar as UsuarioRadar;
+      const nome = await this.buscarNome(usuario.uid).catch(() => null);
+      const mensagem = await this.chat.reagir(req.params.mensagemId, req.body?.emoji, { uid: usuario.uid, nome });
+      res.json({ success: true, mensagem });
+    } catch (erro) {
+      responderErro(res, erro, 'Não foi possível reagir à mensagem.');
     }
   }
 

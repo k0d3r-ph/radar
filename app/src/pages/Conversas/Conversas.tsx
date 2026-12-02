@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { ArrowLeft, Ban, FileText, Forward, Link2, MessagesSquare, Paperclip, Pencil, RefreshCw, Reply, Search, Send, X } from "lucide-react";
+import { ArrowLeft, Ban, FileText, Forward, Link2, MessagesSquare, Paperclip, Pencil, RefreshCw, Reply, Search, Send, Smile, SquarePen, X } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "../../context/AuthContext";
 import { ConfirmacaoModal } from "../../components/ConfirmacaoModal";
@@ -14,6 +14,7 @@ import {
   listarConversasChat,
   listarMensagensChat,
   marcarConversaChatComoLida,
+  reagirMensagemChat,
   type ConversaChat,
   type EventoChat,
   type MensagemChat,
@@ -37,9 +38,14 @@ import {
   tituloConversa,
 } from "./formatacaoChat";
 import { AcoesMensagem, type AcaoMensagem } from "./AcoesMensagem";
+import { AvatarContato } from "./AvatarContato";
 import { CitacaoMensagem } from "./CitacaoMensagem";
 import { EncaminharModal } from "./EncaminharModal";
 import { MidiaMensagem } from "./MidiaMensagem";
+import { NovaConversaModal } from "./NovaConversaModal";
+import { ReacoesMensagem } from "./ReacoesMensagem";
+import { SeletorEmoji } from "./SeletorEmoji";
+import { posicaoSeletorEmoji, type PosicaoSeletor } from "./emojis";
 import { StatusEntrega } from "./StatusEntrega";
 import { TextoWhatsApp } from "./TextoWhatsApp";
 import { VincularConversaModal } from "./VincularConversaModal";
@@ -120,6 +126,15 @@ export function Conversas() {
   const [encaminhando, setEncaminhando] = useState<MensagemChat | null>(null);
   /** Mensagem destacada depois de clicar numa citação. */
   const [destaqueId, setDestaqueId] = useState<string | null>(null);
+  /** Seletor de emojis aberto: para o campo da conversa ou para reagir a uma mensagem. */
+  const [seletorEmoji, setSeletorEmoji] = useState<
+    | { modo: "campo"; conversaId: string; posicao: PosicaoSeletor }
+    | { modo: "reacao"; mensagem: MensagemChat; posicao: PosicaoSeletor }
+    | null
+  >(null);
+  /** Mensagens com reação a caminho do WhatsApp (evita cliques repetidos). */
+  const reagindoRef = useRef(new Set<string>());
+  const [novaConversa, setNovaConversa] = useState(false);
 
   const selecionadaRef = useRef(selecionadaId);
   useEffect(() => {
@@ -341,6 +356,10 @@ export function Conversas() {
       setApagando(mensagem);
     } else if (acao === "encaminhar") {
       setEncaminhando(mensagem);
+    } else if (acao === "reagir") {
+      const bolha = listaMensagensRef.current?.querySelector<HTMLElement>(`[data-mensagem-id="${CSS.escape(mensagem.id)}"]`);
+      if (!bolha) return;
+      setSeletorEmoji({ modo: "reacao", mensagem, posicao: posicaoSeletorEmoji(bolha.getBoundingClientRect(), mensagem.deMim) });
     } else {
       const texto = mensagem.deMim ? removerAssinatura(mensagem.texto, mensagem.enviadoPorNome) : mensagem.texto;
       navigator.clipboard.writeText(texto).then(
@@ -348,6 +367,35 @@ export function Conversas() {
         () => toast.error("Não foi possível copiar. Selecione o texto e use Ctrl+C."),
       );
     }
+  }
+
+  /** Reage pelo número (emoji vazio tira). A tela mostra a versão confirmada pelo servidor. */
+  async function reagir(mensagem: MensagemChat, emoji: string) {
+    if (reagindoRef.current.has(mensagem.id)) return;
+    reagindoRef.current.add(mensagem.id);
+    try {
+      aplicarMensagem(await reagirMensagemChat(mensagem.id, emoji));
+    } catch (erro) {
+      toast.error(erro instanceof Error ? erro.message : "Não foi possível reagir à mensagem.");
+    } finally {
+      reagindoRef.current.delete(mensagem.id);
+    }
+  }
+
+  /** Põe o emoji onde está o cursor do campo (ou no lugar do trecho selecionado). */
+  function inserirEmoji(emoji: string) {
+    if (!selecionadaId) return;
+    const campo = campoRef.current;
+    const valor = edicaoAtual ? edicaoAtual.texto : rascunho;
+    const inicio = campo?.selectionStart ?? valor.length;
+    const fim = campo?.selectionEnd ?? valor.length;
+    const novo = valor.slice(0, inicio) + emoji + valor.slice(fim);
+    if (novo.length > 4096) return;
+    if (edicaoAtual) setEdicao({ ...edicaoAtual, texto: novo });
+    else setRascunhos((atual) => ({ ...atual, [selecionadaId]: novo }));
+    // O cursor fica depois do emoji, para o próximo entrar em seguida.
+    const posicao = inicio + emoji.length;
+    requestAnimationFrame(() => campo?.setSelectionRange(posicao, posicao));
   }
 
   /** Rola até a mensagem citada e a destaca por alguns segundos. */
@@ -467,6 +515,15 @@ export function Conversas() {
     if (conversa && conversa.naoLidas > 0) marcarComoLida(id);
   }
 
+  function conversaIniciada(conversa: ConversaChat) {
+    setNovaConversa(false);
+    atualizarConversa(conversa);
+    // Limpa busca e filtros para a conversa aparecer marcada na lista.
+    setBusca("");
+    setFiltro("todas");
+    abrirConversa(conversa.id);
+  }
+
   function tentarCarregarMensagens(conversaId: string) {
     setErrosMensagens((atual) => ({ ...atual, [conversaId]: "" }));
     carregarMensagens(conversaId);
@@ -553,29 +610,32 @@ export function Conversas() {
                 aria-current={ativa ? "true" : undefined}
                 onClick={() => abrirConversa(conversa.id)}
               >
-                <span className="conversas-item-topo">
-                  <span className="conversas-item-titulo">{tituloConversa(conversa)}</span>
-                  <span className="conversas-item-hora">{horarioLista(conversa.ultimaMensagemEm)}</span>
-                </span>
-                <span className="conversas-item-empresa">
-                  {subtitulo ?? <span className="conversas-selo-sem-vinculo">Sem vínculo</span>}
-                </span>
-                <span className="conversas-item-rodape">
-                  <span className="conversas-item-previa">
-                    {conversa.ultimaMensagemDeMim && <StatusEntrega ack={conversa.ultimaMensagemAck} />}
-                    {conversa.ultimaMensagemDeMim ? `${autorUltimaMensagem(conversa)}: ` : ""}
-                    {semFormatacaoWhatsApp(
-                      (conversa.ultimaMensagemDeMim && conversa.ultimaMensagemPrevia
-                        ? removerAssinaturaPrevia(conversa.ultimaMensagemPrevia)
-                        : conversa.ultimaMensagemPrevia) || "",
-                    ) || "Sem mensagens"}
+                <AvatarContato conversaId={conversa.id} titulo={tituloConversa(conversa)} tamanho={44} />
+                <span className="conversas-item-corpo">
+                  <span className="conversas-item-topo">
+                    <span className="conversas-item-titulo">{tituloConversa(conversa)}</span>
+                    <span className="conversas-item-hora">{horarioLista(conversa.ultimaMensagemEm)}</span>
                   </span>
-                  {conversa.naoLidas > 0 && (
-                    <span className="conversas-item-badge">
-                      {conversa.naoLidas}
-                      <span className="sr-only"> {conversa.naoLidas === 1 ? "não lida" : "não lidas"}</span>
+                  <span className="conversas-item-empresa">
+                    {subtitulo ?? <span className="conversas-selo-sem-vinculo">Sem vínculo</span>}
+                  </span>
+                  <span className="conversas-item-rodape">
+                    <span className="conversas-item-previa">
+                      {conversa.ultimaMensagemDeMim && <StatusEntrega ack={conversa.ultimaMensagemAck} />}
+                      {conversa.ultimaMensagemDeMim ? `${autorUltimaMensagem(conversa)}: ` : ""}
+                      {semFormatacaoWhatsApp(
+                        (conversa.ultimaMensagemDeMim && conversa.ultimaMensagemPrevia
+                          ? removerAssinaturaPrevia(conversa.ultimaMensagemPrevia)
+                          : conversa.ultimaMensagemPrevia) || "",
+                      ) || "Sem mensagens"}
                     </span>
-                  )}
+                    {conversa.naoLidas > 0 && (
+                      <span className="conversas-item-badge">
+                        {conversa.naoLidas}
+                        <span className="sr-only"> {conversa.naoLidas === 1 ? "não lida" : "não lidas"}</span>
+                      </span>
+                    )}
+                  </span>
                 </span>
               </button>
             </li>
@@ -636,7 +696,7 @@ export function Conversas() {
                 data-mensagem-id={mensagem.id}
                 className={`conversas-mensagem ${mensagem.deMim ? "de-mim" : "do-contato"}${mensagem.apagadaEm ? " apagada" : ""}${destaqueId === mensagem.id ? " destacada" : ""}${edicaoAtual?.mensagem.id === mensagem.id ? " em-edicao" : ""}`}
               >
-                <AcoesMensagem mensagem={mensagem} uid={uid} conectado={whatsappConectado} onAcao={tratarAcao} />
+                <AcoesMensagem mensagem={mensagem} uid={uid} conectado={whatsappConectado} onAcao={tratarAcao} onReagir={reagir} />
                 {mensagem.apagadaEm && (
                   <span className="conversas-mensagem-marca conversas-mensagem-apagada">
                     <Ban size={13} aria-hidden="true" />
@@ -661,6 +721,14 @@ export function Conversas() {
                   <time dateTime={new Date(mensagem.enviadaEm).toISOString()}>{horaBrasilia(mensagem.enviadaEm)}</time>
                   {mensagem.deMim && <StatusEntrega ack={mensagem.ack} />}
                 </span>
+                {!!mensagem.reacoes?.length && (
+                  <ReacoesMensagem
+                    reacoes={mensagem.reacoes}
+                    nomeContato={nomeContatoAberto}
+                    conectado={whatsappConectado}
+                    onTirar={() => reagir(mensagem, "")}
+                  />
+                )}
               </div>
             </Fragment>
           );
@@ -674,6 +742,14 @@ export function Conversas() {
       <aside className="conversas-painel-lista" aria-label="Lista de conversas">
         <div className="conversas-cabecalho">
           <h1 className="conversas-titulo">Conversas</h1>
+          <button
+            type="button"
+            className="conversas-botao-secundario conversas-botao-nova"
+            onClick={() => setNovaConversa(true)}
+            title="Iniciar conversa com um número"
+          >
+            <SquarePen size={15} aria-hidden="true" /> Nova conversa
+          </button>
           <button
             type="button"
             className="conversas-botao-icone"
@@ -746,6 +822,11 @@ export function Conversas() {
               >
                 <ArrowLeft size={18} aria-hidden="true" />
               </button>
+              <AvatarContato
+                conversaId={selecionadaId}
+                titulo={conversaSelecionada ? tituloConversa(conversaSelecionada) : ""}
+                tamanho={40}
+              />
               <div className="conversas-chat-identificacao">
                 <h2>{conversaSelecionada ? tituloConversa(conversaSelecionada) : "Conversa"}</h2>
                 <p>
@@ -851,6 +932,25 @@ export function Conversas() {
                 >
                   <Paperclip size={18} aria-hidden="true" />
                 </button>
+                <button
+                  type="button"
+                  className="conversas-botao-anexar"
+                  data-abre-seletor-emoji
+                  onClick={(e) => {
+                    if (seletorEmoji?.modo === "campo") {
+                      setSeletorEmoji(null);
+                      return;
+                    }
+                    setSeletorEmoji({ modo: "campo", conversaId: selecionadaId, posicao: posicaoSeletorEmoji(e.currentTarget.getBoundingClientRect()) });
+                  }}
+                  disabled={!whatsappConectado || !conversaSelecionada}
+                  aria-label="Inserir emoji"
+                  aria-haspopup="dialog"
+                  aria-expanded={seletorEmoji?.modo === "campo"}
+                  title="Emojis"
+                >
+                  <Smile size={18} aria-hidden="true" />
+                </button>
                 <textarea
                   ref={campoRef}
                   className="conversas-envio-campo"
@@ -950,6 +1050,35 @@ export function Conversas() {
               toast.warning(`Encaminhada para ${total}, mas não para: ${nomes}. Tente de novo para essas.`);
             }
           }}
+        />
+      )}
+
+      {seletorEmoji?.modo === "campo" && seletorEmoji.conversaId === selecionadaId && (
+        <SeletorEmoji
+          posicao={seletorEmoji.posicao}
+          rotulo="Inserir emoji na mensagem"
+          onEscolher={inserirEmoji}
+          onFechar={() => setSeletorEmoji(null)}
+        />
+      )}
+      {seletorEmoji?.modo === "reacao" && seletorEmoji.mensagem.conversaId === selecionadaId && (
+        <SeletorEmoji
+          posicao={seletorEmoji.posicao}
+          rotulo="Reagir com outro emoji"
+          onEscolher={(emoji) => {
+            const { mensagem } = seletorEmoji;
+            setSeletorEmoji(null);
+            reagir(mensagem, emoji);
+          }}
+          onFechar={() => setSeletorEmoji(null)}
+        />
+      )}
+
+      {novaConversa && (
+        <NovaConversaModal
+          conectado={whatsappConectado}
+          onFechar={() => setNovaConversa(false)}
+          onCriada={conversaIniciada}
         />
       )}
 

@@ -81,6 +81,20 @@ export interface MensagemChat {
   editadaEm?: number | null;
   /** Apagada para todos (ms). O texto original continua visível para a equipe. */
   apagadaEm?: number | null;
+  /**
+   * Reações (uma por pessoa). Só vem nas listagens e na resposta de reagir: quando ausente
+   * num evento (ex.: mudança de status), a tela mantém as que já tinha.
+   */
+  reacoes?: ReacaoMensagemChat[];
+}
+
+export interface ReacaoMensagemChat {
+  emoji: string;
+  /** Reação do número do Radar (uma só, compartilhada pela equipe). */
+  deMim: boolean;
+  /** Quem reagiu pelo Radar; `null` quando veio do celular ou do contato. */
+  porNome: string | null;
+  reagidaEm: number;
 }
 
 export interface CitacaoMensagemChat {
@@ -209,6 +223,31 @@ export async function apagarMensagemChat(mensagemId: string): Promise<MensagemCh
   return dados.mensagem;
 }
 
+/** Reage pelo número do Radar; emoji vazio tira a reação. Qualquer pessoa da equipe pode trocar. */
+export async function reagirMensagemChat(mensagemId: string, emoji: string): Promise<MensagemChat> {
+  const dados = await requisitar<{ mensagem: MensagemChat }>(
+    `${caminhoMensagem(mensagemId)}/reacao`,
+    { method: "POST", body: JSON.stringify({ emoji }) },
+    "Não foi possível reagir à mensagem.",
+    true,
+  );
+  return dados.mensagem;
+}
+
+/**
+ * Abre (ou reabre) a conversa com um número. O servidor confere se o número tem WhatsApp;
+ * no modo "só clientes", só aceita números de contatos cadastrados.
+ */
+export async function iniciarConversaChat(telefone: string, nome: string | null): Promise<ConversaChat> {
+  const dados = await requisitar<{ conversa: ConversaChat }>(
+    "/api/whatsapp/conversas",
+    { method: "POST", body: JSON.stringify({ telefone, nome }) },
+    "Não foi possível iniciar a conversa.",
+    true,
+  );
+  return dados.conversa;
+}
+
 export interface ResultadoEncaminhamento {
   encaminhadas: string[];
   falhas: { conversaId: string; erro: string }[];
@@ -238,6 +277,19 @@ export async function baixarMidiaChat(mensagemId: string): Promise<Blob> {
     if (resposta.status === 403) throw new Error("Seu perfil não tem acesso às conversas do WhatsApp.");
     throw new Error(dados.error || "Não foi possível abrir o arquivo.");
   }
+  return resposta.blob();
+}
+
+/**
+ * Foto de perfil do contato; `null` quando ele não tem foto visível. O bot guarda a foto por
+ * 24 h e o navegador por 6 h (cabeçalho Cache-Control).
+ */
+export async function baixarFotoContatoChat(conversaId: string): Promise<Blob | null> {
+  const resposta = await fetch(`${WHATSAPP_API_URL}${caminhoConversa(conversaId)}/foto`, {
+    headers: await cabecalhosAutenticados(),
+  });
+  if (resposta.status === 404) return null;
+  if (!resposta.ok) throw new Error("Não foi possível carregar a foto do contato.");
   return resposta.blob();
 }
 

@@ -1020,7 +1020,7 @@ export function Conversas() {
             onClick={() => setNovaConversa(true)}
             title="Iniciar conversa com um número"
           >
-            <SquarePen size={15} aria-hidden="true" /> Nova conversa
+            <SquarePen size={15} aria-hidden="true" /> <span className="conversas-rotulo-compacto">Nova conversa</span>
           </button>
           <button
             type="button"
@@ -1030,7 +1030,7 @@ export function Conversas() {
             aria-controls="conversas-plantao"
             title={euDePlantao ? "Você está de plantão: recebe aviso de mensagem nova" : "Escolher quem recebe aviso de mensagem nova"}
           >
-            <BellRing size={15} aria-hidden="true" /> Plantão
+            <BellRing size={15} aria-hidden="true" /> <span className="conversas-rotulo-compacto">Plantão</span>
             {plantao.plantonistas && <span className="conversas-plantao-contagem">{plantao.plantonistas.length}</span>}
           </button>
           <button
@@ -1177,8 +1177,9 @@ export function Conversas() {
                   type="button"
                   className="conversas-botao-secundario conversas-botao-vincular"
                   onClick={() => setVinculando(conversaSelecionada)}
+                  title="Vincular a um cliente"
                 >
-                  <Link2 size={15} aria-hidden="true" /> Vincular a um cliente
+                  <Link2 size={15} aria-hidden="true" /> <span className="conversas-rotulo-compacto">Vincular a um cliente</span>
                 </button>
               )}
             </header>

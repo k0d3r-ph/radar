@@ -1557,8 +1557,10 @@ body.light-theme .conversas-transcrever:focus-visible {
 body.light-theme .conversas-transcricao-erro {
     color: #eb1313
 }
-body.light-theme .conversas-linha-mensagem.selecionavel:hover {
-    background: rgba(148, 163, 184, 0.08)
+@media (hover: hover) {
+    body.light-theme .conversas-linha-mensagem.selecionavel:hover {
+        background: rgba(148, 163, 184, 0.08)
+    }
 }
 body.light-theme .conversas-linha-mensagem.marcada,
 body.light-theme .conversas-linha-mensagem.marcada:hover {

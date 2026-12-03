@@ -2370,8 +2370,10 @@ button.conversas-reacao:disabled {
   transition: background-color 0.15s;
 }
 
-.conversas-linha-mensagem.selecionavel:hover {
-  background: rgba(148, 163, 184, 0.08);
+@media (hover: hover) {
+  .conversas-linha-mensagem.selecionavel:hover {
+    background: rgba(148, 163, 184, 0.08);
+  }
 }
 
 .conversas-linha-mensagem.marcada,
@@ -2560,4 +2562,172 @@ button.conversas-reacao:disabled {
   resize: vertical;
   font-family: inherit;
   line-height: 1.45;
+}
+
+/* ── Celular: atender pelo telefone ──
+   Campos com 16px (no iPhone, menos que isso dá zoom ao tocar), botões de toque com 40px,
+   cabeçalhos numa linha só, rótulos longos viram ícone (o nome continua para leitores de
+   tela) e o fim da tela respeita a barra de gestos. */
+@media (max-width: 768px) {
+  .conversas-cabecalho {
+    flex-wrap: nowrap;
+    gap: 6px;
+    padding: 12px 12px 8px;
+  }
+
+  .conversas-titulo {
+    flex: 1;
+    min-width: 0;
+    font-size: 1.2rem;
+  }
+
+  .conversas-botao-nova,
+  .conversas-botao-plantao {
+    min-height: 40px;
+    margin: 0;
+  }
+
+  .conversas-busca {
+    margin: 0 12px 8px;
+  }
+
+  .conversas-filtros {
+    flex-wrap: nowrap;
+    padding: 0 12px 10px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .conversas-filtro {
+    flex-shrink: 0;
+    min-height: 36px;
+  }
+
+  .conversas-botao-icone {
+    width: 40px;
+    height: 40px;
+    flex-shrink: 0;
+  }
+
+  .conversas-busca input,
+  .conversas-envio-campo,
+  .conversas-modal-input,
+  .conversas-emojis-busca {
+    font-size: 16px;
+  }
+
+  .conversas-chat-cabecalho {
+    flex-wrap: nowrap;
+    gap: 8px;
+    padding: 8px 10px;
+  }
+
+  .conversas-chat-nome h2 {
+    overflow: hidden;
+    font-size: 1rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .conversas-chat-identificacao p {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .conversas-botao-vincular {
+    min-height: 40px;
+    padding: 0 10px;
+  }
+
+  .conversas-envio-linha {
+    gap: 6px;
+  }
+
+  .conversas-botao-anexar {
+    width: 40px;
+  }
+
+  .conversas-envio,
+  .conversas-selecao {
+    padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .conversas-selecao {
+    padding-right: 12px;
+    padding-left: 12px;
+  }
+
+  .conversas-selecao-acoes {
+    flex: 1;
+    justify-content: flex-end;
+  }
+
+  .conversas-selecao-acoes button {
+    min-height: 40px;
+  }
+
+  .conversas-linha-mensagem.selecionavel {
+    margin: -3px -12px;
+    padding: 3px 12px 3px 40px;
+  }
+
+  .conversas-mensagem-marcar {
+    left: 12px;
+    width: 20px;
+    height: 20px;
+  }
+
+  .conversas-emojis {
+    max-width: calc(100vw - 16px);
+  }
+
+  /* Janelas ocupam quase a tela toda e os botões ficam fáceis de tocar. */
+  .conversas-modal {
+    width: calc(100vw - 16px);
+    max-height: calc(100dvh - 16px);
+    overflow-y: auto;
+  }
+
+  .conversas-modal-conteudo {
+    padding: 16px;
+  }
+
+  .conversas-modal-acoes {
+    flex-wrap: wrap;
+  }
+
+  .conversas-modal-acoes button {
+    min-height: 42px;
+  }
+
+  .conversas-modal-resumo .conversas-modal-acao-esquerda {
+    flex-basis: 100%;
+    justify-content: center;
+  }
+
+  /* Na conversa aberta, o botão de tarefas cobriria as mensagens e o campo: fica na lista. */
+  body:has(.conversas-pagina.com-conversa) .checklist-flutuante {
+    display: none;
+  }
+}
+
+/* Telas bem estreitas: os botões do cabeçalho ficam só com o ícone. */
+@media (max-width: 520px) {
+  .conversas-rotulo-compacto {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  .conversas-botao-nova,
+  .conversas-botao-plantao,
+  .conversas-botao-vincular {
+    justify-content: center;
+    min-width: 40px;
+    padding: 0 10px;
+  }
 }

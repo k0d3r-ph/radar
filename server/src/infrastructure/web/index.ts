@@ -17,6 +17,7 @@ import { ChatWhatsAppController } from '../../adapters/controllers/ChatWhatsAppC
 import { WhatsAppChatRepository } from '../postgres/WhatsAppChatRepository.js';
 import { IndiceClientesBanco } from '../whatsapp/IndiceClientesBanco.js';
 import { ArmazenamentoMidiaDisco } from '../whatsapp/ArmazenamentoMidiaDisco.js';
+import { IaChatGemini } from '../ia/IaChatGemini.js';
 import { banco as bancoDocumentos, poolPostgres } from '../postgres/bancoDados.js';
 
 /**
@@ -58,6 +59,8 @@ async function bootstrap() {
       new IndiceClientesBanco(bancoChat),
       new ArmazenamentoMidiaDisco(config.whatsappMidiaDir),
       { somenteClientes: config.whatsappChatSomenteClientes },
+      // Transcrição de áudios e resumo de atendimentos; sem a chave, as rotas avisam a tela.
+      config.geminiApiKey ? new IaChatGemini() : null,
     );
     chat.iniciar();
     chatController = new ChatWhatsAppController(

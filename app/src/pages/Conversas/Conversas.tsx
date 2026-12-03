@@ -49,7 +49,12 @@ import { AvatarContato } from "./AvatarContato";
 import { AvisoSuporteItem, PainelAvisosSuporte } from "./AvisosSuporte";
 import { CitacaoMensagem } from "./CitacaoMensagem";
 import { EncaminharModal } from "./EncaminharModal";
+import { BarraSelecao } from "./BarraSelecao";
+import { ResumoAtendimentoModal } from "./ResumoAtendimentoModal";
+import { TranscricaoAudio } from "./TranscricaoAudio";
+import { BarraAudioTocando } from "./BarraAudioTocando";
 import { MenuConversa } from "./MenuConversa";
+import { tocadorAudio } from "./tocadorAudio";
 import { NomeContatoModal } from "./NomeContatoModal";
 import { PainelPlantao } from "./PainelPlantao";
 import { usePlantao } from "./usePlantao";
@@ -151,7 +156,12 @@ export function Conversas() {
   const [edicao, setEdicao] = useState<{ mensagem: MensagemChat; texto: string } | null>(null);
   const [apagando, setApagando] = useState<MensagemChat | null>(null);
   const [apagandoEmAndamento, setApagandoEmAndamento] = useState(false);
-  const [encaminhando, setEncaminhando] = useState<MensagemChat | null>(null);
+  /** Mensagens a encaminhar (uma pelo menu, ou as marcadas no modo de seleção). */
+  const [encaminhando, setEncaminhando] = useState<MensagemChat[] | null>(null);
+  /** Modo de seleção: mensagens marcadas, presas à conversa em que a seleção começou. */
+  const [selecao, setSelecao] = useState<{ conversaId: string; ids: string[] } | null>(null);
+  /** Resumo do atendimento com a IA (janela de tabulação). */
+  const [resumindo, setResumindo] = useState<{ conversa: ConversaChat; mensagens: MensagemChat[] } | null>(null);
   /** Mensagem destacada depois de clicar numa citação. */
   const [destaqueId, setDestaqueId] = useState<string | null>(null);
   /** Seletor de emojis aberto: para o campo da conversa ou para reagir a uma mensagem. */
@@ -225,6 +235,9 @@ export function Conversas() {
     }
     return false;
   }, [setSearchParams]);
+  // O áudio segue tocando entre conversas, mas para ao sair da tela Conversas.
+  useEffect(() => () => tocadorAudio.parar(), []);
+
   const removerConversaLocalRef = useRef(removerConversaLocal);
   useEffect(() => {
     removerConversaLocalRef.current = removerConversaLocal;
@@ -420,6 +433,58 @@ export function Conversas() {
   const anexoAtual = anexo && anexo.conversaId === selecionadaId ? anexo.arquivo : null;
   const respostaAtual = resposta && resposta.conversaId === selecionadaId ? resposta : null;
   const edicaoAtual = edicao && edicao.mensagem.conversaId === selecionadaId ? edicao : null;
+  const selecaoAtual = selecao && selecao.conversaId === selecionadaId ? selecao : null;
+  /** Mensagens marcadas, na ordem da conversa. */
+  const mensagensMarcadas = useMemo(
+    () => (selecaoAtual && mensagensAbertas ? mensagensAbertas.itens.filter((m) => selecaoAtual.ids.includes(m.id)) : []),
+    [selecaoAtual, mensagensAbertas],
+  );
+
+  /** Ids das mensagens carregadas de cada dia (Brasília), para marcar o dia inteiro. */
+  const idsPorDia = useMemo(() => {
+    const mapa = new Map<string, string[]>();
+    for (const m of mensagensAbertas?.itens ?? []) {
+      const dia = diaBrasilia(m.enviadaEm);
+      const lista = mapa.get(dia);
+      if (lista) lista.push(m.id);
+      else mapa.set(dia, [m.id]);
+    }
+    return mapa;
+  }, [mensagensAbertas]);
+
+  /** Marca todas as mensagens do dia ou, se já estavam todas marcadas, desmarca o dia. */
+  function alternarDia(dia: string) {
+    const doDia = idsPorDia.get(dia) ?? [];
+    setSelecao((atual) => {
+      if (!atual) return atual;
+      const marcadas = new Set(atual.ids);
+      const todas = doDia.every((id) => marcadas.has(id));
+      return {
+        ...atual,
+        ids: todas ? atual.ids.filter((id) => !doDia.includes(id)) : [...atual.ids, ...doDia.filter((id) => !marcadas.has(id))],
+      };
+    });
+  }
+
+  function alternarSelecao(mensagem: MensagemChat) {
+    setSelecao((atual) => {
+      if (!atual || atual.conversaId !== mensagem.conversaId) return atual;
+      const ids = atual.ids.includes(mensagem.id) ? atual.ids.filter((id) => id !== mensagem.id) : [...atual.ids, mensagem.id];
+      return { ...atual, ids };
+    });
+  }
+
+  // Esc sai do modo de seleção (com uma janela aberta, o Esc é dela).
+  const modoSelecao = !!selecaoAtual;
+  const janelaAberta = !!encaminhando || !!resumindo;
+  useEffect(() => {
+    if (!modoSelecao || janelaAberta) return;
+    function aoTeclar(evento: KeyboardEvent) {
+      if (evento.key === "Escape" && !evento.defaultPrevented) setSelecao(null);
+    }
+    document.addEventListener("keydown", aoTeclar);
+    return () => document.removeEventListener("keydown", aoTeclar);
+  }, [modoSelecao, janelaAberta]);
   const nomeContatoAberto = conversaSelecionada ? tituloConversa(conversaSelecionada) : "Contato";
 
   /** Troca a mensagem na conversa aberta pela versão devolvida pelo servidor. */
@@ -445,7 +510,11 @@ export function Conversas() {
     } else if (acao === "apagar") {
       setApagando(mensagem);
     } else if (acao === "encaminhar") {
-      setEncaminhando(mensagem);
+      setEncaminhando([mensagem]);
+    } else if (acao === "selecionar") {
+      setResposta(null);
+      setEdicao(null);
+      setSelecao({ conversaId: mensagem.conversaId, ids: [mensagem.id] });
     } else if (acao === "reagir") {
       const bolha = listaMensagensRef.current?.querySelector<HTMLElement>(`[data-mensagem-id="${CSS.escape(mensagem.id)}"]`);
       if (!bolha) return;
@@ -599,6 +668,7 @@ export function Conversas() {
 
   function abrirConversa(id: string) {
     setErroEnvio("");
+    if (selecao && selecao.conversaId !== id) setSelecao(null);
     estavaNoFimRef.current = true;
     setSearchParams({ conversa: id }, { replace: !!selecionadaId });
     const conversa = conversas?.find((c) => c.id === id);
@@ -837,18 +907,66 @@ export function Conversas() {
           diaAnterior = dia;
           // A assinatura "*Nome:*" sai para o cliente; aqui o autor já aparece no rodapé.
           const texto = mensagem.deMim ? removerAssinatura(mensagem.texto, mensagem.enviadoPorNome) : mensagem.texto;
+          const marcada = !!selecaoAtual?.ids.includes(mensagem.id);
           return (
             <Fragment key={mensagem.id}>
-              {mostrarDia && (
+              {mostrarDia && !selecaoAtual && (
                 <div className="conversas-separador-dia" role="separator">
                   <span>{rotuloDia(mensagem.enviadaEm)}</span>
                 </div>
               )}
+              {mostrarDia && selecaoAtual && (() => {
+                const doDia = idsPorDia.get(dia) ?? [];
+                const marcadasNoDia = doDia.filter((id) => selecaoAtual.ids.includes(id)).length;
+                const todas = marcadasNoDia === doDia.length && doDia.length > 0;
+                // O dia mais antigo da tela pode ter mensagens ainda não carregadas.
+                const incompleto = mensagensAbertas.temMais && dia === diaBrasilia(mensagensAbertas.itens[0].enviadaEm);
+                return (
+                  <div className="conversas-separador-dia selecionavel">
+                    <label
+                      className={`conversas-separador-dia-marcar${todas ? " marcado" : ""}`}
+                      title={incompleto ? "Só as mensagens já carregadas deste dia. Use \"Carregar mensagens anteriores\" para incluir as mais antigas." : undefined}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={todas}
+                        ref={(el) => {
+                          if (el) el.indeterminate = marcadasNoDia > 0 && !todas;
+                        }}
+                        onChange={() => alternarDia(dia)}
+                      />
+                      <span>
+                        {rotuloDia(mensagem.enviadaEm)} · {todas ? "desmarcar o dia" : `selecionar o dia (${doDia.length})`}
+                      </span>
+                    </label>
+                  </div>
+                );
+              })()}
+              <div
+                className={`conversas-linha-mensagem${selecaoAtual ? " selecionavel" : ""}${marcada ? " marcada" : ""}`}
+                onClick={selecaoAtual ? (e) => {
+                  // Como no WhatsApp, a linha toda marca a mensagem; tocar o áudio, abrir a
+                  // imagem ou seguir um link não marca.
+                  if ((e.target as HTMLElement).closest("button, a, audio, video, input, img")) return;
+                  alternarSelecao(mensagem);
+                } : undefined}
+              >
+                {selecaoAtual && (
+                  <input
+                    type="checkbox"
+                    className="conversas-mensagem-marcar"
+                    checked={marcada}
+                    onChange={() => alternarSelecao(mensagem)}
+                    aria-label={`Selecionar mensagem ${mensagem.deMim ? "enviada" : "recebida"} às ${horaBrasilia(mensagem.enviadaEm)}`}
+                  />
+                )}
               <div
                 data-mensagem-id={mensagem.id}
                 className={`conversas-mensagem ${mensagem.deMim ? "de-mim" : "do-contato"}${mensagem.apagadaEm ? " apagada" : ""}${destaqueId === mensagem.id ? " destacada" : ""}${edicaoAtual?.mensagem.id === mensagem.id ? " em-edicao" : ""}`}
               >
-                <AcoesMensagem mensagem={mensagem} uid={uid} conectado={whatsappConectado} onAcao={tratarAcao} onReagir={reagir} />
+                {!selecaoAtual && (
+                  <AcoesMensagem mensagem={mensagem} uid={uid} conectado={whatsappConectado} onAcao={tratarAcao} onReagir={reagir} />
+                )}
                 {mensagem.apagadaEm && (
                   <span className="conversas-mensagem-marca conversas-mensagem-apagada">
                     <Ban size={13} aria-hidden="true" />
@@ -863,7 +981,8 @@ export function Conversas() {
                 {mensagem.citada && (
                   <CitacaoMensagem citada={mensagem.citada} nomeContato={nomeContatoAberto} onIr={irParaMensagem} />
                 )}
-                {mensagem.tipo !== "texto" && <MidiaMensagem mensagem={mensagem} />}
+                {mensagem.tipo !== "texto" && <MidiaMensagem mensagem={mensagem} tituloConversa={nomeContatoAberto} />}
+                {mensagem.tipo === "audio" && !mensagem.apagadaEm && <TranscricaoAudio mensagem={mensagem} onTranscrita={aplicarMensagem} />}
                 {texto && <p className="conversas-mensagem-texto"><TextoWhatsApp texto={texto} /></p>}
                 <span className="conversas-mensagem-rodape">
                   {mensagem.deMim && (
@@ -881,6 +1000,7 @@ export function Conversas() {
                     onTirar={() => reagir(mensagem, "")}
                   />
                 )}
+              </div>
               </div>
             </Fragment>
           );
@@ -1091,6 +1211,16 @@ export function Conversas() {
               {renderizarMensagens()}
             </div>
 
+            {selecaoAtual ? (
+              <BarraSelecao
+                selecionadas={mensagensMarcadas}
+                conectado={whatsappConectado}
+                vinculada={!!conversaSelecionada?.vinculos.length}
+                onEncaminhar={() => setEncaminhando(mensagensMarcadas)}
+                onResumir={() => conversaSelecionada && setResumindo({ conversa: conversaSelecionada, mensagens: mensagensMarcadas })}
+                onCancelar={() => setSelecao(null)}
+              />
+            ) : (
             <form
               className="conversas-envio"
               onSubmit={(e) => {
@@ -1240,6 +1370,7 @@ export function Conversas() {
                 </button>
               </div>
             </form>
+            )}
           </>
         )}
       </section>
@@ -1260,15 +1391,17 @@ export function Conversas() {
 
       {encaminhando && conversas && (
         <EncaminharModal
-          mensagem={encaminhando}
+          mensagens={encaminhando}
           nomeContato={nomeContatoAberto}
           conversas={conversas}
           onFechar={() => setEncaminhando(null)}
           onConcluido={(resultado) => {
             setEncaminhando(null);
+            setSelecao(null);
             const total = resultado.encaminhadas.length;
+            const oQue = resultado.mensagens === 1 ? "Mensagem encaminhada" : `${resultado.mensagens} mensagens encaminhadas`;
             if (resultado.falhas.length === 0) {
-              toast.success(total === 1 ? "Mensagem encaminhada." : `Mensagem encaminhada para ${total} conversas.`);
+              toast.success(total === 1 ? `${oQue}.` : `${oQue} para ${total} conversas.`);
             } else {
               const nomes = resultado.falhas
                 .map((f) => {
@@ -1278,6 +1411,18 @@ export function Conversas() {
                 .join(", ");
               toast.warning(`Encaminhada para ${total}, mas não para: ${nomes}. Tente de novo para essas.`);
             }
+          }}
+        />
+      )}
+
+      {resumindo && (
+        <ResumoAtendimentoModal
+          conversa={resumindo.conversa}
+          mensagens={resumindo.mensagens}
+          onFechar={() => setResumindo(null)}
+          onSalvo={() => {
+            setResumindo(null);
+            setSelecao(null);
           }}
         />
       )}
@@ -1302,6 +1447,8 @@ export function Conversas() {
           onFechar={() => setSeletorEmoji(null)}
         />
       )}
+
+      <BarraAudioTocando conversaAbertaId={selecionadaId} onIrParaConversa={abrirConversa} />
 
       {menuConversa && (
         <MenuConversa

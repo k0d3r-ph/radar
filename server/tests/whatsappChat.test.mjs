@@ -1056,3 +1056,113 @@ test('usuário do Radar com o telefone no cadastro é reconhecido na conversa; i
   assert.deepEqual(eventos.at(-1).conversa.usuarioRadar, { uid: 'u1', nome: 'Maria Souza' });
   assert.deepEqual(eventos.at(-1).conversa.vinculos, []);
 });
+
+// ---------------------------------------------------------------- IA: transcrição e resumo
+
+function iaFalsa(resposta = '{"resumo": "Cliente pediu ajuda com relatório.", "tipo": "duvida", "assuntos": ["relatorio", "Inventado"]}') {
+  const ia = {
+    transcricoes: 0,
+    prompts: [],
+    async transcreverAudio({ dados, mime }) {
+      ia.transcricoes += 1;
+      ia.ultimoMime = mime;
+      await new Promise((r) => setTimeout(r, 5));
+      return `fala do áudio (${dados.length} bytes)`;
+    },
+    async gerarTexto(prompt) {
+      ia.prompts.push(prompt);
+      return resposta;
+    },
+  };
+  return ia;
+}
+
+function criarChatComIa(ia, somenteClientes = false) {
+  const whatsapp = whatsappFalso();
+  const chat = new ChatWhatsApp(repositorio, whatsapp, indiceFixo, new ArmazenamentoMidiaDisco(pastaMidia), { somenteClientes, intervaloFotosMs: 0 }, ia);
+  const eventos = [];
+  chat.aoMudar((e) => eventos.push(e));
+  return { chat, whatsapp, eventos };
+}
+
+async function registrarAudio(chat, whatsapp, extras = {}) {
+  const audio = mensagem({ tipo: 'audio', texto: '', midia: { mime: 'audio/ogg; codecs=opus', nome: null, tamanho: 5 }, ...extras });
+  whatsapp.arquivos.set(audio.id, { dados: Buffer.from('OPUS!'), mime: 'audio/ogg; codecs=opus', nome: null });
+  await chat.registrar(audio, { contarNaoLida: true });
+  await chat.aguardarDownloads();
+  return audio;
+}
+
+test('transcrição: uma chamada só para cliques simultâneos, guarda o texto e avisa as telas', async () => {
+  const ia = iaFalsa();
+  const { chat, whatsapp, eventos } = criarChatComIa(ia);
+  const audio = await registrarAudio(chat, whatsapp);
+  const [a, b] = await Promise.all([chat.transcreverAudio(audio.id), chat.transcreverAudio(audio.id)]);
+  assert.equal(a.transcricao, 'fala do áudio (5 bytes)');
+  assert.equal(b.transcricao, a.transcricao);
+  assert.equal(ia.transcricoes, 1);
+  assert.equal(eventos.at(-1).mensagem.transcricao, a.transcricao, 'a tela recebe a transcrição');
+  // Depois de guardada, não chama a IA de novo.
+  await chat.transcreverAudio(audio.id);
+  assert.equal(ia.transcricoes, 1);
+  assert.equal((await chat.listarMensagens(CLIENTE)).at(-1).transcricao, a.transcricao);
+});
+
+test('transcrição: só áudio, com IA configurada e conversa acessível', async () => {
+  const ia = iaFalsa();
+  const { chat, whatsapp } = criarChatComIa(ia);
+  await chat.registrar(mensagem({ texto: 'oi' }), { contarNaoLida: true });
+  const [texto] = await chat.listarMensagens(CLIENTE);
+  await assert.rejects(chat.transcreverAudio(texto.id), { status: 400 });
+  await assert.rejects(chat.transcreverAudio('nao-existe'), { status: 404 });
+  const audio = await registrarAudio(chat, whatsapp);
+  const semIa = criarChatComIa(null).chat;
+  await assert.rejects(semIa.transcreverAudio(audio.id), { status: 503 });
+
+  const particular = await registrarAudio(chat, whatsapp, { conversaId: PESSOAL });
+  const soClientes = criarChatComIa(ia, true).chat;
+  await assert.rejects(soClientes.transcreverAudio(particular.id), { status: 404 });
+});
+
+test('resumo: conversa no formato do Desk, áudios transcritos antes e tabulação só das listas', async () => {
+  const ia = iaFalsa();
+  const { chat, whatsapp } = criarChatComIa(ia);
+  await chat.registrar(mensagem({ texto: 'Bom dia, como tiro o relatório?' }), { contarNaoLida: true });
+  const audio = await registrarAudio(chat, whatsapp);
+  await chat.enviar(CLIENTE, 'Vou te mostrar', { uid: 'u1', nome: 'Ana' });
+  await chat.registrar(mensagem({ conversaId: PESSOAL, texto: 'de outra conversa' }), { contarNaoLida: true });
+  const ids = (await chat.listarMensagens(CLIENTE)).map((m) => m.id);
+  const [outra] = await chat.listarMensagens(PESSOAL);
+
+  const opcoes = { tipos: ['Dúvida', 'Informativa', 42], assuntos: { 'Dúvida': ['Relatório', 'Cadastrar veículo'], Fantasma: ['x'] } };
+  const resumo = await chat.resumirAtendimento(CLIENTE, [...ids, outra.id], opcoes);
+  assert.equal(resumo.resumo, 'Cliente pediu ajuda com relatório.');
+  assert.equal(resumo.tipo, 'Dúvida', 'devolvido como está na lista, mesmo sem acento na resposta');
+  assert.deepEqual(resumo.assuntos, ['Relatório'], 'assunto fora da lista é descartado');
+  assert.equal(resumo.mensagens, 3, 'mensagem de outra conversa fica de fora');
+  assert.equal(resumo.audiosSemTranscricao, 0);
+  assert.equal(ia.transcricoes, 1, 'o áudio foi transcrito para entrar no resumo');
+
+  const prompt = ia.prompts[0];
+  assert.match(prompt, /Empresa do chamado: Gama/);
+  assert.match(prompt, /Conversa com João:/);
+  assert.match(prompt, /\[\d{2}\/\d{2} \d{2}:\d{2}\] João: Bom dia, como tiro o relatório\?/);
+  assert.match(prompt, /João: \[áudio\] fala do áudio \(5 bytes\)/);
+  assert.match(prompt, /Atendente Ana: Vou te mostrar/, 'assinatura "*Ana:*" sai do texto');
+  assert.doesNotMatch(prompt, /de outra conversa/);
+  assert.match(prompt, /- Dúvida: Relatório; Cadastrar veículo/);
+  assert.doesNotMatch(prompt, /Fantasma/);
+});
+
+test('resumo: resposta sem JSON vira o resumo, sem sugestão; validações de entrada', async () => {
+  const ia = iaFalsa('O cliente perguntou sobre o relatório e foi orientado.');
+  const { chat } = criarChatComIa(ia);
+  await chat.registrar(mensagem({ texto: 'oi' }), { contarNaoLida: true });
+  const ids = (await chat.listarMensagens(CLIENTE)).map((m) => m.id);
+  const resumo = await chat.resumirAtendimento(CLIENTE, ids, {});
+  assert.deepEqual([resumo.resumo, resumo.tipo, resumo.assuntos], ['O cliente perguntou sobre o relatório e foi orientado.', null, []]);
+  await assert.rejects(chat.resumirAtendimento(CLIENTE, [], {}), { status: 400 });
+  await assert.rejects(chat.resumirAtendimento(CLIENTE, 'abc', {}), { status: 400 });
+  await assert.rejects(chat.resumirAtendimento(CLIENTE, ['nao-existe'], {}), { status: 404 });
+  await assert.rejects(criarChatComIa(null).chat.resumirAtendimento(CLIENTE, ids, {}), { status: 503 });
+});

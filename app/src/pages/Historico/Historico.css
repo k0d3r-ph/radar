@@ -1589,6 +1589,46 @@
   flex-shrink: 0;
 }
 
+/* Envio do progresso pelo WhatsApp: cabe na tela sem zoom. Cabeçalho e botões ficam
+   fixos e só o meio rola; a prévia por contato abre sob demanda. */
+.score-modal-content.modal-progresso-whatsapp {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 32px);
+  box-sizing: border-box;
+}
+
+.modal-progresso-whatsapp .score-modal-body {
+  padding-bottom: 4px;
+}
+
+.whatsapp-previa {
+  margin-bottom: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+}
+
+.whatsapp-previa > summary {
+  padding: 8px 12px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.whatsapp-previa > summary:focus-visible {
+  outline: 2px solid #60a5fa;
+  outline-offset: 2px;
+}
+
+.whatsapp-previa-lista {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 240px;
+  overflow-y: auto;
+  padding: 0 8px 8px;
+}
+
 .score-modal-body::-webkit-scrollbar {
   width: 6px;
 }
@@ -2130,6 +2170,34 @@
   display: flex;
   align-items: center;
   gap: 6px;
+}
+
+/* Avaliações recebidas na reserva de CSAT: uma por linha, nome à esquerda e estrelas
+   à direita, sem o nome quebrar palavra por palavra ao lado das estrelas. */
+.training-notes-list.csat-avaliacoes-lista {
+  grid-template-columns: 1fr;
+  gap: 6px;
+  padding: 0;
+  list-style: none;
+}
+
+.csat-avaliacao-item {
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgba(30, 144, 255, 0.06);
+}
+
+.csat-avaliacao-nome {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+
+.csat-avaliacao-item > :last-child {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .training-note-input {

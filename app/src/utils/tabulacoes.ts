@@ -42,3 +42,19 @@ export function temaDisponivelParaPerfil(tema: TemaOcorrencia, role?: string): b
   return !!role && (tema.perfisDisponiveis ?? perfisPadraoTema(tema)).includes(role);
 }
 
+
+/** Departamentos de uma ocorrência. */
+export const DEPARTAMENTOS_OCORRENCIA = ["Treinamento", "CS", "Suporte", "Hardware", "Comercial"];
+
+/** Departamentos em que o perfil registra ocorrências (o Master escolhe qualquer um). */
+export function departamentosDoPerfil(role?: string): string[] {
+  const porPerfil: Record<string, string> = {
+    treinador: "Treinamento",
+    cs: "CS",
+    suporte: "Suporte",
+    hardware: "Hardware",
+    comercial: "Comercial",
+  };
+  const unico = role ? porPerfil[role] : undefined;
+  return unico ? [unico] : DEPARTAMENTOS_OCORRENCIA;
+}

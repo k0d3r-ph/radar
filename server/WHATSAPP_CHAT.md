@@ -42,6 +42,18 @@ As ações ficam no menu de cada bolha: a setinha que aparece ao passar o mouse 
 - **Editar:** só quem enviou a mensagem pelo Radar (`enviado_por_uid`), nem o master edita a de outra pessoa, e até 15 minutos depois do envio (prazo do WhatsApp). Textos e legendas; áudio e figurinha não. O campo de mensagem passa a mostrar o texto ("Editando sua mensagem"; Enter salva, Esc cancela) e o novo texto sai com a mesma assinatura. A bolha mostra "Editada". Edições do contato (evento `message_edit`) também atualizam a bolha e a prévia; a recuperação traz edições feitas com o bot fora.
 - **Apagar para todos:** mesma regra de autor, até cerca de 2 dias e meio (60 h) depois do envio, com confirmação. O cliente passa a ver "Mensagem apagada". **No Radar o texto continua visível para a equipe**, com a marca "Apagada para todos" ou, quando foi o contato que apagou (evento `message_revoke_everyone`), "Apagada pelo contato"; a prévia da lista mostra "🚫 Mensagem apagada". O bot não usa `Message.delete(true)` da biblioteca: fora do prazo ela apaga só no aparelho do Radar sem avisar. Aqui a recusa do WhatsApp vira erro e nada é marcado.
 - Mensagens enviadas pelo celular ou por outro sistema não têm autor no Radar e não podem ser editadas nem apagadas por ele. Responder, encaminhar e copiar valem para todas.
+- **Selecionar mensagens:** entra no modo de seleção com a mensagem já marcada. Clicar nas bolhas marca ou desmarca; uma barra no lugar do campo de envio mostra quantas estão marcadas e oferece **Encaminhar** (até 30, sem as apagadas) e **Resumir com IA** (até 300). Esc ou o X saem do modo; trocar de conversa também. As várias mensagens são encaminhadas uma a uma, na ordem da conversa (a rota de encaminhar é chamada para cada uma). Um destino que falha numa mensagem não recebe as seguintes, para não ficar com buracos, e a tela diz quais destinos ficaram sem.
+
+## Áudios: tocar em segundo plano e transcrever
+
+- **Tocador único:** só um áudio toca por vez, e ele continua ao trocar de conversa. Uma barra no canto inferior mostra o contato e o tempo, com pausar, velocidade, fechar e um clique para voltar à conversa do áudio. Sair da tela Conversas para o áudio.
+- **Transcrição sob demanda:** o botão **Transcrever** abaixo do áudio manda o arquivo ao Gemini (mesma chave `GEMINI_API_KEY` dos outros recursos de IA, lida pelo bot no `server/.env`). O texto fica em `whatsapp_mensagens.transcricao` (migração 10) e aparece para toda a equipe pelo socket. Pedidos repetidos do mesmo áudio, inclusive de duas pessoas ao mesmo tempo, viram uma única chamada à IA. Áudios acima de 15 MB não são transcritos. Sem a chave configurada, a rota responde 503 com o aviso para falar com o administrador.
+
+## Resumo do atendimento com a IA
+
+- No modo de seleção, **Resumir com IA** manda as mensagens marcadas para o bot, que monta a conversa no formato do resumo do SSX Desk (`[DD/MM HH:mm] Nome: texto`, com o horário de Brasília, a assinatura tirada do texto, o atendente como "Atendente Nome", e `[áudio] transcrição` ou `[anexo: arquivo]`). Áudios ainda sem transcrição são transcritos antes, até 15 por resumo; os demais entram como "áudio sem transcrição" e a janela avisa quantos ficaram de fora.
+- A tela manda junto as listas de tabulação que o usuário pode usar: tipos do cadastro liberados ao perfil, sem Treinamento, Gol, Follow up final, Mudança de score e Checkpoint, que pedem campos próprios e continuam no Histórico, e os assuntos de Dúvida e Solicitação. A IA devolve o resumo em texto corrido (3 a 6 frases: motivo, o que foi feito e como terminou), o tipo sugerido e até 5 assuntos. O servidor só aceita tipo e assuntos que existam nas listas (comparando sem acento e caixa); se a IA não devolver JSON, o texto vira o resumo, sem sugestão.
+- **Tabulação:** a janela mostra o cliente vinculado ao número (fixo; sem vínculo, **Resumir com IA** fica desabilitado até vincular), o tipo e os assuntos sugeridos (marcados como "sugerido"), o departamento, sempre Treinamento (o WhatsApp das Conversas é o do Treinamento), a data e a hora da última mensagem escolhida e a descrição editável. Dúvida exige ao menos um assunto; em Solicitação os assuntos são opcionais. **Gerar de novo** pede outro resumo. **Salvar no Histórico** grava a ocorrência pelo `/api/dados`, com as mesmas regras do Histórico: autorização, a redução temporária de score por dúvida com o Suporte ou o Treinamento, o intervalo entre agendas e o desconto de gamificação por contato com o Suporte. Essas regras ficam em `app/src/services/efeitosNovaOcorrencia.ts`, usado pelas duas telas.
 
 ## Reações e emojis
 
@@ -115,6 +127,8 @@ O botão **Nova conversa** na lista abre um formulário para digitar o número (
 | `PUT /api/whatsapp/plantao/:uid` `{ ativo }` | Põe (`true`) ou tira (`false`) alguém do plantão; responde a lista nova |
 | `POST /api/whatsapp/conversas` `{ telefone, nome? }` | Nova conversa: confere o número no WhatsApp e cria (ou devolve) a conversa |
 | `POST /api/whatsapp/mensagens/:mensagemId/reacao` `{ emoji }` | Reage pelo número (`""` tira); responde a mensagem com `reacoes` |
+| `POST /api/whatsapp/mensagens/:mensagemId/transcricao` | Transcreve um áudio com a IA (ou devolve a transcrição guardada); responde a mensagem com `transcricao` |
+| `POST /api/whatsapp/conversas/:id/resumo` `{ mensagemIds, opcoes: { tipos, assuntos } }` | Resume até 300 mensagens da conversa com a IA; responde `{ resumo: { resumo, tipo, assuntos, mensagens, audiosSemTranscricao, inicioEm, fimEm } }` |
 | `GET /api/whatsapp/midias/:mensagemId` | Conteúdo do arquivo de uma mensagem (baixa do WhatsApp na hora se ainda não estiver guardado) |
 
 O socket do bot (já restrito a master e treinador) emite `whatsapp-chat` com `{ tipo: 'mensagem', conversa, mensagem }`, `{ tipo: 'conversa', conversa }`, `{ tipo: 'conversa-excluida', conversaId }` ou `{ tipo: 'plantao', plantonistas }`, e `whatsapp-notificacao` só para quem está de plantão (ver Plantão).
@@ -144,9 +158,9 @@ O socket do bot (já restrito a master e treinador) emite `whatsapp-chat` com `{
 
 ## Validação
 
-`npm run test:whatsapp-chat` (regras de telefone e tipos, gravação sem duplicar, não lidas, autor, paginação, recuperação, modo só clientes, bloqueio de envios, assinatura, arquivos recebidos e enviados, limites e guarda de 90 dias, tiques de entrega e autor na lista, download da recuperação, responder citando, editar, apagar e encaminhar com as regras de autor e prazo, reações, nova conversa, fotos de perfil e exclusão de conversa) e `npm run test:postgres` (migrações).
+`npm run test:whatsapp-chat` (regras de telefone e tipos, gravação sem duplicar, não lidas, autor, paginação, recuperação, modo só clientes, bloqueio de envios, assinatura, arquivos recebidos e enviados, limites e guarda de 90 dias, tiques de entrega e autor na lista, download da recuperação, responder citando, editar, apagar e encaminhar com as regras de autor e prazo, reações, nova conversa, fotos de perfil, exclusão de conversa, transcrição de áudio sem chamadas repetidas e resumo com tabulação validada pelas listas) e `npm run test:postgres` (migrações).
 
 ## Publicação
 
-- Reconstruir **API e bot** (`docker compose up -d --build`): as migrações 3 a 9 rodam sozinhas e o volume `whatsapp-midia` é criado pelo `docker-compose.yml`.
+- Reconstruir **API e bot** (`docker compose up -d --build`): as migrações 3 a 10 rodam sozinhas e o volume `whatsapp-midia` é criado pelo `docker-compose.yml`.
 - Se houver proxy (nginx ou similar) na frente do bot, o limite do corpo da requisição precisa aceitar anexos de 16 MB em base64 (cerca de 22 MB): por exemplo `client_max_body_size 25m;`. Sem isso, o envio de arquivos maiores falha com erro 413.

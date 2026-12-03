@@ -323,6 +323,51 @@
   font-weight: 600;
 }
 
+/* No modo de seleção, o separador do dia marca todas as mensagens daquele dia. */
+.conversas-separador-dia-marcar {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px 4px 8px;
+  border: 1px solid rgba(96, 165, 250, 0.35);
+  border-radius: 999px;
+  background: #1e293b;
+  color: #cbd5e1;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.conversas-separador-dia .conversas-separador-dia-marcar span {
+  padding: 0;
+  background: none;
+  color: inherit;
+  font-size: inherit;
+}
+
+.conversas-separador-dia-marcar:hover {
+  background: #243247;
+}
+
+.conversas-separador-dia-marcar.marcado {
+  border-color: #3b82f6;
+  background: rgba(59, 130, 246, 0.2);
+  color: #e2e8f0;
+}
+
+.conversas-separador-dia-marcar input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: #3b82f6;
+  cursor: pointer;
+}
+
+.conversas-separador-dia-marcar:focus-within {
+  outline: 2px solid #60a5fa;
+  outline-offset: 2px;
+}
+
 .conversas-mensagem {
   display: flex;
   flex-direction: column;
@@ -2138,4 +2183,381 @@ button.conversas-reacao:disabled {
 
 .conversas-botao-excluir:hover:not(:disabled) {
   color: #f87171;
+}
+
+/* ── Áudio tocando em outra conversa ── */
+
+.conversas-barra-audio {
+  position: fixed;
+  left: 16px;
+  bottom: 16px;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: min(420px, calc(100vw - 32px));
+  padding: 6px 8px;
+  border: 1px solid rgba(74, 222, 128, 0.35);
+  border-radius: 999px;
+  background: #111827;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+  color: #e5e7eb;
+}
+
+.conversas-barra-audio button {
+  display: inline-flex;
+  align-items: center;
+  border: none;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.conversas-barra-audio button:focus-visible {
+  outline: 2px solid #60a5fa;
+  outline-offset: 2px;
+}
+
+.conversas-barra-audio-play {
+  justify-content: center;
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: #16a34a !important;
+  color: #ffffff !important;
+}
+
+.conversas-barra-audio-info {
+  gap: 6px;
+  min-width: 0;
+  padding: 4px 6px;
+  border-radius: 8px;
+  font-size: 0.82rem;
+}
+
+.conversas-barra-audio-info:hover {
+  background: rgba(255, 255, 255, 0.06) !important;
+}
+
+.conversas-barra-audio-info svg {
+  flex-shrink: 0;
+  color: #4ade80;
+}
+
+.conversas-barra-audio-nome {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.conversas-barra-audio-tempo {
+  flex-shrink: 0;
+  color: #9ca3af;
+  font-variant-numeric: tabular-nums;
+}
+
+.conversas-barra-audio-velocidade {
+  flex-shrink: 0;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1) !important;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.conversas-barra-audio-fechar {
+  flex-shrink: 0;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  color: #9ca3af !important;
+}
+
+.conversas-barra-audio-fechar:hover {
+  background: rgba(255, 255, 255, 0.08) !important;
+  color: #f3f4f6 !important;
+}
+
+@media (max-width: 760px) {
+  .conversas-barra-audio {
+    bottom: 84px;
+  }
+}
+
+/* Transcrição de áudio (sob demanda, pela IA). */
+.conversas-transcricao {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-width: 320px;
+  padding: 6px 8px;
+  border-left: 3px solid rgba(96, 165, 250, 0.7);
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.35);
+}
+
+.conversas-transcricao-rotulo {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #93c5fd;
+}
+
+.conversas-transcricao-texto {
+  font-size: 0.88rem;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.conversas-transcricao-acao {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.conversas-pagina .conversas-transcrever {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  width: auto;
+  margin: 0;
+  padding: 2px 8px;
+  border: 1px solid rgba(147, 197, 253, 0.4);
+  border-radius: 99px;
+  background: transparent;
+  color: #bfdbfe;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.conversas-pagina .conversas-transcrever:hover:not(:disabled) {
+  background: rgba(96, 165, 250, 0.15);
+}
+
+.conversas-pagina .conversas-transcrever:disabled {
+  cursor: progress;
+  opacity: 0.7;
+}
+
+.conversas-transcrever:focus-visible {
+  outline: 2px solid #60a5fa;
+  outline-offset: 2px;
+}
+
+.conversas-transcricao-erro {
+  font-size: 0.75rem;
+  color: #fca5a5;
+}
+
+/* Modo de seleção de mensagens: a linha toda (largura da lista) marca a mensagem. */
+.conversas-linha-mensagem {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+.conversas-linha-mensagem.selecionavel {
+  /* Ocupa também o espaço lateral e metade do intervalo entre mensagens. */
+  margin: -3px -20px;
+  padding: 3px 20px 3px 52px;
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+
+.conversas-linha-mensagem.selecionavel:hover {
+  background: rgba(148, 163, 184, 0.08);
+}
+
+.conversas-linha-mensagem.marcada,
+.conversas-linha-mensagem.marcada:hover {
+  background: rgba(59, 130, 246, 0.16);
+}
+
+.conversas-mensagem-marcar {
+  position: absolute;
+  top: 11px;
+  left: 20px;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: #3b82f6;
+  cursor: pointer;
+}
+
+.conversas-mensagem-marcar:focus-visible {
+  outline: 2px solid #60a5fa;
+  outline-offset: 2px;
+}
+
+.conversas-selecao {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 12px 20px 16px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  background: #0f172a;
+}
+
+.conversas-pagina .conversas-selecao-fechar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 50%;
+  background: transparent;
+  color: #e2e8f0;
+  cursor: pointer;
+}
+
+.conversas-pagina .conversas-selecao-fechar:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.conversas-selecao-fechar:focus-visible {
+  outline: 2px solid #60a5fa;
+  outline-offset: 2px;
+}
+
+.conversas-selecao-contagem {
+  font-weight: 600;
+  color: #f1f5f9;
+}
+
+.conversas-selecao-dica {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.8rem;
+  color: #94a3b8;
+}
+
+.conversas-selecao-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: auto;
+}
+
+@media (max-width: 760px) {
+  .conversas-selecao-dica {
+    display: none;
+  }
+}
+
+/* Encaminhar várias: prévias das primeiras mensagens. */
+.conversas-encaminhar-previas {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* Resumo do atendimento com a IA. */
+.conversas-modal-resumo {
+  width: min(640px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+}
+
+.conversas-modal-resumo .conversas-modal-titulo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.conversas-resumo-carregando {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 24px 4px;
+  color: #cbd5e1;
+}
+
+.conversas-resumo-erro {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid rgba(248, 113, 113, 0.4);
+  border-radius: 8px;
+  color: #fecaca;
+}
+
+.conversas-resumo-erro p {
+  margin: 0;
+}
+
+.conversas-resumo-aviso {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(234, 179, 8, 0.12);
+  font-size: 0.82rem;
+  color: #fde68a;
+}
+
+.conversas-resumo-cliente {
+  margin: 0;
+  color: #cbd5e1;
+}
+
+.conversas-resumo-linha {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.conversas-resumo-campo {
+  display: flex;
+  flex: 1 1 200px;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.conversas-resumo-assuntos {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.conversas-resumo-assuntos-lista {
+  max-height: 200px;
+}
+
+.conversas-resumo-assunto {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.conversas-resumo-sugerido {
+  margin-left: auto;
+  padding: 1px 6px;
+  border-radius: 99px;
+  background: rgba(139, 92, 246, 0.2);
+  font-size: 0.7rem;
+  color: #ddd6fe;
+}
+
+.conversas-resumo-texto {
+  min-height: 120px;
+  resize: vertical;
+  font-family: inherit;
+  line-height: 1.45;
 }

@@ -228,4 +228,15 @@ alter table whatsapp_conversas
   add column nome_personalizado text;
 `,
   },
+  {
+    versao: 10,
+    nome: 'transcrição de áudios do chat do WhatsApp',
+    // Feita sob demanda pela IA (botão "Transcrever" ou ao resumir um atendimento) e
+    // guardada para não transcrever o mesmo áudio duas vezes.
+    sql: `
+alter table whatsapp_mensagens
+  add column transcricao text,
+  add column transcrita_em timestamptz;
+`,
+  },
 ];

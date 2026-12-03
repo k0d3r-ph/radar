@@ -31,6 +31,8 @@ export function createExpressApp(
     app.post('/api/whatsapp/conversas/:id/mensagens', gestores, (req, res) => chat.enviar(req, res));
     app.post('/api/whatsapp/conversas/:id/lida', gestores, (req, res) => chat.marcarLida(req, res));
     app.put('/api/whatsapp/conversas/:id/nome', gestores, (req, res) => chat.renomearConversa(req, res));
+    app.post('/api/whatsapp/conversas/:id/resumo', gestores, (req, res) => chat.resumir(req, res));
+    app.post('/api/whatsapp/mensagens/:mensagemId/transcricao', gestores, (req, res) => chat.transcrever(req, res));
     app.get('/api/whatsapp/conversas/:id/foto', gestores, (req, res) => chat.foto(req, res));
     app.post('/api/whatsapp/conversas/:id/midias', gestores, (req, res) => chat.enviarMidia(req, res));
     app.get('/api/whatsapp/midias/:mensagemId', gestores, (req, res) => chat.midia(req, res));

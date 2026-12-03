@@ -9,19 +9,33 @@ import {
 import { AvatarContato } from "./AvatarContato";
 import { normalizarBusca, resumoCitacao, subtituloConversa, telefoneConversa, tituloConversa } from "./formatacaoChat";
 
+/** Mensagens encaminhadas de uma vez (o WhatsApp também limita a seleção). */
+export const MAXIMO_MENSAGENS_ENCAMINHAR = 30;
+
+/** Resultado de encaminhar uma ou várias mensagens. */
+export interface ResultadoEncaminharVarias extends ResultadoEncaminhamento {
+  /** Quantas mensagens foram para cada conversa de `encaminhadas`. */
+  mensagens: number;
+}
+
 interface Props {
-  mensagem: MensagemChat;
+  /** Em ordem de envio (a mais antiga primeiro). */
+  mensagens: MensagemChat[];
   /** Conversa de onde a mensagem sai (nome do contato na prévia). */
   nomeContato: string;
   conversas: ConversaChat[];
   onFechar: () => void;
-  onConcluido: (resultado: ResultadoEncaminhamento) => void;
+  onConcluido: (resultado: ResultadoEncaminharVarias) => void;
 }
 
 const LIMITE_RESULTADOS = 50;
 
-/** Escolhe até 5 conversas do Radar e encaminha a mensagem (com o arquivo, se houver). */
-export function EncaminharModal({ mensagem, nomeContato, conversas, onFechar, onConcluido }: Props) {
+/**
+ * Escolhe até 5 conversas do Radar e encaminha as mensagens (com os arquivos, se houver),
+ * uma a uma e na ordem da conversa. Uma conversa que falha numa mensagem não recebe as
+ * seguintes, para não chegar com buracos no meio.
+ */
+export function EncaminharModal({ mensagens, nomeContato, conversas, onFechar, onConcluido }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const buscaRef = useRef<HTMLInputElement>(null);
   const tituloId = useId();
@@ -31,6 +45,7 @@ export function EncaminharModal({ mensagem, nomeContato, conversas, onFechar, on
   const [selecionadas, setSelecionadas] = useState<string[]>([]);
   const [erro, setErro] = useState("");
   const [enviando, setEnviando] = useState(false);
+  const [progresso, setProgresso] = useState(0);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -55,7 +70,9 @@ export function EncaminharModal({ mensagem, nomeContato, conversas, onFechar, on
     return filtradas.slice(0, LIMITE_RESULTADOS);
   }, [conversas, busca]);
 
-  const previa = resumoCitacao(mensagem, nomeContato);
+  const varias = mensagens.length > 1;
+  const previas = mensagens.slice(0, 3).map((m) => ({ id: m.id, ...resumoCitacao(m, nomeContato) }));
+  const conversaOrigem = mensagens[0]?.conversaId;
   const noLimite = selecionadas.length >= MAXIMO_DESTINOS_ENCAMINHAR;
 
   function alternar(id: string) {
@@ -64,21 +81,32 @@ export function EncaminharModal({ mensagem, nomeContato, conversas, onFechar, on
   }
 
   async function encaminhar() {
-    if (selecionadas.length === 0 || enviando) return;
+    if (selecionadas.length === 0 || enviando || mensagens.length === 0) return;
     setEnviando(true);
     setErro("");
-    try {
-      const resultado = await encaminharMensagemChat(mensagem.id, selecionadas);
-      if (resultado.encaminhadas.length === 0) {
-        setErro(resultado.falhas[0]?.erro || "O WhatsApp não encaminhou a mensagem. Tente de novo.");
-        setEnviando(false);
-        return;
+    let ativas = [...selecionadas];
+    const falhas: ResultadoEncaminhamento["falhas"] = [];
+    for (const [indice, mensagem] of mensagens.entries()) {
+      if (ativas.length === 0) break;
+      setProgresso(indice + 1);
+      try {
+        const resultado = await encaminharMensagemChat(mensagem.id, ativas);
+        falhas.push(...resultado.falhas);
+        const falharam = new Set(resultado.falhas.map((f) => f.conversaId));
+        ativas = ativas.filter((id) => !falharam.has(id));
+      } catch (e) {
+        const motivo = e instanceof Error ? e.message : "Não foi possível encaminhar a mensagem.";
+        falhas.push(...ativas.map((conversaId) => ({ conversaId, erro: motivo })));
+        ativas = [];
       }
-      onConcluido(resultado);
-    } catch (e) {
-      setErro(e instanceof Error ? e.message : "Não foi possível encaminhar a mensagem. Tente de novo.");
-      setEnviando(false);
     }
+    if (ativas.length === 0) {
+      setErro(falhas[0]?.erro || "O WhatsApp não encaminhou. Tente de novo.");
+      setEnviando(false);
+      setProgresso(0);
+      return;
+    }
+    onConcluido({ encaminhadas: ativas, falhas, mensagens: mensagens.length });
   }
 
   return (
@@ -98,11 +126,22 @@ export function EncaminharModal({ mensagem, nomeContato, conversas, onFechar, on
           encaminhar();
         }}
       >
-        <h2 id={tituloId} className="conversas-modal-titulo">Encaminhar mensagem</h2>
-        <blockquote className="conversas-citacao conversas-citacao-modal">
-          <span className="conversas-citacao-autor">{previa.autor}</span>
-          <span className="conversas-citacao-texto">{previa.texto}</span>
-        </blockquote>
+        <h2 id={tituloId} className="conversas-modal-titulo">
+          {varias ? `Encaminhar ${mensagens.length} mensagens` : "Encaminhar mensagem"}
+        </h2>
+        <div className="conversas-encaminhar-previas">
+          {previas.map((previa) => (
+            <blockquote key={previa.id} className="conversas-citacao conversas-citacao-modal">
+              <span className="conversas-citacao-autor">{previa.autor}</span>
+              <span className="conversas-citacao-texto">{previa.texto}</span>
+            </blockquote>
+          ))}
+          {mensagens.length > previas.length && (
+            <p className="conversas-modal-descricao">
+              e mais {mensagens.length - previas.length} mensage{mensagens.length - previas.length === 1 ? "m" : "ns"}, na ordem da conversa.
+            </p>
+          )}
+        </div>
 
         <label htmlFor={buscaId} className="conversas-modal-label">Para quais conversas?</label>
         <input
@@ -131,7 +170,7 @@ export function EncaminharModal({ mensagem, nomeContato, conversas, onFechar, on
               const subtitulo = [subtituloConversa(conversa), telefoneConversa(conversa) || "telefone não informado"]
                 .filter(Boolean)
                 .join(" · ");
-              const atual = conversa.id === mensagem.conversaId;
+              const atual = conversa.id === conversaOrigem;
               return (
                 <label
                   key={conversa.id}
@@ -164,7 +203,9 @@ export function EncaminharModal({ mensagem, nomeContato, conversas, onFechar, on
             Cancelar
           </button>
           <button type="submit" className="conversas-botao-primario" disabled={selecionadas.length === 0 || enviando}>
-            {enviando ? "Encaminhando…" : selecionadas.length > 1 ? `Encaminhar para ${selecionadas.length}` : "Encaminhar"}
+            {enviando
+              ? varias ? `Encaminhando ${progresso} de ${mensagens.length}…` : "Encaminhando…"
+              : selecionadas.length > 1 ? `Encaminhar para ${selecionadas.length}` : "Encaminhar"}
           </button>
         </div>
       </form>

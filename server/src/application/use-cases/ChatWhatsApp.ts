@@ -36,6 +36,24 @@ import {
   type MensagemChatWhatsApp,
   type VinculoClienteChat,
 } from '../../domain/whatsappChat.js';
+import {
+  MAXIMO_AUDIOS_TRANSCRITOS_RESUMO,
+  interpretarRespostaResumo,
+  linhaParaResumo,
+  montarPromptResumo,
+  validarIdsResumo,
+  validarOpcoesTabulacao,
+  type ResultadoResumoAtendimento,
+} from '../../domain/resumoAtendimentoChat.js';
+
+/** Nome do contato no resumo: cadastro do cliente, nome da equipe, usuário do Radar, WhatsApp ou telefone. */
+function nomeContatoResumo(conversa: ConversaChat): string {
+  return conversa.vinculos[0]?.contatoNome
+    || conversa.nomePersonalizado
+    || conversa.usuarioRadar?.nome
+    || conversa.nomeContato
+    || (conversa.telefone ? `+${conversa.telefone}` : 'Contato');
+}
 
 /** Conversa como a tela recebe: com os clientes vinculados pelo telefone. */
 export interface ConversaChat extends ConversaChatRegistro {
@@ -60,6 +78,25 @@ export interface NotificacaoChat {
 export interface ProvedorIndiceClientes {
   obter(opcoes?: { recarregar?: boolean }): Promise<IndiceTelefonesClientes>;
 }
+
+/** IA usada no chat (Gemini em produção; falsa nos testes). */
+export interface IaChat {
+  /** Texto falado no áudio, em português. */
+  transcreverAudio(audio: { dados: Buffer; mime: string }): Promise<string>;
+  gerarTexto(prompt: string): Promise<string>;
+}
+
+/** Resumo de mensagens selecionadas, com a tabulação sugerida e o período coberto. */
+export interface ResumoAtendimentoChat extends ResultadoResumoAtendimento {
+  mensagens: number;
+  /** Áudios que não puderam ser transcritos (entraram no resumo sem o conteúdo). */
+  audiosSemTranscricao: number;
+  inicioEm: number;
+  fimEm: number;
+}
+
+/** Tamanho máximo do áudio enviado para transcrição (a IA recebe o arquivo inteiro). */
+export const TAMANHO_MAXIMO_AUDIO_TRANSCRICAO = 15 * 1024 * 1024;
 
 export interface OpcoesChatWhatsApp {
   /**
@@ -150,7 +187,101 @@ export class ChatWhatsApp {
     private readonly indice: ProvedorIndiceClientes,
     private readonly armazenamento: ArmazenamentoMidiaChat,
     private readonly opcoes: OpcoesChatWhatsApp,
+    private readonly ia: IaChat | null = null,
   ) {}
+
+  /** Transcrições em andamento: dois cliques (ou duas telas) no mesmo áudio usam a mesma chamada. */
+  private readonly transcricoesEmAndamento = new Map<string, Promise<MensagemChatRegistro>>();
+
+  private exigirIa(): IaChat {
+    if (!this.ia) throw new ErroChatWhatsApp(503, 'A IA não está configurada no servidor. Avise o administrador do Radar.');
+    return this.ia;
+  }
+
+  /**
+   * Transcreve um áudio pela IA e guarda o texto (só na primeira vez; depois devolve o
+   * guardado). As telas recebem a mensagem com a transcrição.
+   */
+  async transcreverAudio(mensagemId: string): Promise<MensagemChatRegistro> {
+    const ia = this.exigirIa();
+    // Registrado antes de qualquer espera: um segundo pedido simultâneo reaproveita este.
+    const emAndamento = this.transcricoesEmAndamento.get(mensagemId);
+    if (emAndamento) return emAndamento;
+    const transcricao = this.executarTranscricao(mensagemId, ia).finally(() => {
+      this.transcricoesEmAndamento.delete(mensagemId);
+    });
+    this.transcricoesEmAndamento.set(mensagemId, transcricao);
+    return transcricao;
+  }
+
+  private async executarTranscricao(mensagemId: string, ia: IaChat): Promise<MensagemChatRegistro> {
+    const mensagem = await this.repositorio.obterMensagem(mensagemId);
+    if (!mensagem) throw new ErroChatWhatsApp(404, 'Mensagem não encontrada. Atualize a conversa.');
+    await this.conversaExistente(mensagem.conversaId);
+    if (mensagem.tipo !== 'audio') throw new ErroChatWhatsApp(400, 'Só mensagens de áudio podem ser transcritas.');
+    if (mensagem.transcricao) return mensagem;
+    const arquivo = await this.obterArquivo(mensagemId);
+    if (arquivo.dados.length > TAMANHO_MAXIMO_AUDIO_TRANSCRICAO) {
+      throw new ErroChatWhatsApp(413, 'O áudio é longo demais para transcrever. Ouça pelo player.');
+    }
+    const texto = (await ia.transcreverAudio({ dados: arquivo.dados, mime: arquivo.mime })).trim();
+    if (!texto) throw new ErroChatWhatsApp(503, 'A IA não devolveu a transcrição. Tente de novo.');
+    const salva = await this.repositorio.salvarTranscricao(mensagemId, texto.slice(0, 20_000));
+    if (!salva) throw new ErroChatWhatsApp(404, 'A mensagem não existe mais. Atualize a conversa.');
+    await this.avisarMensagem(salva).catch((erro) => {
+      console.warn('[Chat WhatsApp] Não foi possível avisar as telas da transcrição:', erro);
+    });
+    return salva;
+  }
+
+  /**
+   * Resume as mensagens selecionadas de uma conversa com a IA, no formato do SSX Desk, e
+   * sugere o tipo e os assuntos da ocorrência a partir das listas da tela. Áudios ainda
+   * não transcritos são transcritos antes (até um limite por resumo).
+   */
+  async resumirAtendimento(conversaId: string, idsBrutos: unknown, opcoesBrutas: unknown): Promise<ResumoAtendimentoChat> {
+    const ia = this.exigirIa();
+    const ids = validarIdsResumo(idsBrutos);
+    const opcoes = validarOpcoesTabulacao(opcoesBrutas);
+    const conversa = await this.conversaExistente(conversaId);
+    const mensagens = await this.repositorio.listarMensagensPorIds(conversaId, ids);
+    if (mensagens.length === 0) {
+      throw new ErroChatWhatsApp(404, 'As mensagens selecionadas não estão mais na conversa. Atualize e selecione de novo.');
+    }
+    let transcritos = 0;
+    let audiosSemTranscricao = 0;
+    for (let i = 0; i < mensagens.length; i++) {
+      const mensagem = mensagens[i];
+      if (mensagem.tipo !== 'audio' || mensagem.transcricao) continue;
+      if (transcritos >= MAXIMO_AUDIOS_TRANSCRITOS_RESUMO) {
+        audiosSemTranscricao++;
+        continue;
+      }
+      transcritos++;
+      try {
+        mensagens[i] = await this.transcreverAudio(mensagem.id);
+      } catch (erro) {
+        audiosSemTranscricao++;
+        console.warn('[Chat WhatsApp] Áudio sem transcrição no resumo:', erro instanceof Error ? erro.message : erro);
+      }
+    }
+    const nomeContato = nomeContatoResumo(conversa);
+    const empresa = conversa.vinculos[0]?.nomeEmpresa ?? null;
+    const prompt = montarPromptResumo({
+      empresa,
+      nomeContato,
+      linhas: mensagens.map((m) => linhaParaResumo(m, nomeContato)),
+      opcoes,
+    });
+    const resultado = interpretarRespostaResumo(await ia.gerarTexto(prompt), opcoes);
+    return {
+      ...resultado,
+      mensagens: mensagens.length,
+      audiosSemTranscricao,
+      inicioEm: mensagens[0].enviadaEm,
+      fimEm: mensagens[mensagens.length - 1].enviadaEm,
+    };
+  }
 
   /** Liga o chat aos eventos do WhatsApp. Chamar uma vez, na inicialização do processo. */
   iniciar(): void {

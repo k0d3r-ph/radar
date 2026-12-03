@@ -61,6 +61,7 @@ type LinhaMensagem = {
   encaminhada: boolean;
   editada_em: Date | null;
   apagada_em: Date | null;
+  transcricao: string | null;
 };
 
 /** Conversa com o status e o autor da última mensagem (junção pela chave). */
@@ -71,7 +72,7 @@ const SELECIONAR_CONVERSA = `select c.id, c.telefone, c.nome_contato, c.nome_per
   left join whatsapp_mensagens m on m.id = c.ultima_mensagem_id`;
 const COLUNAS_MENSAGEM = `id, conversa_id, de_mim, tipo, texto, enviada_em, enviado_por_uid, enviado_por_nome, midia_status,
   midia_arquivo, midia_mime, midia_nome, midia_tamanho, ack, citada_id, citada_tipo, citada_texto, citada_de_mim, encaminhada,
-  editada_em, apagada_em`;
+  editada_em, apagada_em, transcricao`;
 /** Texto guardado da mensagem citada (a tela mostra só o começo). */
 const TAMANHO_TEXTO_CITADA = 500;
 
@@ -140,6 +141,7 @@ function paraMensagem(linha: LinhaMensagem): MensagemChatRegistro {
     encaminhada: !!linha.encaminhada,
     editadaEm: linha.editada_em ? linha.editada_em.getTime() : null,
     apagadaEm: linha.apagada_em ? linha.apagada_em.getTime() : null,
+    transcricao: linha.transcricao ?? null,
   };
 }
 
@@ -487,6 +489,26 @@ export class WhatsAppChatRepository implements RepositorioChatWhatsApp {
   async obterMensagem(mensagemId: string): Promise<MensagemChatRegistro | null> {
     const { rows } = await this.pool.query<LinhaMensagem>(
       `select ${COLUNAS_MENSAGEM} from whatsapp_mensagens where id = $1`, [mensagemId],
+    );
+    return rows[0] ? paraMensagem(rows[0]) : null;
+  }
+
+  async listarMensagensPorIds(conversaId: string, ids: string[]): Promise<MensagemChatRegistro[]> {
+    if (ids.length === 0) return [];
+    const { rows } = await this.pool.query<LinhaMensagem>(
+      `select ${COLUNAS_MENSAGEM} from whatsapp_mensagens
+       where conversa_id = $1 and id = any($2::text[])
+       order by enviada_em, id`,
+      [conversaId, ids],
+    );
+    return rows.map(paraMensagem);
+  }
+
+  async salvarTranscricao(mensagemId: string, texto: string): Promise<MensagemChatRegistro | null> {
+    const { rows } = await this.pool.query<LinhaMensagem>(
+      `update whatsapp_mensagens set transcricao = $2, transcrita_em = now() where id = $1
+       returning ${COLUNAS_MENSAGEM}`,
+      [mensagemId, texto],
     );
     return rows[0] ? paraMensagem(rows[0]) : null;
   }

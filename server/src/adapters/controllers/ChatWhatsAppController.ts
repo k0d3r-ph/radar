@@ -211,6 +211,26 @@ export class ChatWhatsAppController {
     }
   }
 
+  /** Transcreve um áudio pela IA (ou devolve a transcrição já guardada). */
+  async transcrever(req: Request, res: Response): Promise<void> {
+    try {
+      const mensagem = await this.chat.transcreverAudio(req.params.mensagemId);
+      res.json({ success: true, mensagem });
+    } catch (erro) {
+      responderErro(res, erro, 'Não foi possível transcrever o áudio.');
+    }
+  }
+
+  /** Resumo das mensagens selecionadas, com tipo e assuntos sugeridos das listas enviadas. */
+  async resumir(req: Request, res: Response): Promise<void> {
+    try {
+      const resumo = await this.chat.resumirAtendimento(req.params.id, req.body?.mensagemIds, req.body?.opcoes);
+      res.json({ success: true, resumo });
+    } catch (erro) {
+      responderErro(res, erro, 'Não foi possível resumir o atendimento.');
+    }
+  }
+
   /** Nome dado pela equipe (`""` ou `null` volta ao nome do WhatsApp). */
   async renomearConversa(req: Request, res: Response): Promise<void> {
     try {

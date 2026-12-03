@@ -127,6 +127,45 @@ html, body {
   box-shadow: 8px 0 28px rgba(0, 0, 0, 0.12);
 }
 
+/* Barra de rolagem do menu: a mesma da lista de Conversas (fina, arredondada, engrossa no
+   mouse sem mover o conteúdo). O Firefox usa a barra fina padrão. */
+.app-nav::-webkit-scrollbar {
+  width: 12px;
+}
+
+.app-nav::-webkit-scrollbar-track,
+.app-nav::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+.app-nav::-webkit-scrollbar-button {
+  display: none;
+}
+
+.app-nav::-webkit-scrollbar-thumb {
+  border: 4px solid transparent;
+  border-radius: 999px;
+  background-color: rgba(148, 163, 184, 0.4);
+  background-clip: padding-box;
+}
+
+.app-nav::-webkit-scrollbar-thumb:hover {
+  border-width: 2px;
+  background-color: rgba(148, 163, 184, 0.7);
+}
+
+.app-nav::-webkit-scrollbar-thumb:active {
+  border-width: 2px;
+  background-color: rgba(148, 163, 184, 0.9);
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  .app-nav {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(148, 163, 184, 0.5) transparent;
+  }
+}
+
 .app-nav-heading {
   display: flex;
   align-items: center;

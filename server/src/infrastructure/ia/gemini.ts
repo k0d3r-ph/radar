@@ -1,4 +1,4 @@
-import { GoogleGenAI } from '@google/genai';
+import { GoogleGenAI, type ContentListUnion } from '@google/genai';
 import { config } from '../config/env.js';
 
 export const GEMINI_MODEL = 'gemini-3.6-flash';
@@ -54,7 +54,7 @@ export const GEMINI_MODELOS_RESERVA = ['gemini-3.5-flash-lite', 'gemini-3.1-flas
  * gastaria o prazo inteiro num modelo travado. O prazo deve ficar abaixo do limite de espera do
  * navegador, para que o usuário receba a mensagem do servidor em vez de um erro de conexão.
  */
-export async function gerarTextoGemini(prompt: string, { prazoMs = 30_000, esperaReservaMs = 8_000 } = {}): Promise<string> {
+export async function gerarTextoGemini(prompt: ContentListUnion, { prazoMs = 30_000, esperaReservaMs = 8_000 } = {}): Promise<string> {
   const ai = criarClienteGemini();
   const limite = Date.now() + prazoMs;
   const cancelamento = new AbortController();
@@ -82,7 +82,7 @@ export async function gerarTextoGemini(prompt: string, { prazoMs = 30_000, esper
 }
 
 /** Chamada a um modelo, repetindo só em sobrecarga e enquanto houver tempo útil até `limite`. */
-async function gerarComModelo(ai: GoogleGenAI, model: string, prompt: string, limite: number, signal: AbortSignal, tentativas = 2): Promise<string> {
+async function gerarComModelo(ai: GoogleGenAI, model: string, prompt: ContentListUnion, limite: number, signal: AbortSignal, tentativas = 2): Promise<string> {
   let ultimoErro: unknown;
   for (let i = 0; i < tentativas && !signal.aborted; i++) {
     const restante = limite - Date.now();

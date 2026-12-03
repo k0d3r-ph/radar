@@ -1,11 +1,14 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
-import { ChevronDown, Copy, Forward, Pencil, Plus, Reply, Trash2 } from "lucide-react";
+import { ChevronDown, Copy, Forward, ListChecks, Pencil, Plus, Reply, Trash2 } from "lucide-react";
 import type { MensagemChat } from "../../services/conversasWhatsApp";
 import { acoesPermitidas } from "./formatacaoChat";
 import { REACOES_RAPIDAS } from "./emojis";
 
-/** `reagir`: abrir o seletor com todos os emojis para reagir. */
-export type AcaoMensagem = "responder" | "encaminhar" | "copiar" | "editar" | "apagar" | "reagir";
+/**
+ * `reagir`: abrir o seletor com todos os emojis para reagir. `selecionar`: entrar no modo de
+ * seleção (encaminhar várias ou resumir o atendimento com a IA), já com esta mensagem marcada.
+ */
+export type AcaoMensagem = "responder" | "encaminhar" | "selecionar" | "copiar" | "editar" | "apagar" | "reagir";
 
 interface Props {
   mensagem: MensagemChat;
@@ -21,6 +24,7 @@ interface Props {
 const OPCOES: { acao: Exclude<AcaoMensagem, "reagir">; rotulo: string; Icone: typeof Reply; precisaConexao: boolean; perigo?: boolean }[] = [
   { acao: "responder", rotulo: "Responder", Icone: Reply, precisaConexao: true },
   { acao: "encaminhar", rotulo: "Encaminhar", Icone: Forward, precisaConexao: true },
+  { acao: "selecionar", rotulo: "Selecionar mensagens", Icone: ListChecks, precisaConexao: false },
   { acao: "copiar", rotulo: "Copiar texto", Icone: Copy, precisaConexao: false },
   { acao: "editar", rotulo: "Editar", Icone: Pencil, precisaConexao: true },
   { acao: "apagar", rotulo: "Apagar para todos", Icone: Trash2, precisaConexao: true, perigo: true },
@@ -115,7 +119,7 @@ export function AcoesMensagem({ mensagem, uid, conectado, onAcao, onReagir }: Pr
 
   function escolher(acao: AcaoMensagem) {
     // Copiar e o seletor de emojis devolvem o foco à mensagem; os demais o levam ao campo ou ao modal.
-    fechar(acao === "copiar" || acao === "reagir");
+    fechar(acao === "copiar" || acao === "reagir" || acao === "selecionar");
     onAcao(acao, mensagem);
   }
 

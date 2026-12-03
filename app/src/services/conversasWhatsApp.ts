@@ -83,6 +83,8 @@ export interface MensagemChat {
   encaminhada?: boolean;
   /** Última edição (ms). */
   editadaEm?: number | null;
+  /** Texto do áudio transcrito pela IA; ausente ou `null` enquanto ninguém pediu. */
+  transcricao?: string | null;
   /** Apagada para todos (ms). O texto original continua visível para a equipe. */
   apagadaEm?: number | null;
   /**
@@ -270,6 +272,47 @@ export async function excluirConversaChat(conversaId: string): Promise<void> {
     { method: "DELETE" },
     "Não foi possível excluir a conversa.",
   );
+}
+
+/** Transcreve o áudio pela IA (ou devolve a transcrição já guardada). */
+export async function transcreverAudioChat(mensagemId: string): Promise<MensagemChat> {
+  const dados = await requisitar<{ mensagem: MensagemChat }>(
+    `/api/whatsapp/mensagens/${encodeURIComponent(mensagemId)}/transcricao`,
+    { method: "POST" },
+    "Não foi possível transcrever o áudio.",
+  );
+  return dados.mensagem;
+}
+
+/** Tipos de ocorrência e as listas de assunto (Dúvida, Solicitação) para a IA sugerir. */
+export interface OpcoesTabulacaoResumo {
+  tipos: string[];
+  assuntos: Record<string, string[]>;
+}
+
+export interface ResumoAtendimentoChat {
+  resumo: string;
+  /** Tipo sugerido pela IA, exatamente como na lista; `null` sem sugestão. */
+  tipo: string | null;
+  assuntos: string[];
+  mensagens: number;
+  audiosSemTranscricao: number;
+  inicioEm: number;
+  fimEm: number;
+}
+
+/** Resume as mensagens selecionadas com a IA, sugerindo tipo e assuntos das listas. */
+export async function resumirAtendimentoChat(
+  conversaId: string,
+  mensagemIds: string[],
+  opcoes: OpcoesTabulacaoResumo,
+): Promise<ResumoAtendimentoChat> {
+  const dados = await requisitar<{ resumo: ResumoAtendimentoChat }>(
+    `${caminhoConversa(conversaId)}/resumo`,
+    { method: "POST", body: JSON.stringify({ mensagemIds, opcoes }) },
+    "Não foi possível resumir o atendimento.",
+  );
+  return dados.resumo;
 }
 
 /** Mesmo limite do servidor para o nome dado a um contato. */

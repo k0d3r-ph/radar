@@ -47,6 +47,7 @@ export function acoesPermitidas(mensagem: MensagemChat, uid: string | null, agor
   return {
     responder: !apagada,
     encaminhar: !apagada,
+    selecionar: true,
     copiar: !!mensagem.texto,
     editar: minha && !apagada && TIPOS_EDITAVEIS.has(mensagem.tipo) && agora - mensagem.enviadaEm <= PRAZO_EDICAO_MS,
     apagar: minha && !apagada && agora - mensagem.enviadaEm <= PRAZO_APAGAR_PARA_TODOS_MS,

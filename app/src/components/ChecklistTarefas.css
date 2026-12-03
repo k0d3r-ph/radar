@@ -116,3 +116,6 @@
 .tarefas-vazio p { margin: 0; font-size: 12px; line-height: 1.6; }
 .tarefas-vazio-icone { display: grid; place-items: center; width: 50px; height: 50px; border-radius: 16px; background: #1e293b; color: #94a3b8; }
 @media (max-width: 520px) { .checklist-flutuante { right: 24px; bottom: 16px; } .tarefas-painel { width: calc(100vw - 48px); max-width: calc(100vw - 48px); max-height: calc(100dvh - 100px); } .tarefas-cabecalho { padding: 16px; } .tarefas-responsavel { padding: 0 16px 12px; } .tarefas-abas { margin: 0 12px 12px; } .tarefas-conteudo { padding: 0 12px 12px; } .tarefas-rodape { padding: 12px; } .tarefa-card { padding: 14px; } }
+/* Na tela Conversas, o canto inferior é do campo de envio e da barra de seleção: o botão sobe para não cobrir Enviar, Encaminhar e Resumir. */
+body:has(.conversas-pagina) .checklist-flutuante { bottom: 104px; }
+@media (max-width: 520px) { body:has(.conversas-pagina) .checklist-flutuante { bottom: 96px; } }

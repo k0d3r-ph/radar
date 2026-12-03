@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import type { ChildProcess } from 'child_process';
 import pkg from 'whatsapp-web.js';
 import qrcode from 'qrcode';
 import { userAgentWhatsApp } from './userAgentWhatsApp.js';
@@ -190,6 +191,39 @@ export class WhatsAppWebClient implements IWhatsAppService, IWhatsAppChat {
     this.verificacaoPagina = null;
   }
 
+  /**
+   * Fecha o cliente e garante que o Chromium dele terminou. O `destroy()` da biblioteca só
+   * fecha o navegador se a conexão com ele ainda estiver de pé: com a página caída
+   * ("detached Frame"), ela já tinha caído, o processo continuava aberto segurando o perfil
+   * da sessão, e toda nova abertura falhava com "The browser is already running" até
+   * reiniciar o bot. Nunca lança erro.
+   */
+  private async fecharNavegador(cliente: { destroy(): Promise<void>; pupBrowser?: { process?(): ChildProcess | null } } | null) {
+    if (!cliente) return;
+    const processo = cliente.pupBrowser?.process?.() ?? null;
+    try {
+      await Promise.race([
+        cliente.destroy(),
+        new Promise((_, rejeitar) => setTimeout(() => rejeitar(new Error('o navegador não fechou em 15 s')), 15_000).unref?.()),
+      ]);
+    } catch (erro) {
+      console.warn('[WhatsApp] Erro ao fechar o navegador (será encerrado à força):', erro instanceof Error ? erro.message : erro);
+    }
+    if (!processo || processo.exitCode !== null || processo.signalCode !== null) return;
+    console.warn(`[WhatsApp] O Chromium (pid ${processo.pid}) continuou aberto depois de fechar o cliente. Encerrando à força...`);
+    const terminou = new Promise<void>((resolver) => {
+      processo.once('exit', () => resolver());
+      setTimeout(resolver, 5_000).unref?.();
+    });
+    try {
+      processo.kill('SIGKILL');
+    } catch (erro) {
+      console.warn('[WhatsApp] Não foi possível encerrar o Chromium:', erro instanceof Error ? erro.message : erro);
+      return;
+    }
+    await terminou;
+  }
+
   /** Detecta a página morta antes que alguém tente enviar (e enquanto mensagens deixariam de chegar). */
   private async verificarPagina() {
     if (!this.estaConectado() || this.reaberturaPromise) return;
@@ -215,7 +249,7 @@ export class WhatsAppWebClient implements IWhatsAppService, IWhatsAppChat {
       this.initializingPromise = null;
       this.updateStatus('authenticating');
       try {
-        await antigo?.destroy();
+        await this.fecharNavegador(antigo);
       } catch (erro) {
         console.warn('[WhatsApp] Erro ao fechar a página antiga (pode ser ignorado):', erro);
       }
@@ -347,7 +381,7 @@ export class WhatsAppWebClient implements IWhatsAppService, IWhatsAppChat {
             this.updateStatus('disconnected');
             if (this.client) {
               try {
-                await this.client.destroy();
+                await this.fecharNavegador(this.client);
               } catch (destroyError) {
                 console.error('[WhatsApp] Erro ao destruir cliente após timeout:', destroyError);
               }
@@ -386,7 +420,7 @@ export class WhatsAppWebClient implements IWhatsAppService, IWhatsAppChat {
           console.error('Falha na autenticação do WhatsApp Web:', msg);
           this.updateStatus('disconnected');
           try {
-            await this.client.destroy();
+            await this.fecharNavegador(this.client);
           } catch (e) {
             console.warn('[WhatsApp] Erro ao destruir cliente no auth_failure (pode ser ignorado):', e);
           }
@@ -496,7 +530,7 @@ export class WhatsAppWebClient implements IWhatsAppService, IWhatsAppChat {
           console.log('Cliente desconectado do WhatsApp Web. Razão:', reason);
           this.updateStatus('disconnected');
           try {
-            await this.client.destroy();
+            await this.fecharNavegador(this.client);
           } catch (e) {
             console.warn('[WhatsApp] Erro ao destruir cliente no disconnected (pode ser ignorado):', e);
           }
@@ -512,7 +546,7 @@ export class WhatsAppWebClient implements IWhatsAppService, IWhatsAppChat {
         this.updateStatus('disconnected');
         if (this.client) {
           try {
-            await this.client.destroy();
+            await this.fecharNavegador(this.client);
           } catch (destroyError) {
             console.error('Erro ao destruir cliente após falha de inicialização:', destroyError);
           }
@@ -538,12 +572,12 @@ export class WhatsAppWebClient implements IWhatsAppService, IWhatsAppChat {
     try {
       this.updateStatus('authenticating');
       await this.client.logout();
-      await this.client.destroy();
+      await this.fecharNavegador(this.client);
     } catch (error) {
       console.error('Erro ao realizar logout/destroy do cliente WhatsApp:', error);
       // Força a destruição se falhar
       try {
-        await this.client.destroy();
+        await this.fecharNavegador(this.client);
       } catch (e) {}
     } finally {
       this.client = null;

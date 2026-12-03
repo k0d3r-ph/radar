@@ -34,7 +34,6 @@ import {
 import {
   listarEmpresas,
   salvarEmpresas,
-  aplicarReducaoScoreEmpresa,
   isEmpresaInterna,
 } from "../../services/empresas";
 import {
@@ -65,6 +64,7 @@ import {
   temaDisponivelParaPerfil,
   TIPOS_PADRAO_SISTEMA,
 } from "../../services/temasOcorrencia";
+import { DEPARTAMENTOS_OCORRENCIA, departamentosDoPerfil } from "../../utils/tabulacoes";
 import { generateEsteiraImage } from "../../utils/generateEsteiraImage";
 import {
   obterDataRealizacaoTreinamento,
@@ -124,17 +124,6 @@ import {
   prepararTemasTreinamento,
 } from "../../utils/temasTreinamento";
 import {
-  MOTIVO_REDUCAO_SCORE_SUPORTE,
-  VALOR_REDUCAO_SCORE_SUPORTE,
-  DIAS_REDUCAO_SCORE_SUPORTE,
-  MOTIVO_REDUCAO_SCORE_TREINAMENTO,
-  VALOR_REDUCAO_SCORE_TREINAMENTO,
-  DIAS_REDUCAO_SCORE_TREINAMENTO,
-  MOTIVO_REDUCAO_SCORE_GAP_AGENDA,
-  VALOR_REDUCAO_SCORE_GAP_AGENDA,
-  DIAS_REDUCAO_SCORE_GAP_AGENDA,
-  LIMITE_DIAS_GAP_AGENDA,
-  criarAjusteTemporarioScore,
   calcularPontuacaoScore,
   obterAjustesAtivos,
   encontrarOcorrenciaDoAjuste,
@@ -151,7 +140,11 @@ import AjustePercepcaoScore, {
   ResumoAjustePercepcao,
 } from "../../components/AjustePercepcaoScore";
 import { atuaComoTreinador } from "../../utils/perfis";
-import { estaDentroDoExpediente } from "../../utils/expediente";
+import {
+  aplicarDescontoSuporte,
+  aplicarReducoesScoreNovaOcorrencia,
+  qualificaParaDescontoSuporte as qualificaDescontoSuporte,
+} from "../../services/efeitosNovaOcorrencia";
 import {
   alteracoesEncerrarSuspensao,
   clienteEstaSuspenso,
@@ -247,7 +240,7 @@ function labelFiltroTipo(valor: string): string {
   }
 }
 
-const DEPARTAMENTO = ["Treinamento", "CS", "Suporte", "Hardware", "Comercial"];
+const DEPARTAMENTO = DEPARTAMENTOS_OCORRENCIA;
 
 // Listas padrão usadas apenas como fallback antes do primeiro carregamento
 // do Firestore (coleção "temasOcorrencia", gerenciada em /tipos-ocorrencia).
@@ -2549,14 +2542,11 @@ Score atual: ${novoScore !== null ? novoScore : "Neutro"}${linhaAjustePercepcao}
     let acaoLancamentoPonto: AcaoLancamentoPonto | undefined;
     const descontoSuporteJaTratado =
       descontoSuporteJaProcessado(ocorrenciaOriginal);
-    const qualificaParaDescontoSuporte =
-      !empresaInterna &&
-      !!empresaObjeto?.gamificacaoDeducaoSuporte?.ativo &&
-      !!empresaObjeto.responsavel &&
-      form.departamento === "Suporte" &&
-      (form.tipo === "Dúvida" ||
-        form.tipo === "Problema" ||
-        form.tipo === "Solicitação");
+    const qualificaParaDescontoSuporte = qualificaDescontoSuporte(
+      empresaObjeto,
+      form.tipo,
+      form.departamento,
+    );
     const removerDescontoSuporteId = deveRemoverDescontoSuporte(
       ocorrenciaOriginal,
       form.tipo,
@@ -2858,126 +2848,23 @@ Score atual: ${novoScore !== null ? novoScore : "Neutro"}${linhaAjustePercepcao}
         );
     }
 
-    // Contato com o Suporte ou com o Treinamento para tirar dúvida reduz
-    // temporariamente o score do cliente (best-effort — não bloqueia o fluxo, e
-    // só na criação, para não reaplicar a redução a cada edição da mesma
-    // ocorrência). Isso dá mobilidade real entre Safety e Fast: um cliente que
-    // volta a precisar de ajuda deixa de ficar preso no score alto de antes.
-    if (
-      !editandoId &&
-      !empresaInterna &&
-      form.tipo === "Dúvida" &&
-      empresaObjeto
-    ) {
-      const regraPorDepartamento: Record<
-        string,
-        { motivo: string; valor: number; dias: number } | undefined
-      > = {
-        Suporte: {
-          motivo: MOTIVO_REDUCAO_SCORE_SUPORTE,
-          valor: VALOR_REDUCAO_SCORE_SUPORTE,
-          dias: DIAS_REDUCAO_SCORE_SUPORTE,
+    // Contato com o Suporte ou com o Treinamento para tirar dúvida, e intervalo longo
+    // entre agendas, reduzem temporariamente o score do cliente (best-effort, só na
+    // criação). Regras compartilhadas com o resumo de atendimento da tela Conversas.
+    if (!editandoId && empresaObjeto) {
+      const avisosScore = await aplicarReducoesScoreNovaOcorrencia(
+        {
+          id: savedId,
+          empresa: form.empresa,
+          tipo: form.tipo,
+          departamento: form.departamento,
+          dataOcorrencia: base.dataOcorrencia,
+          responsavel: responsavelFinal,
         },
-        Treinamento: {
-          motivo: MOTIVO_REDUCAO_SCORE_TREINAMENTO,
-          valor: VALOR_REDUCAO_SCORE_TREINAMENTO,
-          dias: DIAS_REDUCAO_SCORE_TREINAMENTO,
-        },
-      };
-      const regra = regraPorDepartamento[form.departamento];
-      if (regra) {
-        try {
-          if (!empresaObjeto.id) throw new Error("Cliente sem identificador.");
-          const quedaParaSafety = await aplicarReducaoScoreEmpresa(
-            empresaObjeto.id,
-            criarAjusteTemporarioScore(
-              regra.motivo,
-              regra.valor,
-              regra.dias,
-              savedId,
-            ),
-            `dúvida registrada com o ${form.departamento} reduziu o score em ${regra.valor} ponto por ${regra.dias} dias.`,
-          );
-          if (quedaParaSafety) {
-            await salvarOcorrencia({
-              empresa: form.empresa,
-              tipo: "Mudança de score",
-              descricao: quedaParaSafety,
-              responsavel: responsavelFinal,
-              departamento: form.departamento || "CS",
-              dataOcorrencia: 0,
-            });
-          }
-        } catch (error) {
-          console.error("Erro ao aplicar redução temporária de score:", error);
-          toast.warning(
-            "Ocorrência salva, mas não foi possível atualizar a redução de score. Confira o score do cliente.",
-          );
-        }
-      }
-    }
-
-    // Intervalo maior que 5 dias entre a última agenda (Treinamento/Informativa/
-    // Checkpoint) e a penúltima também reduz temporariamente o score — só na
-    // criação, comparando com a agenda mais recente já existente antes desta.
-    if (
-      !editandoId &&
-      !empresaInterna &&
-      empresaObjeto &&
-      (form.tipo === "Treinamento" ||
-        form.tipo === "Informativa" ||
-        form.tipo === "Checkpoint")
-    ) {
-      const agendaAnterior = ocorrencias
-        .filter(
-          (o) =>
-            o.id !== savedId &&
-            normalizar(o.empresa) === normalizar(form.empresa) &&
-            (o.tipo === "Treinamento" ||
-              o.tipo === "Informativa" ||
-              o.tipo === "Checkpoint"),
-        )
-        .sort((a, b) => b.dataOcorrencia - a.dataOcorrencia)[0];
-
-      if (agendaAnterior) {
-        const diffDias =
-          (base.dataOcorrencia - agendaAnterior.dataOcorrencia) /
-          (24 * 60 * 60 * 1000);
-        if (diffDias > LIMITE_DIAS_GAP_AGENDA) {
-          try {
-            if (!empresaObjeto.id)
-              throw new Error("Cliente sem identificador.");
-            const quedaParaSafety = await aplicarReducaoScoreEmpresa(
-              empresaObjeto.id,
-              criarAjusteTemporarioScore(
-                MOTIVO_REDUCAO_SCORE_GAP_AGENDA,
-                VALOR_REDUCAO_SCORE_GAP_AGENDA,
-                DIAS_REDUCAO_SCORE_GAP_AGENDA,
-                savedId,
-              ),
-              `intervalo de ${Math.floor(diffDias)} dias entre agendas reduziu o score em ${VALOR_REDUCAO_SCORE_GAP_AGENDA} ponto por ${DIAS_REDUCAO_SCORE_GAP_AGENDA} dias.`,
-            );
-            if (quedaParaSafety) {
-              await salvarOcorrencia({
-                empresa: form.empresa,
-                tipo: "Mudança de score",
-                descricao: quedaParaSafety,
-                responsavel: responsavelFinal,
-                departamento: form.departamento || "CS",
-                dataOcorrencia: 0,
-              });
-            }
-          } catch (error) {
-            console.error(
-              "Erro ao aplicar redução temporária de score (gap de agenda):",
-              error,
-            );
-            toast.warning(
-              "Ocorrência salva, mas não foi possível atualizar a redução de score pelo intervalo entre agendas. Confira o score do cliente.",
-            );
-          }
-        }
-      }
+        empresaObjeto,
+        ocorrencias,
+      );
+      avisosScore.forEach((aviso) => toast.warning(aviso));
     }
 
     // A reserva CSAT é gravada pelo servidor, então a reversão do desconto é
@@ -3002,66 +2889,19 @@ Score atual: ${novoScore !== null ? novoScore : "Neutro"}${linhaAjustePercepcao}
     }
 
     if (qualificaParaDescontoSuporte && !descontoSuporteJaTratado) {
-      const chavePorTipo = {
-        Dúvida: "duvida",
-        Problema: "problema",
-        Solicitação: "solicitacao",
-      } as const;
-      const chave =
-        chavePorTipo[form.tipo as "Dúvida" | "Problema" | "Solicitação"];
-      const config = empresaObjeto!.gamificacaoDeducaoSuporte![chave];
-      // Data da ocorrência é opcional para Dúvida/Problema/Solicitação e fica
-      // 0 quando não preenchida — nesse caso o contato aconteceu agora, então
-      // usamos o momento atual para não cair em 01/01/1970 (sempre "fora do
-      // expediente") e aplicar o valor de desconto errado.
-      const timestampContato = base.dataOcorrencia || Date.now();
-      const dentroDoExpediente = estaDentroDoExpediente(timestampContato);
-      const pontosPerdidos = dentroDoExpediente
-        ? config?.dentroExpediente
-        : config?.foraExpediente;
-
-      // A empresa deveria guardar só o primeiro nome do responsável (ver
-      // Gamificacao.tsx), mas o cadastro em Home.tsx às vezes salva o nome
-      // completo selecionado no seletor — por isso comparamos pelo primeiro
-      // nome dos dois lados, não pelo nome completo do treinador nem pelo
-      // valor bruto salvo na empresa.
-      const treinadorObj = usuariosList.find((u) => {
-        const primeiroNomeTreinador = formatarNome(u.nome).split(" ")[0] || "";
-        const primeiroNomeResponsavel =
-          (empresaObjeto.responsavel || "").trim().split(/\s+/)[0] || "";
-        return (
-          normalizar(primeiroNomeTreinador) ===
-          normalizar(primeiroNomeResponsavel)
-        );
-      });
-
-      if (pontosPerdidos && treinadorObj) {
-        try {
-          const descontoPontoId = await salvarLancamentoPonto({
-            treinadorId: treinadorObj.uid,
-            treinadorNome:
-              formatarNome(treinadorObj.nome) || treinadorObj.email,
-            tipoAcao: "desconto_suporte",
-            pontos: -Math.abs(pontosPerdidos),
-            descricao: `Contato de ${form.empresa.trim()} com o Suporte (${form.tipo}, ${dentroDoExpediente ? "dentro" : "fora"} do expediente)`,
-            dataLancamento: timestampContato,
-            criadoPorId: user?.uid || "",
-            criadoPorNome: formatarNome(userName) || user?.email || "Sistema",
-            ocorrenciaId: savedId,
-          });
-          // Vincula o lançamento à ocorrência para poder devolver o ponto ao
-          // treinador se a ocorrência for excluída (ver função `excluir`).
-          await salvarOcorrencia({
-            id: savedId,
-            gamificacaoDescontoPontoId: descontoPontoId,
-          } as Ocorrencia);
-        } catch (error) {
-          console.error(
-            "Erro ao aplicar desconto de gamificação por contato com Suporte:",
-            error,
-          );
-        }
-      }
+      await aplicarDescontoSuporte(
+        {
+          id: savedId,
+          empresa: form.empresa,
+          tipo: form.tipo,
+          departamento: form.departamento,
+          dataOcorrencia: base.dataOcorrencia,
+          responsavel: responsavelFinal,
+        },
+        empresaObjeto!,
+        usuariosList,
+        { uid: user?.uid || "", nome: userName, email: user?.email || "" },
+      );
     }
 
     // Follow up final que conclui a esteira (ver bloco mais abaixo): também encerra a
@@ -3815,28 +3655,8 @@ Score atual: ${novoScore !== null ? novoScore : "Neutro"}${linhaAjustePercepcao}
       : permitidos;
   };
 
-  const getAllowedDepartments = () => {
-    if (editandoImportadaSsx) return ["Suporte"];
-    if (role === "master") {
-      return DEPARTAMENTO;
-    }
-    if (role === "treinador") {
-      return ["Treinamento"];
-    }
-    if (role === "cs") {
-      return ["CS"];
-    }
-    if (role === "suporte") {
-      return ["Suporte"];
-    }
-    if (role === "hardware") {
-      return ["Hardware"];
-    }
-    if (role === "comercial") {
-      return ["Comercial"];
-    }
-    return DEPARTAMENTO;
-  };
+  const getAllowedDepartments = () =>
+    editandoImportadaSsx ? ["Suporte"] : departamentosDoPerfil(role);
 
   const obterFiltradas = (
     ignoreTipo = false,
@@ -7159,17 +6979,17 @@ Score atual: ${novoScore !== null ? novoScore : "Neutro"}${linhaAjustePercepcao}
                   </div>
                   {reservaEditando ? (
                     reservaEditando.respostas.length > 0 ? (
-                      <div className="training-notes-list">
+                      <ul className="training-notes-list csat-avaliacoes-lista">
                         {reservaEditando.respostas.map((resposta, idx) => (
-                          <div key={idx} className="training-note-item">
-                            <span>{resposta.nome}: </span>
+                          <li key={idx} className="training-note-item csat-avaliacao-item">
+                            <span className="csat-avaliacao-nome">{formatarNome(resposta.nome) || resposta.nome}</span>
                             <AvaliacaoCsat
                               nota={resposta.nota}
                               experiencia={resposta.experiencia}
                             />
-                          </div>
+                          </li>
                         ))}
-                      </div>
+                      </ul>
                     ) : (
                       <span className="training-no-notes-text">
                         Nenhuma avaliação recebida até o momento.
@@ -8195,12 +8015,12 @@ Score atual: ${novoScore !== null ? novoScore : "Neutro"}${linhaAjustePercepcao}
           style={{ zIndex: 2000 }}
         >
           <div
-            className="score-modal-content"
+            className="score-modal-content modal-progresso-whatsapp"
             style={{ maxWidth: "550px", width: "90%" }}
           >
             <div
               className="score-modal-header"
-              style={{ marginBottom: "16px" }}
+              style={{ marginBottom: "12px" }}
             >
               <h3
                 style={{
@@ -8318,7 +8138,7 @@ Score atual: ${novoScore !== null ? novoScore : "Neutro"}${linhaAjustePercepcao}
                   Texto da Mensagem (Você pode personalizar antes de enviar)
                 </label>
                 <textarea
-                  rows={6}
+                  rows={5}
                   value={editedWhatsAppText}
                   disabled={sendingWhatsApp}
                   onChange={(e) => setEditedWhatsAppText(e.target.value)}
@@ -8361,27 +8181,12 @@ Score atual: ${novoScore !== null ? novoScore : "Neutro"}${linhaAjustePercepcao}
 
               {destinatariosWhatsAppSelecionados.length > 0 &&
                 editedWhatsAppText.toLowerCase().includes(PLACEHOLDER_NOME) && (
-                  <div style={{ marginBottom: "16px" }}>
-                    <label
-                      style={{
-                        display: "block",
-                        fontSize: "0.8rem",
-                        fontWeight: "600",
-                        marginBottom: "6px",
-                        color:
-                          "var(--text-color, var(--lt-texto-ffffff, #ffffff))",
-                      }}
-                    >
-                      Prévia — {destinatariosWhatsAppSelecionados.length}{" "}
+                  <details className="whatsapp-previa">
+                    <summary>
+                      Ver prévia — {destinatariosWhatsAppSelecionados.length}{" "}
                       mensagem(ns)
-                    </label>
-                    <div
-                      style={{
-                        display: "flex",
-                        flexDirection: "column",
-                        gap: "8px",
-                      }}
-                    >
+                    </summary>
+                    <div className="whatsapp-previa-lista">
                       {destinatariosWhatsAppSelecionados.map((d, idx) => (
                         <div
                           key={`${d.telefone}-${idx}`}
@@ -8425,7 +8230,7 @@ Score atual: ${novoScore !== null ? novoScore : "Neutro"}${linhaAjustePercepcao}
                         </div>
                       ))}
                     </div>
-                  </div>
+                  </details>
                 )}
 
               <div
@@ -8466,7 +8271,7 @@ Score atual: ${novoScore !== null ? novoScore : "Neutro"}${linhaAjustePercepcao}
                 display: "flex",
                 justifyContent: "flex-end",
                 gap: "10px",
-                marginTop: "24px",
+                marginTop: "16px",
               }}
             >
               <button

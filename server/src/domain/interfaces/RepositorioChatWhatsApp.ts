@@ -36,6 +36,8 @@ export interface MensagemChatRegistro {
   editadaEm: number | null;
   /** Apagada para todos (ms). O texto original continua guardado para a equipe. */
   apagadaEm: number | null;
+  /** Texto do áudio transcrito pela IA; `null` enquanto ninguém pediu. */
+  transcricao: string | null;
   /**
    * Reações atuais. Só vem nas listagens e na resposta de reagir; ausente nas demais
    * atualizações (a tela mantém as que já tinha).
@@ -153,6 +155,10 @@ export interface RepositorioChatWhatsApp {
   /** Marca como apagada para todos, sem perder o texto. Devolve a mensagem só na primeira vez. */
   marcarApagada(mensagemId: string, apagadaEm: number): Promise<MensagemChatRegistro | null>;
   obterMensagem(mensagemId: string): Promise<MensagemChatRegistro | null>;
+  /** Mensagens da conversa com esses ids, em ordem cronológica (ids de outra conversa ficam de fora). */
+  listarMensagensPorIds(conversaId: string, ids: string[]): Promise<MensagemChatRegistro[]>;
+  /** Guarda a transcrição do áudio; `null` se a mensagem não existe mais. */
+  salvarTranscricao(mensagemId: string, texto: string): Promise<MensagemChatRegistro | null>;
   /**
    * Grava, troca ou tira (emoji vazio) a reação de um autor. Reação mais antiga que a
    * gravada é ignorada (eventos fora de ordem). Devolve a mensagem com as reações

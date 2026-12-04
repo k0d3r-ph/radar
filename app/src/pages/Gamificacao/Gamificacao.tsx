@@ -61,6 +61,7 @@ import { calcularDiasCongeladosPorCheckpoint } from "../../utils/monitoramento/c
 import { calcularRankingGamificacao } from "../../utils/rankingGamificacao";
 import { PainelGamificacao } from "./PainelGamificacao";
 import { listarFotosPerfil } from "../../services/profilePhotos";
+import { SOLICITANTES_TREINAMENTO } from "../../../../server/src/domain/validacaoConhecimento";
 import "./Gamificacao.css";
 
 /** Ícone e cor de cada ação; valores, nomes e ações novas vêm da configuração do Master. */
@@ -2659,12 +2660,11 @@ export const Gamificacao: React.FC = () => {
                         onChange={(e) => setEditSolicitante(e.target.value)}
                         required
                       >
-                        <option value="CS">CS</option>
-                        <option value="Cliente">Cliente</option>
-                        <option value="Suporte">Suporte</option>
-                        <option value="Comercial">Comercial</option>
-                        <option value="Hardware">Hardware</option>
-                        <option value="Aplicações">Aplicações</option>
+                        {SOLICITANTES_TREINAMENTO.map((s) => (
+                          <option key={s} value={s}>
+                            {s}
+                          </option>
+                        ))}
                       </select>
                     </div>
                   </div>

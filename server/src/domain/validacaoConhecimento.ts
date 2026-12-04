@@ -2,7 +2,7 @@ export const TEMA_VALIDACAO = 'Validação do conhecimento';
 export const SECOES = ['Temas iniciais', 'Performance', 'Manutenção básica', 'Manutenção avançada', 'Logistics', 'Jornada de Trabalho', 'Fretamento', 'Gestão de Multas', 'Videotelemetria', 'Onboard', 'Abastecimento'] as const;
 export type Secao = typeof SECOES[number];
 /** Mesmas opções de "Quem solicitou" das ocorrências de Treinamento (Histórico e Gamificação). */
-export const SOLICITANTES_TREINAMENTO = ['CS', 'Cliente', 'Suporte', 'Comercial', 'Hardware', 'Aplicações'] as const;
+export const SOLICITANTES_TREINAMENTO = ['CS', 'Cliente', 'Suporte', 'Comercial', 'Hardware', 'Aplicações', 'Treinamento'] as const;
 export const isSolicitanteTreinamento = (valor: unknown): valor is typeof SOLICITANTES_TREINAMENTO[number] =>
   (SOLICITANTES_TREINAMENTO as readonly unknown[]).includes(valor);
 export type RespostaValidacao = 'correto' | 'parcial' | 'incorreto';

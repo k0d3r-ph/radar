@@ -146,6 +146,7 @@ import AjustePercepcaoScore, {
   ResumoAjustePercepcao,
 } from "../../components/AjustePercepcaoScore";
 import { atuaComoTreinador } from "../../utils/perfis";
+import { SOLICITANTES_TREINAMENTO } from "../../../../server/src/domain/validacaoConhecimento";
 import {
   aplicarDescontoSuporte,
   aplicarReducoesScoreNovaOcorrencia,
@@ -7049,12 +7050,11 @@ Score atual: ${novoScore !== null ? novoScore : "Neutro"}${linhaAjustePercepcao}
                     }
                     required
                   >
-                    <option value="CS">CS</option>
-                    <option value="Cliente">Cliente</option>
-                    <option value="Suporte">Suporte</option>
-                    <option value="Comercial">Comercial</option>
-                    <option value="Hardware">Hardware</option>
-                    <option value="Aplicações">Aplicações</option>
+                    {SOLICITANTES_TREINAMENTO.map((s) => (
+                      <option key={s} value={s}>
+                        {s}
+                      </option>
+                    ))}
                   </select>
                 </div>
 

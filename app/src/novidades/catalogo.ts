@@ -28,6 +28,16 @@ const EQUIPE: PerfilNovidade[] = ["master", "treinador", "cs", "suporte"];
 
 export const NOVIDADES: Novidade[] = [
   {
+    id: "2026-12-04-08",
+    data: "2026-12-04",
+    area: "Treinamentos",
+    tipo: "melhoria",
+    titulo: "Treinamento como solicitante",
+    descricao:
+      "No registro de treinamento, o campo \"Quem solicitou\" agora tem a opção Treinamento, para agendas pedidas pela própria equipe de treinamento. Vale no Histórico, na Gamificação e na Validação de Conhecimento.",
+    perfis: ["master", "treinador"],
+  },
+  {
     id: "2026-12-04-07",
     data: "2026-12-04",
     area: "Sistema",

@@ -465,7 +465,7 @@ export function validarEmojiReacao(entrada: unknown): string {
 }
 
 export class ErroChatWhatsApp extends Error {
-  constructor(public readonly status: 400 | 403 | 404 | 410 | 413 | 503, message: string) { super(message); }
+  constructor(public readonly status: 400 | 403 | 404 | 409 | 410 | 413 | 503, message: string) { super(message); }
 }
 
 // ---------------------------------------------------------------- fotos de perfil

@@ -132,7 +132,7 @@ export interface NotificacaoChat {
  * `erroDoServidor403`: nas ações sobre uma mensagem, o 403 explica a regra ("só quem enviou
  * pode apagar"), então a mensagem do servidor é mantida.
  */
-async function requisitar<T>(
+export async function requisitar<T>(
   caminho: string,
   init: RequestInit = {},
   padraoErro: string,

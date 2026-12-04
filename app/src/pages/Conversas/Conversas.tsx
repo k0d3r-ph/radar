@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { ArrowLeft, Ban, BellRing, Forward, Headset, Link2, MessagesSquare, Mic, Paperclip, Pencil, RefreshCw, Reply, Search, Send, Smile, Square, SquarePen, Trash2, X } from "lucide-react";
+import { ArrowLeft, Ban, BellRing, Forward, Headset, Images, Link2, MessagesSquare, Mic, Paperclip, Pencil, RefreshCw, Reply, Search, Send, Smile, Square, SquarePen, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "../../context/AuthContext";
 import { ConfirmacaoModal } from "../../components/ConfirmacaoModal";
@@ -62,6 +62,8 @@ import { usePlantao } from "./usePlantao";
 import { MidiaMensagem } from "./MidiaMensagem";
 import { NovaConversaModal } from "./NovaConversaModal";
 import { PreviaAnexo } from "./PreviaAnexo";
+import { lerComoBase64 } from "./lerArquivo";
+import { MateriaisModal } from "./MateriaisModal";
 import { formatarDuracaoGravacao, useGravadorAudio } from "./useGravadorAudio";
 import { ReacoesMensagem } from "./ReacoesMensagem";
 import { SeletorEmoji } from "./SeletorEmoji";
@@ -88,18 +90,6 @@ function ordenarConversas(lista: ConversaChat[]): ConversaChat[] {
 }
 
 /** Conteúdo do arquivo em base64, sem o prefixo `data:`. */
-function lerComoBase64(arquivo: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const leitor = new FileReader();
-    leitor.onload = () => {
-      const resultado = String(leitor.result ?? "");
-      resolve(resultado.slice(resultado.indexOf(",") + 1));
-    };
-    leitor.onerror = () => reject(new Error("Não foi possível ler o arquivo escolhido. Tente de novo."));
-    leitor.readAsDataURL(arquivo);
-  });
-}
-
 const LARGURA_MENU_CONVERSA = 200;
 const ALTURA_MENU_CONVERSA = 60;
 
@@ -161,6 +151,8 @@ export function Conversas() {
   const [apagandoEmAndamento, setApagandoEmAndamento] = useState(false);
   /** Mensagens a encaminhar (uma pelo menu, ou as marcadas no modo de seleção). */
   const [encaminhando, setEncaminhando] = useState<MensagemChat[] | null>(null);
+  /** Conversa para a qual os Materiais estão abertos. */
+  const [materiaisPara, setMateriaisPara] = useState<string | null>(null);
   /** Modo de seleção: mensagens marcadas, presas à conversa em que a seleção começou. */
   const [selecao, setSelecao] = useState<{ conversaId: string; ids: string[] } | null>(null);
   /** Resumo do atendimento com a IA (janela de tabulação). */
@@ -1363,6 +1355,17 @@ export function Conversas() {
                 <button
                   type="button"
                   className="conversas-botao-anexar"
+                  onClick={() => setMateriaisPara(selecionadaId)}
+                  disabled={!conversaSelecionada || !!edicaoAtual || gravando}
+                  aria-label="Materiais: imagens de apoio para enviar ao cliente"
+                  aria-haspopup="dialog"
+                  title="Materiais"
+                >
+                  <Images size={18} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  className="conversas-botao-anexar"
                   data-abre-seletor-emoji
                   onClick={(e) => {
                     if (seletorEmoji?.modo === "campo") {
@@ -1466,6 +1469,26 @@ export function Conversas() {
           onConfirmar={confirmarApagar}
           onCancelar={() => {
             if (!apagandoEmAndamento) setApagando(null);
+          }}
+        />
+      )}
+
+      {materiaisPara && (
+        <MateriaisModal
+          conversaId={materiaisPara}
+          nomeContato={nomeContatoAberto}
+          podeEnviar={whatsappConectado}
+          onEnviadas={(enviadas) => {
+            if (enviadas.length === 0) return;
+            toast.success(enviadas.length === 1 ? "Imagem enviada." : `${enviadas.length} imagens enviadas.`);
+            estavaNoFimRef.current = true;
+            setMensagens((atual) => {
+              const existente = atual[materiaisPara] ?? { itens: [], temMais: false };
+              return { ...atual, [materiaisPara]: { ...existente, itens: mesclarMensagens(existente.itens, enviadas) } };
+            });
+          }}
+          onFechar={() => {
+            setMateriaisPara(null);
           }}
         />
       )}

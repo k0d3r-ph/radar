@@ -239,4 +239,33 @@ alter table whatsapp_mensagens
   add column transcrita_em timestamptz;
 `,
   },
+  {
+    versao: 11,
+    nome: 'materiais do chat do WhatsApp (imagens de apoio em seções)',
+    // As imagens ficam no banco (poucas e pequenas): entram no backup e mudam junto com
+    // título e seção numa transação. A listagem nunca lê a coluna `dados`.
+    sql: `
+create table materiais_secoes (
+  id text primary key,
+  nome text not null check (nome <> ''),
+  ordem integer not null default 0,
+  criada_em timestamptz not null default now()
+);
+
+create table materiais_itens (
+  id text primary key,
+  secao_id text not null references materiais_secoes(id) on delete cascade,
+  titulo text not null check (titulo <> ''),
+  mime text not null,
+  tamanho integer not null,
+  dados bytea not null,
+  ordem integer not null default 0,
+  criado_em timestamptz not null default now(),
+  atualizado_em timestamptz not null default now(),
+  atualizado_por_nome text
+);
+
+create index materiais_itens_secao on materiais_itens (secao_id, ordem);
+`,
+  },
 ];

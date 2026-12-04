@@ -14,6 +14,9 @@ import { UsuariosRepository } from '../postgres/UsuariosRepository.js';
 import { config } from '../config/env.js';
 import { ChatWhatsApp } from '../../application/use-cases/ChatWhatsApp.js';
 import { ChatWhatsAppController } from '../../adapters/controllers/ChatWhatsAppController.js';
+import { MateriaisChat } from '../../application/use-cases/MateriaisChat.js';
+import { MateriaisController } from '../../adapters/controllers/MateriaisController.js';
+import { MateriaisRepository } from '../postgres/MateriaisRepository.js';
 import { WhatsAppChatRepository } from '../postgres/WhatsAppChatRepository.js';
 import { IndiceClientesBanco } from '../whatsapp/IndiceClientesBanco.js';
 import { ArmazenamentoMidiaDisco } from '../whatsapp/ArmazenamentoMidiaDisco.js';
@@ -52,6 +55,7 @@ async function bootstrap() {
   // 3b. Chat do WhatsApp (precisa do banco: conversas e mensagens ficam no PostgreSQL)
   let chat: ChatWhatsApp | null = null;
   let chatController: ChatWhatsAppController | undefined;
+  let materiaisController: MateriaisController | undefined;
   if (poolPostgres && bancoDocumentos) {
     const bancoChat = bancoDocumentos;
     chat = new ChatWhatsApp(
@@ -66,17 +70,20 @@ async function bootstrap() {
       new ConversorAudioFfmpeg(),
     );
     chat.iniciar();
+    const buscarNome = async (uid: string) => {
+      const usuario = (await bancoChat.doc(`usuarios/${uid}`).get()).data();
+      return typeof usuario?.nome === 'string' && usuario.nome.trim() ? usuario.nome.trim() : null;
+    };
     chatController = new ChatWhatsAppController(
       chat,
-      async (uid) => {
-        const usuario = (await bancoChat.doc(`usuarios/${uid}`).get()).data();
-        return typeof usuario?.nome === 'string' && usuario.nome.trim() ? usuario.nome.trim() : null;
-      },
+      buscarNome,
       async (uid) => {
         const usuario = (await bancoChat.doc(`usuarios/${uid}`).get()).data();
         return typeof usuario?.role === 'string' ? usuario.role : null;
       },
     );
+    // Materiais do chat: imagens de apoio que a equipe envia pela tela Conversas.
+    materiaisController = new MateriaisController(new MateriaisChat(new MateriaisRepository(poolPostgres), chat), buscarNome);
     if (config.whatsappChatSomenteClientes) {
       console.warn('[Chat WhatsApp] Gravando só conversas de telefones cadastrados em clientes (WHATSAPP_CHAT_SOMENTE_CLIENTES=true).');
     }
@@ -86,7 +93,7 @@ async function bootstrap() {
 
   // 4. Cria o servidor Express e HTTP; todas as rotas e o socket exigem login no Radar
   const autenticador = new AutenticadorRadar(adminAuth, banco ? new UsuariosRepository(banco) : null);
-  const app = createExpressApp(controller, whatsappWebClient, autenticador, chatController);
+  const app = createExpressApp(controller, whatsappWebClient, autenticador, chatController, materiaisController);
   const httpServer = createServer(app);
 
   // 5. Instancia o servidor Socket.io

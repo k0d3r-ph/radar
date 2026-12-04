@@ -7,6 +7,7 @@ import { MIGRACOES } from '../dist/infrastructure/postgres/migracoes.js';
 import { GerenciarValidacaoConhecimento } from '../dist/application/use-cases/GerenciarValidacaoConhecimento.js';
 import { SetOcorrenciaFavorita } from '../dist/application/use-cases/SetOcorrenciaFavorita.js';
 import { registrarCsat } from '../dist/infrastructure/web/csat.js';
+import { MateriaisRepository } from '../dist/infrastructure/postgres/MateriaisRepository.js';
 
 let pg, banco;
 const ler = async caminho => (await banco.doc(caminho).get()).data();
@@ -334,4 +335,51 @@ test('importação converte tipos do Firestore, preserva datas originais e é id
   await assert.rejects(substituirDados(pg.pool, [{ ...linhas[2], paiId: undefined }]), /sem o pai/);
   await assert.rejects(substituirDados(pg.pool, [{ ...linhas[0], tabela: 'nao_existe' }]), /desconhecida/);
   assert.deepEqual(await ler('empresas/e1'), { ...convertido, texto: '02/10' }); // falha não apagou nada
+});
+
+// ---------------------------------------------------------------- materiais do chat
+
+test('materiais: seções e imagens na ordem, mover, reordenar e excluir em cascata', async () => {
+  await pg.pool.query('truncate materiais_itens, materiais_secoes');
+  const repo = new MateriaisRepository(pg.pool);
+  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(16, 7)]);
+  const img = { dados: png, mime: 'image/png' };
+
+  const a = await repo.criarSecao('Cadastro');
+  const b = await repo.criarSecao('Relatórios');
+  assert.deepEqual([a.ordem, b.ordem], [0, 1]);
+  const i1 = await repo.criarItem(a.id, 'Um', img, 'Ana');
+  const i2 = await repo.criarItem(a.id, 'Dois', img, 'Ana');
+  assert.equal(await repo.criarItem('nao-existe', 'X', img, 'Ana'), null);
+  assert.deepEqual([i1.ordem, i2.ordem, i1.tamanho, i1.atualizadoPorNome], [0, 1, png.length, 'Ana']);
+
+  // A listagem não traz o conteúdo; a imagem vem inteira à parte.
+  const lista = await repo.listar();
+  assert.deepEqual(lista.map((s) => [s.nome, s.itens.map((i) => i.titulo)]), [['Cadastro', ['Um', 'Dois']], ['Relatórios', []]]);
+  assert.equal('dados' in lista[0].itens[0], false);
+  assert.ok((await repo.imagem(i1.id)).dados.equals(png));
+
+  await repo.ordenarSecoes([b.id, a.id]);
+  assert.ok(await repo.ordenarItens(a.id, [i2.id, i1.id]));
+  await assert.rejects(repo.ordenarSecoes([a.id]), (e) => e.status === 409);
+  await assert.rejects(repo.ordenarItens(a.id, [i1.id]), (e) => e.status === 409);
+  assert.equal(await repo.ordenarItens('nao-existe', []), false);
+  assert.deepEqual((await repo.listar()).map((s) => [s.nome, s.itens.map((i) => i.titulo)]), [['Relatórios', []], ['Cadastro', ['Dois', 'Um']]]);
+
+  // Mover vai para o fim da seção de destino; destino inexistente não altera nada.
+  const movido = await repo.alterarItem(i1.id, { secaoId: b.id, titulo: 'Um novo' }, 'Bia');
+  assert.deepEqual([movido.secaoId, movido.titulo, movido.ordem, movido.atualizadoPorNome], [b.id, 'Um novo', 0, 'Bia']);
+  assert.equal(await repo.alterarItem(i2.id, { secaoId: 'nao-existe' }, 'Bia'), null);
+  assert.equal((await repo.listar())[1].itens[0].id, i2.id);
+  const jpg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(40)]);
+  const trocada = await repo.alterarItem(i2.id, { imagem: { dados: jpg, mime: 'image/jpeg' } }, 'Bia');
+  assert.deepEqual([trocada.mime, trocada.tamanho, trocada.titulo], ['image/jpeg', jpg.length, 'Dois']);
+
+  assert.equal(await repo.renomearSecao('nao-existe', 'X'), null);
+  assert.equal((await repo.renomearSecao(b.id, 'Relatórios gerais')).itens.length, 1);
+  assert.equal(await repo.excluirSecao(b.id), 1);
+  assert.equal(await repo.excluirSecao(b.id), null);
+  assert.equal(await repo.imagem(i1.id), null);
+  assert.ok(await repo.excluirItem(i2.id));
+  assert.equal(await repo.excluirItem(i2.id), false);
 });

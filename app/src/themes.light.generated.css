@@ -1646,6 +1646,110 @@ body.light-theme .conversas-resumo-sugerido {
     background: rgba(139, 92, 246, 0.2);
     color: #334155
 }
+body.light-theme .materiais-cabecalho {
+    border-bottom: 1px solid #e2e8f0
+}
+body.light-theme .materiais-organizar.ativo {
+    border-color: #60a5fa;
+    color: #bfdbfe
+}
+body.light-theme .materiais-estado {
+    color: #334155
+}
+body.light-theme .materiais-secoes {
+    border-right: 1px solid #e2e8f0
+}
+body.light-theme .materiais-secao.ativa {
+    background: rgba(37, 99, 235, 0.22)
+}
+body.light-theme .materiais-secao-botao {
+    color: #0f172a
+}
+body.light-theme .materiais-secao-botao:hover {
+    background: #f1f5f9
+}
+body.light-theme .materiais-secao.ativa .materiais-secao-botao {
+    color: #0f172a
+}
+body.light-theme .materiais-secao-total {
+    background: #f1f5f9;
+    color: #334155
+}
+body.light-theme .materiais-perigo {
+    color: #e61313
+}
+body.light-theme .materiais-perigo:hover:not(:disabled) {
+    border-color: rgba(248, 113, 113, 0.5);
+    background: rgba(248, 113, 113, 0.12)
+}
+body.light-theme .materiais-area-titulo {
+    color: #0f172a
+}
+body.light-theme .materiais-vazio {
+    color: #475569
+}
+body.light-theme .materiais-card {
+    border: 1px solid #e2e8f0;
+    background: #ffffff
+}
+body.light-theme .materiais-card.selecionado {
+    border-color: #3b82f6;
+    box-shadow: 0 0 0 1px rgba(59, 130, 246, 0.45)
+}
+body.light-theme .materiais-card-imagem {
+    background: #f8fafc
+}
+body.light-theme .materiais-miniatura-carregando {
+    background: linear-gradient(90deg, #f8fafc, #f1f5f9, #f8fafc)
+}
+body.light-theme .materiais-miniatura-falha {
+    color: #475569
+}
+body.light-theme .materiais-card-ordem {
+    background: #2563eb;
+    color: #ffffff
+}
+body.light-theme .materiais-card-ampliar {
+    background: #ffffff
+}
+body.light-theme .materiais-card-titulo {
+    color: #0f172a
+}
+body.light-theme .materiais-card-secao {
+    color: #475569
+}
+body.light-theme .materiais-mover-secao {
+    border: 1px solid #d5dce5;
+    background: #f8fafc;
+    color: #0f172a
+}
+body.light-theme .materiais-status {
+    color: #1271db
+}
+body.light-theme .materiais-rodape {
+    border-top: 1px solid #e2e8f0
+}
+body.light-theme .materiais-contagem {
+    color: #334155
+}
+body.light-theme .materiais-limpar {
+    color: #1271db
+}
+body.light-theme .materiais-modal select:focus-visible,
+body.light-theme .materiais-modal input:focus-visible {
+    outline: 2px solid #60a5fa
+}
+body.light-theme .materiais-modal ::-webkit-scrollbar-thumb {
+    background-color: rgba(148, 163, 184, 0.4)
+}
+body.light-theme .materiais-modal ::-webkit-scrollbar-thumb:hover {
+    background-color: rgba(148, 163, 184, 0.7)
+}
+@media (max-width: 760px) {
+    body.light-theme .materiais-secoes {
+        border-bottom: 1px solid #e2e8f0
+    }
+}
 
 /* ── pages/Csat/Csat.css ── */
 body.light-theme .csat-page {

@@ -2,6 +2,7 @@ import express from 'express';
 import { criarAppBase } from './expressBase.js';
 import { WhatsAppController } from '../../adapters/controllers/WhatsAppController.js';
 import type { ChatWhatsAppController } from '../../adapters/controllers/ChatWhatsAppController.js';
+import type { MateriaisController } from '../../adapters/controllers/MateriaisController.js';
 import { WhatsAppWebClient } from '../whatsapp/WhatsAppWebClient.js';
 import { AutenticadorRadar, PERFIS_GESTORES, PERFIS_RADAR } from '../../adapters/middlewares/autenticacaoRadar.js';
 
@@ -16,6 +17,7 @@ export function createExpressApp(
   whatsappService: WhatsAppWebClient,
   autenticador: AutenticadorRadar,
   chat?: ChatWhatsAppController,
+  materiais?: MateriaisController,
 ): express.Express {
   const app = criarAppBase();
 
@@ -40,6 +42,21 @@ export function createExpressApp(
     app.delete('/api/whatsapp/mensagens/:mensagemId', gestores, (req, res) => chat.apagar(req, res));
     app.post('/api/whatsapp/mensagens/:mensagemId/encaminhar', gestores, (req, res) => chat.encaminhar(req, res));
     app.post('/api/whatsapp/mensagens/:mensagemId/reacao', gestores, (req, res) => chat.reagir(req, res));
+
+    // Materiais: imagens de apoio em seções, editadas e enviadas pelos mesmos perfis.
+    if (materiais) {
+      app.get('/api/whatsapp/materiais', gestores, materiais.listar);
+      app.get('/api/whatsapp/materiais/itens/:id/arquivo', gestores, (req, res) => materiais.imagem(req, res));
+      app.post('/api/whatsapp/materiais/secoes', gestores, materiais.criarSecao);
+      app.put('/api/whatsapp/materiais/secoes/ordem', gestores, materiais.ordenarSecoes);
+      app.patch('/api/whatsapp/materiais/secoes/:id', gestores, materiais.renomearSecao);
+      app.delete('/api/whatsapp/materiais/secoes/:id', gestores, materiais.excluirSecao);
+      app.put('/api/whatsapp/materiais/secoes/:id/ordem', gestores, materiais.ordenarItens);
+      app.post('/api/whatsapp/materiais/itens', gestores, materiais.adicionarImagem);
+      app.patch('/api/whatsapp/materiais/itens/:id', gestores, materiais.alterarItem);
+      app.delete('/api/whatsapp/materiais/itens/:id', gestores, materiais.excluirItem);
+      app.post('/api/whatsapp/conversas/:id/materiais', gestores, materiais.enviar);
+    }
   }
 
   // Status e desconexão: mesmos perfis da tela /whatsapp. O status traz o número conectado e o QR Code.

@@ -109,6 +109,29 @@ Contatos que não são de clientes (ex.: colaboradores da Systemsat que falam pe
 
 O botão **Nova conversa** na lista abre um formulário para digitar o número (com DDD) ou buscar um contato de cliente cadastrado, e um nome opcional para a lista. Números de 10 dígitos, ou de 11 com o 9 do celular, ganham o 55; com `+` na frente o número vale como digitado (outros países). O bot confere o número no WhatsApp (`getNumberId`): sem WhatsApp, a tela avisa e mantém o que foi digitado. Se a conversa já existe (mesmo contato com ou sem o nono dígito), abre a mesma. No modo "só clientes", só números cadastrados em clientes são aceitos.
 
+## Materiais (imagens de apoio)
+
+O botão **Materiais** (ícone de imagens, ao lado do clipe) abre as imagens de apoio organizadas em seções. O treinador escolhe até 10 imagens, numeradas na ordem do clique, e envia à conversa aberta. A legenda opcional vai com a primeira imagem. Cada imagem sai como um arquivo comum do chat, assinada e gravada como as demais. Se o WhatsApp falhar no meio do envio, a tela informa quais imagens não saíram e as mantém selecionadas para tentar de novo.
+
+Em **Organizar**, master e treinador (os mesmos perfis do chat) podem:
+
+- criar, renomear, reordenar e excluir seções;
+- adicionar várias imagens de uma vez (o título vem do nome do arquivo, sem a numeração do início) ou colar um print;
+- renomear, reordenar, mover de seção, trocar a imagem e excluir.
+
+Excluir uma seção apaga as imagens dela. Mensagens já enviadas aos clientes não mudam. São aceitas imagens JPG, PNG ou WEBP de até 8 MB, e o tipo é conferido pelos bytes do arquivo.
+
+As imagens ficam no PostgreSQL (migração 11: `materiais_secoes` e `materiais_itens`, com o conteúdo em `bytea`) e entram no backup do banco. A lista não traz o conteúdo das imagens: cada miniatura é baixada à parte, com cache por versão. A tela recarrega a lista ao abrir, e um conflito de edição (409) também recarrega.
+
+**Carga inicial:** `scripts/importarMateriais.ts` cria as 13 seções com os títulos definidos a partir da pasta das imagens numeradas. Pode rodar de novo: reaproveita a seção de mesmo nome e pula a imagem que já tem o mesmo título. Na VPS, com o bot já atualizado:
+
+```
+docker cp ./materiais <container-do-bot>:/tmp/materiais
+docker exec <container-do-bot> npx tsx scripts/importarMateriais.ts /tmp/materiais --dry-run
+docker exec <container-do-bot> npx tsx scripts/importarMateriais.ts /tmp/materiais
+docker exec <container-do-bot> rm -r /tmp/materiais
+```
+
 ## Rotas (processo do bot, só `master` e `treinador`)
 
 | Rota | Uso |
@@ -131,6 +154,17 @@ O botão **Nova conversa** na lista abre um formulário para digitar o número (
 | `POST /api/whatsapp/mensagens/:mensagemId/transcricao` | Transcreve um áudio com a IA (ou devolve a transcrição guardada); responde a mensagem com `transcricao` |
 | `POST /api/whatsapp/conversas/:id/resumo` `{ mensagemIds, opcoes: { tipos, assuntos } }` | Resume até 300 mensagens da conversa com a IA; responde `{ resumo: { resumo, tipo, assuntos, mensagens, audiosSemTranscricao, inicioEm, fimEm } }` |
 | `GET /api/whatsapp/midias/:mensagemId` | Conteúdo do arquivo de uma mensagem (baixa do WhatsApp na hora se ainda não estiver guardado) |
+| `GET /api/whatsapp/materiais` | Seções na ordem, cada uma com as imagens (sem o conteúdo): `{ secoes }` |
+| `GET /api/whatsapp/materiais/itens/:id/arquivo[?v=]` | Conteúdo da imagem (cache privado de 7 dias; `v` muda quando a imagem é trocada) |
+| `POST /api/whatsapp/materiais/secoes` `{ nome }` | Cria uma seção no fim |
+| `PATCH /api/whatsapp/materiais/secoes/:id` `{ nome }` | Renomeia |
+| `DELETE /api/whatsapp/materiais/secoes/:id` | Exclui com as imagens: `{ imagensExcluidas }` |
+| `PUT /api/whatsapp/materiais/secoes/ordem` `{ ids }` | Nova ordem das seções (precisa ter todas; senão 409) |
+| `PUT /api/whatsapp/materiais/secoes/:id/ordem` `{ ids }` | Nova ordem das imagens da seção (idem) |
+| `POST /api/whatsapp/materiais/itens` `{ secaoId, titulo, imagem }` | Adiciona no fim da seção (`imagem` em base64) |
+| `PATCH /api/whatsapp/materiais/itens/:id` `{ titulo?, secaoId?, imagem? }` | Renomeia, move (vai para o fim da seção de destino) ou troca a imagem |
+| `DELETE /api/whatsapp/materiais/itens/:id` | Exclui a imagem |
+| `POST /api/whatsapp/conversas/:id/materiais` `{ itens: [ids], legenda }` | Envia até 10, na ordem; responde `{ enviadas, naoEnviadas, erro }` |
 
 O socket do bot (já restrito a master e treinador) emite `whatsapp-chat` com `{ tipo: 'mensagem', conversa, mensagem }`, `{ tipo: 'conversa', conversa }`, `{ tipo: 'conversa-excluida', conversaId }` ou `{ tipo: 'plantao', plantonistas }`, e `whatsapp-notificacao` só para quem está de plantão (ver Plantão).
 
@@ -160,9 +194,9 @@ O socket do bot (já restrito a master e treinador) emite `whatsapp-chat` com `{
 
 ## Validação
 
-`npm run test:whatsapp-chat` (regras de telefone e tipos, gravação sem duplicar, não lidas, autor, paginação, recuperação, modo só clientes, bloqueio de envios, assinatura, arquivos recebidos e enviados, limites e guarda de 90 dias, tiques de entrega e autor na lista, download da recuperação, responder citando, editar, apagar e encaminhar com as regras de autor e prazo, reações, nova conversa, fotos de perfil, exclusão de conversa, transcrição de áudio sem chamadas repetidas e resumo com tabulação validada pelas listas) e `npm run test:postgres` (migrações).
+`npm run test:whatsapp-chat` (regras de telefone e tipos, gravação sem duplicar, não lidas, autor, paginação, recuperação, modo só clientes, bloqueio de envios, assinatura, arquivos recebidos e enviados, limites e guarda de 90 dias, tiques de entrega e autor na lista, download da recuperação, responder citando, editar, apagar e encaminhar com as regras de autor e prazo, reações, nova conversa, fotos de perfil, exclusão de conversa, transcrição de áudio sem chamadas repetidas e resumo com tabulação validada pelas listas, materiais: validação de imagem, ordem e envio em sequência) e `npm run test:postgres` (migrações e repositório dos materiais).
 
 ## Publicação
 
-- Reconstruir **API e bot** (`docker compose up -d --build`): as migrações 3 a 10 rodam sozinhas e o volume `whatsapp-midia` é criado pelo `docker-compose.yml`.
+- Reconstruir **API e bot** (`docker compose up -d --build`): as migrações 3 a 11 rodam sozinhas e o volume `whatsapp-midia` é criado pelo `docker-compose.yml`.
 - Se houver proxy (nginx ou similar) na frente do bot, o limite do corpo da requisição precisa aceitar anexos de 16 MB em base64 (cerca de 22 MB): por exemplo `client_max_body_size 25m;`. Sem isso, o envio de arquivos maiores falha com erro 413.

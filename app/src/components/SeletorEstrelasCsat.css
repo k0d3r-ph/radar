@@ -1,0 +1,67 @@
+.seletor-estrelas-csat {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  border: none;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+
+.seletor-estrelas-csat-legenda {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
+
+/* Prefixo do fieldset: vence regras genéricas de label/input dos formulários (ex.: .hist-campo label). */
+.seletor-estrelas-csat .seletor-estrelas-csat-opcao {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: 4px;
+  cursor: pointer;
+  color: #eab308;
+}
+
+.seletor-estrelas-csat .seletor-estrelas-csat-opcao input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+/* Cor no próprio SVG: temas aplicam cor com !important em labels de formulário. */
+.seletor-estrelas-csat-opcao svg {
+  color: #eab308;
+  fill: none;
+  stroke: currentColor;
+}
+
+.seletor-estrelas-csat-opcao svg.preenchida {
+  fill: currentColor;
+}
+
+.seletor-estrelas-csat-opcao:has(input:focus-visible) {
+  outline: 2px solid #60a5fa;
+  outline-offset: 1px;
+}
+
+.seletor-estrelas-csat:disabled .seletor-estrelas-csat-opcao {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.seletor-estrelas-csat-valor {
+  margin-left: 6px;
+  font-size: 0.85rem;
+  color: #94a3b8;
+  min-width: 2.2em;
+}

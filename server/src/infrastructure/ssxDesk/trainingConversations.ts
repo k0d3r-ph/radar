@@ -13,6 +13,8 @@ export interface TrainingConversation {
     idCentral: string | null;
   };
   customerName: string;
+  /** Telefone do contato que falou com o Suporte, só dígitos (com DDI quando informado). */
+  customerPhone?: string | null;
   summary: string | null;
   summaryGeneratedAt: string | null;
   tags: { id: string; label: string }[];
@@ -143,6 +145,48 @@ export function resolverEmpresa(
   return empresa;
 }
 
+// Nomes aceitos para o telefone do contato: o Desk passou a enviá-lo junto com o nome.
+const CAMPOS_TELEFONE = [
+  "customerPhone", "customerPhoneNumber", "customerNumber", "customerWhatsapp",
+  "contactPhone", "contactPhoneNumber", "contactNumber", "phone", "phoneNumber", "whatsapp",
+] as const;
+const CAMPOS_NOME = ["customerName", "contactName", "name"] as const;
+
+function texto(valor: unknown): string {
+  return typeof valor === "string" || typeof valor === "number" ? String(valor).trim() : "";
+}
+
+/** Telefone com 10 a 13 dígitos; outros valores (vazio, ID, e-mail) são descartados. */
+export function normalizarTelefoneContato(valor: unknown): string | null {
+  const digitos = texto(valor).replace(/\D/g, "").replace(/^0+/, "");
+  return digitos.length >= 10 && digitos.length <= 13 ? digitos : null;
+}
+
+/**
+ * Nome e telefone do contato, no nível da conversa (`customerPhone`) ou em um objeto
+ * `customer`/`contact` (`customer.phone`).
+ */
+export function extrairContato(bruto: Record<string, unknown>): { nome: string; telefone: string | null } {
+  const fontes = [bruto, bruto.customer, bruto.contact].filter(
+    (f): f is Record<string, unknown> => !!f && typeof f === "object" && !Array.isArray(f),
+  );
+  let nome = "";
+  let telefone: string | null = null;
+  for (const fonte of fontes) {
+    for (const campo of CAMPOS_NOME) {
+      // "name" no nível da conversa não é do contato.
+      if (!nome && !(fonte === bruto && campo === "name")) nome = texto(fonte[campo]);
+    }
+    for (const campo of CAMPOS_TELEFONE) telefone ??= normalizarTelefoneContato(fonte[campo]);
+  }
+  return { nome, telefone };
+}
+
+/** Chave gravada no controle da importação: muda quando o Desk passa a enviar ou altera o contato. */
+export function chaveContato(c: Pick<TrainingConversation, "customerName" | "customerPhone">): string {
+  return c.customerPhone ? JSON.stringify([c.customerName.trim(), c.customerPhone]) : "";
+}
+
 export function idOcorrencia(conversaId: string): string {
   return `ssxdesk_${createHash("sha256").update(conversaId).digest("hex")}`;
 }
@@ -197,6 +241,14 @@ export function agruparConversas(
       )[0].finishedAt,
       summary: resumo?.summary || null,
       summaryGeneratedAt: resumo?.summaryGeneratedAt || null,
+      ...(() => {
+        const comTelefone = [...grupo]
+          .filter((c) => c.customerPhone)
+          .sort((a, b) => Date.parse(b.finishedAt) - Date.parse(a.finishedAt))[0];
+        return comTelefone
+          ? { customerName: comTelefone.customerName || principal.customerName, customerPhone: comTelefone.customerPhone }
+          : { customerPhone: principal.customerPhone ?? null };
+      })(),
       tags: [
         ...new Map(
           grupo.flatMap((c) => c.tags).map((t) => [normalizarNome(t.label), t]),
@@ -231,6 +283,7 @@ export function criarOcorrencia(
       companyId: conversa.company.id,
       empresaId: empresa.id,
       customerName: conversa.customerName,
+      ...(conversa.customerPhone ? { customerPhone: conversa.customerPhone } : {}),
       startedAt: conversa.startedAt,
       finishedAt: conversa.finishedAt,
       summaryGeneratedAt: conversa.summaryGeneratedAt,
@@ -259,7 +312,7 @@ function validarConversa(value: unknown): value is TrainingConversation {
     typeof c.company.name === "string" &&
     typeof c.company.isInTraining === "boolean" &&
     (c.company.idCentral === null || typeof c.company.idCentral === "string") &&
-    typeof c.customerName === "string" &&
+    (typeof c.customerName === "string" || c.customerName == null) &&
     (c.summary === null || typeof c.summary === "string") &&
     (c.summaryGeneratedAt === null ||
       typeof c.summaryGeneratedAt === "string") &&
@@ -315,7 +368,10 @@ export async function listarConversas(
         "Resposta do SSX Desk fora do formato esperado; nenhuma importação iniciada.",
       );
     }
-    for (const c of body.data as TrainingConversation[]) conversas.set(c.id, c);
+    for (const c of body.data as TrainingConversation[]) {
+      const contato = extrairContato(c as unknown as Record<string, unknown>);
+      conversas.set(c.id, { ...c, customerName: contato.nome, customerPhone: contato.telefone });
+    }
     if (!body.meta.hasMore) return [...conversas.values()];
     if (!body.data.length)
       throw new Error("Paginação do SSX Desk não avançou.");

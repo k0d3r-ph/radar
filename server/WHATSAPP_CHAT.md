@@ -28,7 +28,8 @@ A tela **Conversas** (`/conversas`) permite que master e treinadores leiam e res
   - `expirada`: apagado depois de 90 dias.
 - **Recuperação:** a mídia trazida pela recuperação após conectar só é baixada sozinha se tiver até 3 dias. A mais antiga costuma não estar mais nos servidores do WhatsApp e cada tentativa prendia a fila até o tempo limite (log "Tempo limite ao baixar o arquivo do WhatsApp"); ela fica `pendente` até alguém abrir na conversa. Dois pedidos do mesmo arquivo ao mesmo tempo (fila e tela) fazem um único download.
 - **Ver:** imagem, figurinha e áudio carregam sozinhos; vídeo e documento só quando a pessoa pede. A tela baixa o arquivo com o token do usuário (`GET /api/whatsapp/midias/:mensagemId`) e mostra como blob.
-- **Enviar:** botão de anexo ou print colado (Ctrl+V) no campo da mensagem, até 16 MB, com legenda opcional. JPEG, PNG, WEBP e MP4 vão como mídia; o resto (PDF, planilhas, áudio etc.) vai como documento. A cópia enviada é guardada na hora, sem baixar de novo.
+- **Enviar:** botão de anexo ou print colado (Ctrl+V) no campo da mensagem, até 16 MB, com legenda opcional. JPEG, PNG, WEBP e MP4 vão como mídia; o resto (PDF, planilhas, áudio etc.) vai como documento. A cópia enviada é guardada na hora, sem baixar de novo. Antes de enviar, a tela mostra a prévia do anexo: imagem (inclusive o print colado), vídeo e áudio tocam ali mesmo; outros arquivos mostram nome e tamanho.
+- **Gravar áudio:** o botão de microfone grava pelo navegador (pede permissão de microfone na primeira vez; exige HTTPS ou `localhost`). "Parar e ouvir" mostra a gravação para conferir; Enter ou o botão Enviar manda, o X descarta. A gravação para sozinha em 15 minutos e é descartada se a pessoa trocar de conversa. O navegador grava em WebM, OGG ou MP4 (Safari); o bot converte para OGG/Opus mono com o **ffmpeg** e envia como **mensagem de voz** (`sendAudioAsVoice`), que toca no celular como as gravadas no WhatsApp. Mensagem de voz não tem legenda: o texto digitado fica no campo e a autoria é registrada só no Radar. Sem ffmpeg no servidor, a rota responde 503 com aviso e o resto do chat funciona.
 - **Guarda:** a cada 12 horas (e ao iniciar) o bot apaga os arquivos de mensagens com mais de 90 dias. A mensagem e a legenda continuam no histórico.
 - Mensagens gravadas antes da migração 3 continuam só com o rótulo ("abra no celular para ver").
 
@@ -117,7 +118,7 @@ O botão **Nova conversa** na lista abre um formulário para digitar o número (
 | `POST /api/whatsapp/conversas/:id/mensagens` `{ texto, citadaId? }` | Envia texto e registra quem enviou; com `citadaId`, responde citando |
 | `GET /api/whatsapp/conversas/:id/foto` | Foto de perfil do contato (imagem); 404 quando ele não tem foto |
 | `POST /api/whatsapp/conversas/:id/lida` | Zera as não lidas no Radar (não marca como lida no celular) |
-| `POST /api/whatsapp/conversas/:id/midias` `{ arquivo: { base64, mime, nome }, legenda, citadaId? }` | Envia um arquivo (até 16 MB) |
+| `POST /api/whatsapp/conversas/:id/midias` `{ arquivo: { base64, mime, nome, voz? }, legenda, citadaId? }` | Envia um arquivo (até 16 MB); `voz: true` converte o áudio e envia como mensagem de voz, sem legenda |
 | `PATCH /api/whatsapp/mensagens/:mensagemId` `{ texto }` | Edita (só quem enviou, até 15 min) |
 | `DELETE /api/whatsapp/mensagens/:mensagemId` | Apaga para todos (só quem enviou, até 60 h); o texto fica no Radar com a marca |
 | `POST /api/whatsapp/mensagens/:mensagemId/encaminhar` `{ conversas: [ids] }` | Encaminha para até 5 conversas; responde `{ encaminhadas, falhas }` |
@@ -139,6 +140,7 @@ O socket do bot (já restrito a master e treinador) emite `whatsapp-chat` com `{
 |---|---|
 | `WHATSAPP_CHAT_SOMENTE_CLIENTES=true` | Grava e mostra só conversas de telefones cadastrados em clientes. Para teste com número pessoal; em produção fica desligada. |
 | `WHATSAPP_MIDIA_DIR` | Pasta dos arquivos do chat. No Docker: `/app/data/whatsapp-midia` (volume `whatsapp-midia`). Fora dele: `server/data/whatsapp-midia`. |
+| `FFMPEG_PATH` | Caminho do ffmpeg para converter as gravações de voz. Padrão: `ffmpeg` do PATH (no Docker vem instalado pelo `Dockerfile`). |
 | `WHATSAPP_ENVIO_AUTOMATICO_BLOQUEADO=true` | A rota `/api/whatsapp/send` (avisos de progresso, gestão, chamados) responde 403. Só o chat envia. Para teste local com dados reais. |
 
 ## Teste local com dados reais

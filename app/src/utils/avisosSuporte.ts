@@ -1,4 +1,5 @@
 import type { Empresa, Ocorrencia } from "../types";
+import { normalizarTelefoneWhatsApp, obterDestinatariosCliente } from "./telefone";
 
 /**
  * Janela de exibição do aviso: depois de algumas horas sem ninguém marcar como contatado,
@@ -40,4 +41,28 @@ export function filtrarAvisosSuporte<
       return empresa ? [{ ocorrencia, empresa }] : [];
     })
     .sort((a, b) => b.ocorrencia.dataOcorrencia - a.ocorrencia.dataOcorrencia);
+}
+
+export interface ContatoAvisoSuporte {
+  nome: string;
+  /** Número normalizado para o WhatsApp (com DDI); vazio quando não há telefone válido. */
+  telefone: string;
+  /** "desk": quem falou com o Suporte, enviado pelo SSX Desk; "cadastro": primeiro contato do cliente no Radar. */
+  origem: "desk" | "cadastro";
+}
+
+/**
+ * Quem o Treinamento deve procurar: a pessoa que falou com o Suporte (nome e número vindos
+ * do SSX Desk) ou, nas importações antigas sem esses dados, o primeiro contato do cadastro.
+ */
+export function contatoDoAvisoSuporte(
+  ocorrencia: Pick<Ocorrencia, "ssxDesk">,
+  empresa: Pick<Empresa, "contatos" | "contato" | "telefone">,
+): ContatoAvisoSuporte | null {
+  const nomeDesk = ocorrencia.ssxDesk?.customerName?.trim() ?? "";
+  const telefoneDesk = normalizarTelefoneWhatsApp(ocorrencia.ssxDesk?.customerPhone);
+  if (telefoneDesk) return { nome: nomeDesk || "Contato do Suporte", telefone: telefoneDesk, origem: "desk" };
+  const cadastro = obterDestinatariosCliente(empresa)[0];
+  if (cadastro) return { ...cadastro, origem: "cadastro" };
+  return nomeDesk ? { nome: nomeDesk, telefone: "", origem: "desk" } : null;
 }

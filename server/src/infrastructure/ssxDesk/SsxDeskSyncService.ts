@@ -1,6 +1,6 @@
 import type { BancoDocumentos, ReferenciaDocumento } from '../../domain/interfaces/BancoDocumentos.js';
 import {
-  agruparConversas, chaveSessao, conversaElegivel, conversaSomenteAbandono, criarOcorrencia, idOcorrencia, listarConversas, resolverEmpresa,
+  agruparConversas, chaveContato, chaveSessao, conversaElegivel, conversaSomenteAbandono, criarOcorrencia, idOcorrencia, listarConversas, resolverEmpresa,
   RESUMO_PENDENTE, tipoDaConversa, type RadarEmpresa, type TrainingConversation,
 } from './trainingConversations.js';
 import {
@@ -13,7 +13,7 @@ export class SsxDeskSyncService {
   private empresas = new Map<string, RadarEmpresa>();
   private empresasLidasEm = 0;
   private empresasCargaCompletaEm = 0;
-  private importacoes: Map<string, { empresaId: string; descricaoImportada: string; tipoProcessado?: string }> | undefined;
+  private importacoes: Map<string, { empresaId: string; descricaoImportada: string; tipoProcessado?: string; contatoProcessado?: string }> | undefined;
   private sessoes = new Map<string, string>();
   private sessoesRegistradas = new Set<string>();
   private usuarios: { uid: string; nome: string }[] | undefined;
@@ -38,7 +38,7 @@ export class SsxDeskSyncService {
         // parcial recriaria sessões já importadas.
         try {
           const registros = await this.db.collection('ssxDeskImportacoes').get();
-          const importacoes = new Map(registros.docs.map(d => [d.id, d.data() as { empresaId: string; descricaoImportada: string; tipoProcessado?: string }]));
+          const importacoes = new Map(registros.docs.map(d => [d.id, d.data() as { empresaId: string; descricaoImportada: string; tipoProcessado?: string; contatoProcessado?: string }]));
           // Localizar a primeira ocorrência da sessão antes de criar novos registros.
           // Duplicatas legadas permanecem intactas para preservar edições e referências.
           const antigas = await this.db.collection('ocorrencias').where('origem', '==', 'ssx-desk').get();
@@ -85,7 +85,8 @@ export class SsxDeskSyncService {
         const importada = this.importacoes.get(id);
         const tipo = tipoDaConversa(conversa);
         if (importada && this.sessoesRegistradas.has(chaveSessao(conversa)) && importada.tipoProcessado === tipo
-          && (!conversa.summary?.trim() || conversa.summary.trim() === importada.descricaoImportada)) {
+          && (!conversa.summary?.trim() || conversa.summary.trim() === importada.descricaoImportada)
+          && (importada.contatoProcessado ?? '') === chaveContato(conversa)) {
           stats.existentes++;
           continue;
         }
@@ -113,6 +114,7 @@ export class SsxDeskSyncService {
           this.sessoesRegistradas.add(chaveSessao(conversa));
           this.importacoes.set(id, {
           empresaId: empresa.id, descricaoImportada: conversa.summary?.trim() || RESUMO_PENDENTE, tipoProcessado: tipo,
+          contatoProcessado: chaveContato(conversa),
           });
         }
       }
@@ -170,7 +172,10 @@ export class SsxDeskSyncService {
         const novaDescricao = conversa.summary?.trim();
         const tipo = tipoDaConversa(conversa);
         const resumoMudou = !!novaDescricao && novaDescricao !== anterior.descricaoImportada;
-        if (!resumoMudou && anterior.tipoProcessado === tipo) return 'existentes' as const;
+        // Contato (nome e telefone) vindo do Desk: preenche também as ocorrências já importadas.
+        const contato = chaveContato(conversa);
+        const contatoMudou = !!contato && contato !== (anterior.contatoProcessado ?? '');
+        if (!resumoMudou && !contatoMudou && anterior.tipoProcessado === tipo) return 'existentes' as const;
         // Resumo assíncrono/reprocessado: atualizar só se a descrição não foi editada pelo usuário.
         if (!dryRun) {
           const dados = ocorrencia.data()!;
@@ -182,8 +187,16 @@ export class SsxDeskSyncService {
           // Preencher apenas tipos pendentes, preservando a classificação manual.
           const tipoRecemPreenchido = !dados.tipo && !!tipo;
           if (tipoRecemPreenchido) ajustes.tipo = tipo;
+          if (contatoMudou) {
+            if (conversa.customerName.trim()) ajustes['ssxDesk.customerName'] = conversa.customerName.trim();
+            ajustes['ssxDesk.customerPhone'] = conversa.customerPhone;
+          }
           if (Object.keys(ajustes).length) tx.update(ref, { ...ajustes, updatedAt: agora });
-          tx.update(controle, { ...(resumoMudou ? { descricaoImportada: novaDescricao } : {}), tipoProcessado: tipo, updatedAt: agora });
+          tx.update(controle, {
+            ...(resumoMudou ? { descricaoImportada: novaDescricao } : {}),
+            ...(contatoMudou ? { contatoProcessado: contato } : {}),
+            tipoProcessado: tipo, updatedAt: agora,
+          });
 
           // O Desk só manda as tags (e portanto o tipo) depois da criação inicial —
           // o desconto de Suporte/Dúvida precisa rodar aqui também, senão contatos
@@ -275,7 +288,7 @@ export class SsxDeskSyncService {
 
       if (!dryRun) {
         tx.create(ref, { ...nova, ...(descontoPontoId ? { gamificacaoDescontoPontoId: descontoPontoId } : {}) });
-        tx.create(controle, { conversationId: conversa.id, ocorrenciaId: destino, empresaId: atual.id, descricaoImportada: nova.descricao, tipoProcessado: nova.tipo, importedAt: agora });
+        tx.create(controle, { conversationId: conversa.id, ocorrenciaId: destino, empresaId: atual.id, descricaoImportada: nova.descricao, tipoProcessado: nova.tipo, contatoProcessado: chaveContato(conversa), importedAt: agora });
         if (!vinculo.exists) tx.create(sessao, { ocorrenciaId: destino, companyId: conversa.company.id, sessionId: conversa.sessionId });
         if (ajusteScore) {
           const ajustesAtivos = (atual.scoreAjustesTemporarios || []).filter((a) => a.expiraEm > agora);

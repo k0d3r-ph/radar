@@ -82,6 +82,7 @@ const EXTENSOES_MIME: Record<string, string> = {
   'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif',
   'video/mp4': 'mp4', 'video/3gpp': '3gp', 'video/quicktime': 'mov',
   'audio/ogg': 'ogg', 'audio/mpeg': 'mp3', 'audio/mp4': 'm4a', 'audio/aac': 'aac', 'audio/amr': 'amr', 'audio/wav': 'wav',
+  'audio/webm': 'webm', 'video/webm': 'webm',
   'application/pdf': 'pdf', 'text/plain': 'txt', 'text/csv': 'csv', 'application/zip': 'zip',
   'application/msword': 'doc', 'application/vnd.ms-excel': 'xls',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
@@ -112,7 +113,8 @@ export function nomeArquivoSeguro(nome: string | null | undefined, padrao: strin
   return limpo || padrao;
 }
 
-export type ModoEnvioMidia = 'imagem' | 'video' | 'documento';
+/** `voz`: gravado na tela, sai como mensagem de voz (convertido para OGG/Opus antes do envio). */
+export type ModoEnvioMidia = 'imagem' | 'video' | 'documento' | 'voz';
 
 export interface AnexoEnvio {
   /** Conteúdo em base64 (sem o prefixo `data:`). */
@@ -126,7 +128,8 @@ export interface AnexoEnvio {
 /**
  * Valida o anexo enviado pela tela. Imagens e vídeos comuns vão como mídia (aparecem
  * no chat do cliente); o resto vai como documento, inclusive áudio, que assim mantém a
- * legenda com o nome de quem enviou.
+ * legenda com o nome de quem enviou. Áudio gravado na tela (`voz: true`) sai como
+ * mensagem de voz.
  */
 export function validarAnexoEnvio(entrada: unknown): AnexoEnvio {
   const dados = (entrada && typeof entrada === 'object' ? entrada : {}) as Record<string, unknown>;
@@ -143,9 +146,14 @@ export function validarAnexoEnvio(entrada: unknown): AnexoEnvio {
   }
   const mime = mimeBase(typeof dados.mime === 'string' ? dados.mime : prefixo?.[1]) || 'application/octet-stream';
   const nome = nomeArquivoSeguro(typeof dados.nome === 'string' ? dados.nome : '', `arquivo.${extensaoMidia(mime, null)}`);
-  const modo: ModoEnvioMidia = ['image/jpeg', 'image/png', 'image/webp'].includes(mime)
-    ? 'imagem'
-    : mime === 'video/mp4' ? 'video' : 'documento';
+  if (dados.voz === true && !mime.startsWith('audio/')) {
+    throw new ErroChatWhatsApp(400, 'A gravação de voz não veio em um formato de áudio. Grave de novo.');
+  }
+  const modo: ModoEnvioMidia = dados.voz === true
+    ? 'voz'
+    : ['image/jpeg', 'image/png', 'image/webp'].includes(mime)
+      ? 'imagem'
+      : mime === 'video/mp4' ? 'video' : 'documento';
   return { base64, mime, nome, tamanho, modo };
 }
 

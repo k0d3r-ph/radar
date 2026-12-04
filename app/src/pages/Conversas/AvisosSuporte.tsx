@@ -2,8 +2,8 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { ChevronRight, Headset, MessageCircle } from "lucide-react";
 import type { Empresa } from "../../types";
-import type { AvisoSuporte } from "../../utils/avisosSuporte";
-import { formatarTelefoneExibicao, obterDestinatariosCliente } from "../../utils/telefone";
+import { contatoDoAvisoSuporte, type AvisoSuporte } from "../../utils/avisosSuporte";
+import { formatarTelefoneExibicao } from "../../utils/telefone";
 import { diaBrasilia, horaBrasilia } from "./formatacaoChat";
 
 export interface AcoesAvisoSuporte {
@@ -36,7 +36,7 @@ export function AvisoSuporteItem({
 }: ItemProps) {
   const { ocorrencia, empresa } = aviso;
   const id = ocorrencia.id ?? "";
-  const destinatario = obterDestinatariosCliente(empresa)[0];
+  const contato = contatoDoAvisoSuporte(ocorrencia, empresa);
   const contatoPor = ocorrencia.avisoTreinamentoContatoRealizadoPorId;
   const salvando = salvandoId === id;
   return (
@@ -44,8 +44,13 @@ export function AvisoSuporteItem({
       <div className="conversas-aviso-suporte-info">
         <p className="conversas-aviso-suporte-cliente">
           <strong>{empresa.nomeEmpresa}</strong>
-          {destinatario && !compacto && (
-            <span> · {destinatario.nome} ({formatarTelefoneExibicao(destinatario.telefone) || destinatario.telefone})</span>
+          {contato && !compacto && (
+            <span title={contato.origem === "desk" ? "Quem falou com o Suporte, segundo o SSX Desk" : "Contato do cadastro do cliente"}>
+              {" · "}
+              {contato.origem === "desk" ? "Falou com o Suporte: " : ""}
+              {contato.nome}
+              {contato.telefone && ` (${formatarTelefoneExibicao(contato.telefone) || contato.telefone})`}
+            </span>
           )}
         </p>
         {contatoPor && (

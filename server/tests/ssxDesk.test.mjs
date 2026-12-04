@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  conversaElegivel, conversaSomenteAbandono, criarOcorrencia, idOcorrencia, listarConversas, resolverEmpresa, RESUMO_PENDENTE,
+  conversaElegivel, conversaSomenteAbandono, criarOcorrencia, extrairContato, idOcorrencia, listarConversas, resolverEmpresa, RESUMO_PENDENTE,
 } from '../dist/infrastructure/ssxDesk/trainingConversations.js';
 import { SsxDeskSyncService } from '../dist/infrastructure/ssxDesk/SsxDeskSyncService.js';
 
@@ -375,4 +375,43 @@ test('ciclos seguintes não releem ocorrências sem mudança nem clientes fora d
   assert.equal(transactions, 0);
   assert.equal(stats.existentes, 1);
   assert.equal(stats.foraTreinamentoOuPeriodo, 1);
+});
+
+test('contato do Desk: nome e telefone na conversa ou em customer/contact; valores inválidos são descartados', () => {
+  assert.deepEqual(extrairContato({ customerName: ' Maria ', customerPhone: '+55 (11) 99999-8888' }), { nome: 'Maria', telefone: '5511999998888' });
+  assert.deepEqual(extrairContato({ customerName: 'João', customer: { phone: '11988887777' } }), { nome: 'João', telefone: '11988887777' });
+  assert.deepEqual(extrairContato({ customerName: null, contact: { name: 'Ana', phoneNumber: 5562988887777 } }), { nome: 'Ana', telefone: '5562988887777' });
+  assert.deepEqual(extrairContato({ customerName: 'Sem número', customerPhone: '123' }), { nome: 'Sem número', telefone: null });
+  assert.deepEqual(extrairContato({ customerName: 'Pedro', name: 'Empresa' }), { nome: 'Pedro', telefone: null });
+});
+
+test('listagem preserva o telefone do contato enviado pelo Desk', async () => {
+  const [recebida] = await listarConversas('chave', async () => Response.json({
+    data: [{ ...conversa, customerPhone: '(11) 99999-8888' }], meta: { offset: 0, total: 1, hasMore: false },
+  }), async () => {});
+  assert.equal(recebida.customerName, 'Contato');
+  assert.equal(recebida.customerPhone, '11999998888');
+});
+
+test('ocorrência guarda o contato do Desk; importadas antes do telefone são completadas uma única vez', async () => {
+  const db = database();
+  let atual = conversa;
+  let transactions = 0;
+  const run = db.runTransaction;
+  db.runTransaction = callback => { transactions++; return run(callback); };
+  const service = new SsxDeskSyncService(db, 'teste', async () => [atual]);
+  await service.sincronizar();
+  const oc = db.docs.get(`ocorrencias/${idOcorrencia(conversa.id)}`);
+  assert.equal(oc.ssxDesk.customerPhone, undefined);
+  oc.descricao = 'Descrição revisada';
+  atual = { ...conversa, customerName: 'Maria', customerPhone: '5511999998888' };
+  assert.equal((await service.sincronizar()).atualizadas, 1);
+  assert.equal(oc.ssxDesk.customerName, 'Maria');
+  assert.equal(oc.ssxDesk.customerPhone, '5511999998888');
+  assert.equal(oc.descricao, 'Descrição revisada');
+  transactions = 0;
+  assert.equal((await service.sincronizar()).existentes, 1);
+  assert.equal(transactions, 0);
+  const nova = criarOcorrencia({ ...conversa, customerPhone: '5511999998888' }, empresa, 1);
+  assert.equal(nova.ssxDesk.customerPhone, '5511999998888');
 });

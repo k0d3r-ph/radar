@@ -285,6 +285,8 @@ export type Ocorrencia = {
     companyId: string;
     empresaId: string;
     customerName: string;
+    /** Telefone de quem falou com o Suporte, como o Desk enviou (só dígitos). Ausente em importações antigas. */
+    customerPhone?: string;
     startedAt: string;
     finishedAt: string;
     summaryGeneratedAt: string | null;
@@ -348,6 +350,8 @@ export type Ocorrencia = {
   treinamentoNotaMedia?: number | null;
   /** Resultado do CSAT por participante, derivado da nota ("Bom" a partir de 4 estrelas) para preservar os indicadores já existentes. */
   treinamentoResultados?: ("Bom" | "Ruim")[];
+  /** Estrelas (1 a 5) dos resultados lançados no formulário, na mesma posição de {@link treinamentoResultados}; null em resultados antigos, só Bom/Ruim. */
+  treinamentoResultadosNotas?: (number | null)[];
   isRevisao?: boolean;
   retornarEsteira?: boolean;
   /** Marca que esta ocorrência foi a responsável por suspender o cliente temporariamente. */
@@ -355,8 +359,10 @@ export type Ocorrencia = {
   /** Ocorrência Informativa que cancelou o cliente (antes feito pelo cadastro na Home). Definitivo. */
   cancelarCliente?: boolean;
   temaForaEsteira?: boolean;
-  /** Nota CSAT do contato com o Suporte (opcional, só preenchida quando departamento é "Suporte"). */
+  /** Resultado CSAT do contato com o Suporte, derivado de {@link csatSuporteNota} ("Bom" a partir de 4 estrelas); registros antigos só têm este campo. */
   csatSuporte?: "Bom" | "Ruim";
+  /** Nota CSAT do contato com o Suporte, de 1 a 5 estrelas (opcional, só quando o departamento é "Suporte"). */
+  csatSuporteNota?: number;
   /** Marca que, a partir desta ocorrência do tipo Problema, foi aberto um chamado para resolução. */
   chamadoAberto?: boolean;
   /** Descrição do problema que está sendo resolvido pelo chamado (preenchida quando chamadoAberto é true). */
@@ -401,6 +407,8 @@ export type OcorrenciaForm = {
   /** @deprecated Modelo antigo (nota 1 a 5). Não é mais preenchido pelo formulário. */
   treinamentoNotas?: string[];
   treinamentoResultados?: string[];
+  /** Estrelas de cada item de treinamentoResultados; null em resultado antigo (só Bom/Ruim). */
+  treinamentoResultadosNotas?: (number | null)[];
   isRevisao?: boolean;
   createdAt?: string;
   horaCriacao?: string;
@@ -410,6 +418,7 @@ export type OcorrenciaForm = {
   temaForaEsteira?: boolean;
   conclusaoUnilateralCapacitacao?: boolean;
   csatSuporte?: "Bom" | "Ruim" | "";
+  csatSuporteNota?: number | null;
   chamadoAberto?: boolean;
   chamadoDescricao?: string;
   chamadoLink?: string;

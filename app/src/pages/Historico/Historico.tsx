@@ -75,6 +75,12 @@ import { ConfirmarDescarteModal } from "../../components/ConfirmarDescarteModal"
 import { ConfirmarNovoFollowUpModal } from "../../components/ConfirmarNovoFollowUpModal";
 import { MotivoEsperaTreinamentoModal } from "../../components/MotivoEsperaTreinamentoModal";
 import { AvaliacaoCsat } from "../../components/AvaliacaoCsat";
+import { SeletorEstrelasCsat } from "../../components/SeletorEstrelasCsat";
+import {
+  notaCsatValida,
+  notasDosResultados,
+  resultadoDaNota,
+} from "../../utils/csatNotas";
 import {
   bloquearTreinamentoSuspenso,
   exigeClienteAtivoParaTreinamento,
@@ -488,6 +494,7 @@ const EMPTY: OcorrenciaForm = {
   treinamentoSolicitante: "CS",
   treinamentoNotas: [],
   treinamentoResultados: [],
+  treinamentoResultadosNotas: [],
   createdAt: "",
   horaCriacao: "",
   retornarEsteira: false,
@@ -495,6 +502,7 @@ const EMPTY: OcorrenciaForm = {
   cancelarCliente: false,
   temaForaEsteira: false,
   csatSuporte: "",
+  csatSuporteNota: null,
   chamadoAberto: false,
   chamadoDescricao: "",
   chamadoLink: "",
@@ -1041,18 +1049,31 @@ export function Historico() {
     setDataFim(end);
   }, [searchParams]);
 
+  // treinamentoResultadosNotas acompanha treinamentoResultados posição a posição.
+  const notasDoForm = (f: typeof form) =>
+    (f.treinamentoResultados ?? []).map(
+      (_, i) => f.treinamentoResultadosNotas?.[i] ?? null,
+    );
+
   const handleAddResultado = () => {
     setForm((f) => ({
       ...f,
       treinamentoResultados: [...(f.treinamentoResultados ?? []), ""],
+      treinamentoResultadosNotas: [...notasDoForm(f), null],
     }));
   };
 
-  const handleUpdateResultado = (index: number, val: string) => {
+  const handleNotaResultado = (index: number, nota: number) => {
     setForm((f) => {
-      const copy = [...(f.treinamentoResultados ?? [])];
-      copy[index] = val;
-      return { ...f, treinamentoResultados: copy };
+      const resultados = [...(f.treinamentoResultados ?? [])];
+      const notas = notasDoForm(f);
+      resultados[index] = resultadoDaNota(nota);
+      notas[index] = nota;
+      return {
+        ...f,
+        treinamentoResultados: resultados,
+        treinamentoResultadosNotas: notas,
+      };
     });
   };
 
@@ -1062,6 +1083,7 @@ export function Historico() {
       treinamentoResultados: (f.treinamentoResultados ?? []).filter(
         (_, i) => i !== index,
       ),
+      treinamentoResultadosNotas: notasDoForm(f).filter((_, i) => i !== index),
     }));
   };
   const empresaFiltro = searchParams.get("empresa") || "";
@@ -1097,6 +1119,9 @@ export function Historico() {
       ...ultimaReservaCsat,
       treinamentoResultados: ultimaReservaCsat.respostas.map(
         (r) => r.experiencia,
+      ),
+      treinamentoResultadosNotas: ultimaReservaCsat.respostas.map((r) =>
+        notaCsatValida(r.nota) ? r.nota : null,
       ),
     });
   }
@@ -1852,12 +1877,16 @@ export function Historico() {
         ? o.treinamentoNotas.map(String)
         : [],
       treinamentoResultados: o.treinamentoResultados ?? [],
+      treinamentoResultadosNotas: notasDosResultados(o),
       createdAt: dataCriacaoFormatada,
       horaCriacao: horaCriacaoFormatada,
       retornarEsteira: o.retornarEsteira ?? false,
       suspenderCliente: o.suspenderCliente ?? false,
       cancelarCliente: o.cancelarCliente ?? false,
       csatSuporte: o.csatSuporte ?? "",
+      csatSuporteNota: notaCsatValida(o.csatSuporteNota)
+        ? o.csatSuporteNota
+        : null,
       chamadoAberto: o.chamadoAberto ?? false,
       chamadoDescricao: o.chamadoDescricao ?? "",
       chamadoLink: o.chamadoLink ?? "",
@@ -2087,7 +2116,7 @@ export function Historico() {
       );
       if (hasInvalidResultado) {
         toast.error(
-          "Selecione 'Bom' ou 'Ruim' para cada resultado de CSAT adicionado.",
+          "Selecione de 1 a 5 estrelas em cada resultado de CSAT adicionado.",
         );
         return;
       }
@@ -2176,10 +2205,22 @@ export function Historico() {
     const computedMedia: number | null =
       ocorrenciaOriginal?.treinamentoNotaMedia ?? null;
     const validNotas: number[] = ocorrenciaOriginal?.treinamentoNotas ?? [];
-    // Dado atual (modelo Bom/Ruim)
-    const validResultados = (form.treinamentoResultados ?? []).filter(
-      (r): r is "Bom" | "Ruim" => r === "Bom" || r === "Ruim",
+    // Bom/Ruim continua sendo gravado (derivado das estrelas) para os indicadores existentes.
+    const notasForm = notasDoForm(form);
+    const resultadosComNota = (form.treinamentoResultados ?? [])
+      .map((resultado, i) => ({ resultado, nota: notasForm[i] }))
+      .filter(
+        (item): item is { resultado: "Bom" | "Ruim"; nota: number | null } =>
+          item.resultado === "Bom" || item.resultado === "Ruim",
+      );
+    const validResultados = resultadosComNota.map((item) => item.resultado);
+    const notasResultados = resultadosComNota.map((item) =>
+      notaCsatValida(item.nota) ? item.nota : null,
     );
+    const csatSuporteNota =
+      form.departamento === "Suporte" && notaCsatValida(form.csatSuporteNota)
+        ? form.csatSuporteNota
+        : undefined;
 
     // Marca individualmente os temas revisados, inclusive nas agendas mistas.
     const treinamento = prepararTemasTreinamento(
@@ -2317,9 +2358,12 @@ export function Historico() {
       temaForaEsteira:
         form.tipo === "Treinamento" ? temaForaEsteira : undefined,
       csatSuporte:
-        form.departamento === "Suporte" && form.csatSuporte
-          ? form.csatSuporte
-          : undefined,
+        csatSuporteNota !== undefined
+          ? resultadoDaNota(csatSuporteNota)
+          : form.departamento === "Suporte" && form.csatSuporte
+            ? form.csatSuporte
+            : undefined,
+      csatSuporteNota,
       chamadoAberto:
         form.tipo === "Problema" ? (form.chamadoAberto ?? false) : undefined,
       chamadoDescricao:
@@ -2360,6 +2404,9 @@ export function Historico() {
             // Modelo atual (Bom/Ruim)
             treinamentoResultados:
               validResultados.length > 0 ? validResultados : undefined,
+            treinamentoResultadosNotas: notasResultados.some((n) => n !== null)
+              ? notasResultados
+              : undefined,
           }
         : {
             treinamentoDataSolicitacao: undefined,
@@ -2368,6 +2415,7 @@ export function Historico() {
             treinamentoNotas: undefined,
             treinamentoNotaMedia: undefined,
             treinamentoResultados: undefined,
+            treinamentoResultadosNotas: undefined,
             gamificacaoPontoId: undefined,
           }),
     };
@@ -4244,6 +4292,9 @@ Score atual: ${novoScore !== null ? novoScore : "Neutro"}${linhaAjustePercepcao}
                     treinamentoResultados: reserva.respostas.map(
                       (r) => r.experiencia,
                     ),
+                    treinamentoResultadosNotas: reserva.respostas.map((r) =>
+                      notaCsatValida(r.nota) ? r.nota : null,
+                    ),
                   })
                 }
               >
@@ -5180,14 +5231,29 @@ Score atual: ${novoScore !== null ? novoScore : "Neutro"}${linhaAjustePercepcao}
                   selecionada.csatSuporte && (
                     <div>
                       <span>Nota CSAT</span>
-                      <strong
-                        className={`nota-treinamento-tag ${
-                          selecionada.csatSuporte === "Bom"
-                            ? "nota-treinamento-tag--bom"
-                            : "nota-treinamento-tag--ruim"
-                        }`}
-                      >
-                        {selecionada.csatSuporte}
+                      <strong>
+                        <AvaliacaoCsat
+                          nota={selecionada.csatSuporteNota}
+                          experiencia={selecionada.csatSuporte}
+                        />
+                      </strong>
+                    </div>
+                  )}
+
+                {selecionada.origem === "ssx-desk" &&
+                  (selecionada.ssxDesk?.customerName?.trim() ||
+                    selecionada.ssxDesk?.customerPhone) && (
+                    <div>
+                      <span>Contato no SSX Desk</span>
+                      <strong>
+                        {selecionada.ssxDesk.customerName?.trim() ||
+                          "Nome não informado"}
+                        {selecionada.ssxDesk.customerPhone &&
+                          ` · ${
+                            formatarTelefoneExibicao(
+                              selecionada.ssxDesk.customerPhone,
+                            ) || selecionada.ssxDesk.customerPhone
+                          }`}
                       </strong>
                     </div>
                   )}
@@ -5366,20 +5432,31 @@ Score atual: ${novoScore !== null ? novoScore : "Neutro"}${linhaAjustePercepcao}
                         <div className="hist-detail-training-notes-wrapper">
                           <span>Resultado do CSAT</span>
                           <div className="hist-detail-training-notes-list">
-                            {selecionada.treinamentoResultados.map(
-                              (resultado, idx) => (
-                                <span
-                                  key={idx}
-                                  className={`nota-treinamento-tag ${
-                                    resultado === "Bom"
-                                      ? "nota-treinamento-tag--bom"
-                                      : "nota-treinamento-tag--ruim"
-                                  }`}
-                                >
-                                  {resultado}
-                                </span>
-                              ),
-                            )}
+                            {(() => {
+                              const notas = notasDosResultados(selecionada);
+                              return selecionada.treinamentoResultados.map(
+                                (resultado, idx) =>
+                                  notas[idx] !== null ? (
+                                    <span key={idx} className="nota-treinamento-tag">
+                                      <AvaliacaoCsat
+                                        nota={notas[idx] ?? undefined}
+                                        experiencia={resultado}
+                                      />
+                                    </span>
+                                  ) : (
+                                    <span
+                                      key={idx}
+                                      className={`nota-treinamento-tag ${
+                                        resultado === "Bom"
+                                          ? "nota-treinamento-tag--bom"
+                                          : "nota-treinamento-tag--ruim"
+                                      }`}
+                                    >
+                                      {resultado}
+                                    </span>
+                                  ),
+                              );
+                            })()}
                           </div>
                         </div>
                       )}
@@ -6298,20 +6375,41 @@ Score atual: ${novoScore !== null ? novoScore : "Neutro"}${linhaAjustePercepcao}
 
             {form.departamento === "Suporte" && (
               <div className="hist-campo">
-                <label>Nota CSAT (Opcional)</label>
-                <select
-                  value={form.csatSuporte ?? ""}
-                  onChange={(e) =>
-                    setForm({
-                      ...form,
-                      csatSuporte: e.target.value as "Bom" | "Ruim" | "",
-                    })
-                  }
-                >
-                  <option value="">Não informado</option>
-                  <option value="Bom">Bom</option>
-                  <option value="Ruim">Ruim</option>
-                </select>
+                <span className="hist-campo-rotulo">Nota CSAT (Opcional)</span>
+                <div className="csat-estrelas-campo">
+                  <SeletorEstrelasCsat
+                    nota={form.csatSuporteNota ?? null}
+                    rotulo="Nota CSAT do contato com o Suporte, de 1 a 5 estrelas"
+                    onChange={(nota) =>
+                      setForm((f) => ({
+                        ...f,
+                        csatSuporteNota: nota,
+                        csatSuporte: resultadoDaNota(nota),
+                      }))
+                    }
+                  />
+                  {(form.csatSuporteNota || form.csatSuporte) && (
+                    <button
+                      type="button"
+                      className="csat-estrelas-limpar"
+                      onClick={() =>
+                        setForm((f) => ({
+                          ...f,
+                          csatSuporteNota: null,
+                          csatSuporte: "",
+                        }))
+                      }
+                    >
+                      Limpar
+                    </button>
+                  )}
+                </div>
+                {!form.csatSuporteNota && form.csatSuporte && (
+                  <span className="csat-estrelas-legado">
+                    Registrada antes das estrelas como "{form.csatSuporte}".
+                    Escolha as estrelas para atualizar.
+                  </span>
+                )}
               </div>
             )}
 
@@ -7002,21 +7100,20 @@ Score atual: ${novoScore !== null ? novoScore : "Neutro"}${linhaAjustePercepcao}
                       CSAT).
                     </span>
                   ) : (
-                    <div className="training-notes-list">
+                    <div className="training-notes-list training-notes-list--estrelas">
                       {form.treinamentoResultados.map((resultado, idx) => (
                         <div key={idx} className="training-note-item">
-                          <select
-                            value={resultado}
-                            onChange={(e) =>
-                              handleUpdateResultado(idx, e.target.value)
-                            }
-                            required
-                            className="training-note-input"
-                          >
-                            <option value="">Selecione...</option>
-                            <option value="Bom">Bom</option>
-                            <option value="Ruim">Ruim</option>
-                          </select>
+                          <SeletorEstrelasCsat
+                            nota={form.treinamentoResultadosNotas?.[idx] ?? null}
+                            rotulo={`Nota CSAT do resultado ${idx + 1}, de 1 a 5 estrelas`}
+                            onChange={(nota) => handleNotaResultado(idx, nota)}
+                          />
+                          {!form.treinamentoResultadosNotas?.[idx] &&
+                            (resultado === "Bom" || resultado === "Ruim") && (
+                              <span className="csat-estrelas-legado">
+                                Registrado como "{resultado}"
+                              </span>
+                            )}
                           <button
                             type="button"
                             onClick={() => handleRemoveResultado(idx)}

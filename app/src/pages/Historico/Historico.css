@@ -3155,3 +3155,47 @@ body:not(.dark-theme) .hist-ia-copy-btn {
   font-size: 0.85rem;
   line-height: 1.4;
 }
+
+/* Nota CSAT em estrelas (Suporte e resultados do Treinamento). */
+.hist-campo-rotulo {
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: #374060;
+}
+
+body.dark-theme .hist-campo-rotulo {
+  color: #cbd5e1;
+}
+
+.csat-estrelas-campo {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.csat-estrelas-limpar {
+  background: none;
+  border: none;
+  padding: 2px 4px;
+  font-size: 0.8rem;
+  color: #64748b;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.csat-estrelas-legado {
+  font-size: 0.78rem;
+  color: #8a96b0;
+  font-style: italic;
+}
+
+.training-notes-list.training-notes-list--estrelas {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.training-notes-list--estrelas .training-note-item {
+  flex-wrap: wrap;
+}

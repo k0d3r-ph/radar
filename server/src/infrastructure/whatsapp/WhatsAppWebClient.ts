@@ -882,8 +882,10 @@ export class WhatsAppWebClient implements IWhatsAppService, IWhatsAppChat {
     let enviada: any;
     try {
       enviada = await this.client.sendMessage(conversaId, media, {
-        caption: legenda || undefined,
+        // Mensagem de voz não aceita legenda no WhatsApp.
+        caption: anexo.modo === 'voz' ? undefined : legenda || undefined,
         sendMediaAsDocument: anexo.modo === 'documento',
+        sendAudioAsVoice: anexo.modo === 'voz',
         quotedMessageId: opcoes.citadaId,
         waitUntilMsgSent: true,
       });

@@ -1195,6 +1195,127 @@ button.conversas-citacao:hover {
   height: 28px;
 }
 
+/* Prévia do anexo: imagem/vídeo à esquerda, nome e ações à direita. */
+.conversas-anexo.com-previa {
+  align-items: flex-start;
+  padding: 8px;
+}
+
+.conversas-anexo-previa {
+  flex-shrink: 0;
+  display: block;
+  width: auto;
+  max-width: min(260px, 45%);
+  max-height: 180px;
+  border-radius: 8px;
+  background: #0f172a;
+  object-fit: contain;
+}
+
+.conversas-anexo-info {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.conversas-anexo-cabecalho {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.conversas-anexo-audio {
+  width: 100%;
+  max-width: 360px;
+  height: 36px;
+}
+
+.conversas-anexo-dica {
+  color: #93c5fd;
+  font-size: 0.78rem;
+}
+
+/* Gravação de voz em andamento. */
+.conversas-gravacao {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 8px;
+  padding: 6px 8px;
+  border: 1px solid rgba(248, 113, 113, 0.45);
+  border-radius: 10px;
+  background: rgba(220, 38, 38, 0.12);
+  color: #fecaca;
+  font-size: 0.85rem;
+}
+
+.conversas-gravacao-ponto {
+  flex-shrink: 0;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #ef4444;
+  animation: conversas-gravacao-pulso 1.2s ease-in-out infinite;
+}
+
+@keyframes conversas-gravacao-pulso {
+  50% { opacity: 0.3; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .conversas-gravacao-ponto { animation: none; }
+}
+
+.conversas-gravacao-texto {
+  flex: 1;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.conversas-gravacao-parar {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 6px 12px;
+  border: none;
+  border-radius: 8px;
+  background: #dc2626;
+  color: #ffffff;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.conversas-gravacao-parar:hover:not(:disabled) {
+  background: #b91c1c;
+}
+
+.conversas-gravacao-parar:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.conversas-botao-anexar.gravando {
+  border-color: rgba(248, 113, 113, 0.6);
+  color: #f87171;
+}
+
+@media (max-width: 640px) {
+  .conversas-anexo.com-previa {
+    flex-direction: column;
+  }
+
+  .conversas-anexo-previa {
+    max-width: 100%;
+  }
+}
+
 .conversas-envio-erro {
   margin: 0 0 8px;
   color: #f87171;

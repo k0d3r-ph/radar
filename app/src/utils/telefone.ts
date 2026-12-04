@@ -121,3 +121,20 @@ export function formatarTelefoneExibicao(telefone?: string | null): string {
 
   return `+${DDI_BRASIL} (${ddd}) ${prefixo}-${sufixo}`;
 }
+
+/**
+ * Chave para comparar telefones (mesma regra de `chaveTelefone` em
+ * server/src/domain/whatsappChat.ts): no Brasil usa DDD + 8 últimos dígitos, porque o
+ * WhatsApp ainda identifica contas antigas sem o 9. Outros países usam todos os dígitos.
+ */
+export function chaveTelefone(bruto: string | null | undefined): string | null {
+  if (!bruto) return null;
+  let digitos = String(bruto).replace(/\D/g, "").replace(/^0+/, "");
+  if ((digitos.length === 12 || digitos.length === 13) && digitos.startsWith("55")) {
+    digitos = digitos.slice(2);
+  }
+  if (digitos.length === 10 || digitos.length === 11) {
+    return `55${digitos.slice(0, 2)}${digitos.slice(-8)}`;
+  }
+  return digitos.length >= 8 ? `+${digitos}` : null;
+}

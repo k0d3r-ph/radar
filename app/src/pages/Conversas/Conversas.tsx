@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { ArrowLeft, Ban, BellRing, FileText, Forward, Headset, Link2, MessagesSquare, Paperclip, Pencil, RefreshCw, Reply, Search, Send, Smile, SquarePen, Trash2, X } from "lucide-react";
+import { ArrowLeft, Ban, BellRing, Forward, Headset, Link2, MessagesSquare, Mic, Paperclip, Pencil, RefreshCw, Reply, Search, Send, Smile, Square, SquarePen, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "../../context/AuthContext";
 import { ConfirmacaoModal } from "../../components/ConfirmacaoModal";
@@ -24,8 +24,8 @@ import {
 import type { WhatsAppSessionState } from "../../services/whatsapp";
 import { invalidarCacheEmpresas } from "../../services/empresas";
 import type { Empresa } from "../../types";
-import type { AvisoSuporte } from "../../utils/avisosSuporte";
-import { obterDestinatariosCliente } from "../../utils/telefone";
+import { contatoDoAvisoSuporte, type AvisoSuporte } from "../../utils/avisosSuporte";
+import { chaveTelefone } from "../../utils/telefone";
 import {
   autorUltimaMensagem,
   diaBrasilia,
@@ -42,6 +42,7 @@ import {
   telefoneConversa,
   tituloConversa,
   ehConversaDaEquipe,
+  ehSemVinculoDeCliente,
   NOME_EQUIPE,
 } from "./formatacaoChat";
 import { AcoesMensagem, type AcaoMensagem } from "./AcoesMensagem";
@@ -60,6 +61,8 @@ import { PainelPlantao } from "./PainelPlantao";
 import { usePlantao } from "./usePlantao";
 import { MidiaMensagem } from "./MidiaMensagem";
 import { NovaConversaModal } from "./NovaConversaModal";
+import { PreviaAnexo } from "./PreviaAnexo";
+import { formatarDuracaoGravacao, useGravadorAudio } from "./useGravadorAudio";
 import { ReacoesMensagem } from "./ReacoesMensagem";
 import { SeletorEmoji } from "./SeletorEmoji";
 import { posicaoSeletorEmoji, type PosicaoSeletor } from "./emojis";
@@ -141,7 +144,7 @@ export function Conversas() {
   const [enviando, setEnviando] = useState(false);
   const [erroEnvio, setErroEnvio] = useState("");
   /** Arquivo escolhido para enviar, preso à conversa em que foi anexado. */
-  const [anexo, setAnexo] = useState<{ conversaId: string; arquivo: File } | null>(null);
+  const [anexo, setAnexo] = useState<{ conversaId: string; arquivo: File; voz?: boolean } | null>(null);
   const seletorArquivoRef = useRef<HTMLInputElement>(null);
 
   const [sessao, setSessao] = useState<WhatsAppSessionState | null>(null);
@@ -211,6 +214,42 @@ export function Conversas() {
   }, [selecionadaId]);
   const listaMensagensRef = useRef<HTMLDivElement>(null);
   const campoRef = useRef<HTMLTextAreaElement>(null);
+  /** Conversa em que a gravação começou: o áudio fica anexado nela. */
+  const gravacaoConversaRef = useRef<string | null>(null);
+  const gravador = useGravadorAudio(
+    (arquivo) => {
+      const conversaId = gravacaoConversaRef.current;
+      gravacaoConversaRef.current = null;
+      if (!conversaId) return;
+      if (arquivo.size > TAMANHO_MAXIMO_ANEXO) {
+        setErroEnvio("A gravação passou de 16 MB. Grave um áudio mais curto.");
+        return;
+      }
+      setErroEnvio("");
+      setAnexo({ conversaId, arquivo, voz: true });
+    },
+    (mensagem) => {
+      gravacaoConversaRef.current = null;
+      setErroEnvio(mensagem);
+    },
+  );
+  const gravando = gravador.estado !== "parado";
+  const cancelarGravacao = gravador.cancelar;
+
+  // Trocar de conversa no meio da gravação descarta o áudio (não vai para o contato errado).
+  useEffect(() => {
+    if (gravacaoConversaRef.current && gravacaoConversaRef.current !== selecionadaId) {
+      gravacaoConversaRef.current = null;
+      cancelarGravacao();
+    }
+  }, [selecionadaId, cancelarGravacao]);
+
+  function iniciarGravacao() {
+    if (!selecionadaId) return;
+    setErroEnvio("");
+    gravacaoConversaRef.current = selecionadaId;
+    void gravador.iniciar();
+  }
   const estavaNoFimRef = useRef(true);
   const alturaAntesAnterioresRef = useRef<number | null>(null);
   const marcandoLidaRef = useRef(new Set<string>());
@@ -431,6 +470,7 @@ export function Conversas() {
   const whatsappConectado = sessao?.status === "connected";
   const rascunho = selecionadaId ? rascunhos[selecionadaId] ?? "" : "";
   const anexoAtual = anexo && anexo.conversaId === selecionadaId ? anexo.arquivo : null;
+  const anexoEhVoz = !!anexoAtual && anexo?.voz === true;
   const respostaAtual = resposta && resposta.conversaId === selecionadaId ? resposta : null;
   const edicaoAtual = edicao && edicao.mensagem.conversaId === selecionadaId ? edicao : null;
   const selecaoAtual = selecao && selecao.conversaId === selecionadaId ? selecao : null;
@@ -612,8 +652,8 @@ export function Conversas() {
     }
   }
 
-  function escolherAnexo(arquivo: File | undefined) {
-    if (!arquivo || !selecionadaId) return;
+  function escolherAnexo(arquivo: File | undefined, voz = false) {
+    if (!arquivo || !selecionadaId || gravando) return;
     if (arquivo.size === 0) {
       setErroEnvio("O arquivo escolhido está vazio.");
       return;
@@ -623,7 +663,7 @@ export function Conversas() {
       return;
     }
     setErroEnvio("");
-    setAnexo({ conversaId: selecionadaId, arquivo });
+    setAnexo({ conversaId: selecionadaId, arquivo, voz });
     campoRef.current?.focus();
   }
 
@@ -632,9 +672,10 @@ export function Conversas() {
       await salvarEdicao();
       return;
     }
-    if (!selecionadaId || enviando) return;
+    if (!selecionadaId || enviando || gravando) return;
     const texto = rascunho.trim();
     const arquivo = anexoAtual;
+    const voz = anexoEhVoz;
     if (!texto && !arquivo) return;
     const conversaId = selecionadaId;
     const citadaId = respostaAtual?.id;
@@ -644,8 +685,9 @@ export function Conversas() {
       const mensagem = arquivo
         ? await enviarMidiaChat(
           conversaId,
-          { base64: await lerComoBase64(arquivo), mime: arquivo.type || "application/octet-stream", nome: arquivo.name },
-          texto,
+          { base64: await lerComoBase64(arquivo), mime: arquivo.type || "application/octet-stream", nome: arquivo.name, voz },
+          // Mensagem de voz não leva legenda: o texto digitado fica no campo.
+          voz ? "" : texto,
           citadaId,
         )
         : await enviarMensagemChat(conversaId, texto, citadaId);
@@ -654,7 +696,7 @@ export function Conversas() {
         const existente = atual[conversaId] ?? { itens: [], temMais: false };
         return { ...atual, [conversaId]: { ...existente, itens: mesclarMensagens(existente.itens, [mensagem]) } };
       });
-      setRascunhos((atual) => ({ ...atual, [conversaId]: "" }));
+      if (!voz) setRascunhos((atual) => ({ ...atual, [conversaId]: "" }));
       if (arquivo) setAnexo(null);
       if (citadaId) setResposta(null);
     } catch (erro) {
@@ -685,15 +727,19 @@ export function Conversas() {
   }
 
   /**
-   * "Abrir conversa" de um aviso de Suporte: a conversa já existente com o cliente ou uma
-   * nova, com o primeiro telefone do cadastro.
+   * "Abrir conversa" de um aviso de Suporte: prioriza quem falou com o Suporte (número vindo
+   * do SSX Desk); sem ele, a conversa já existente com o cliente ou o primeiro telefone do cadastro.
    */
   function conversaDoAviso(aviso: AvisoSuporte<Empresa>) {
-    const existente = conversas?.find((c) => c.vinculos.some((v) => v.empresaId === aviso.empresa.id));
+    const destinatario = contatoDoAvisoSuporte(aviso.ocorrencia, aviso.empresa);
+    const chaveDesk =
+      destinatario?.origem === "desk" ? chaveTelefone(destinatario.telefone) : null;
+    const existente = chaveDesk
+      ? conversas?.find((c) => chaveTelefone(c.telefone) === chaveDesk)
+      : conversas?.find((c) => c.vinculos.some((v) => v.empresaId === aviso.empresa.id));
     if (existente) return { abrir: () => abrirConversa(existente.id), motivo: null };
-    const destinatario = obterDestinatariosCliente(aviso.empresa)[0];
     const nada = () => undefined;
-    if (!destinatario) return { abrir: nada, motivo: "O cliente não tem telefone no cadastro." };
+    if (!destinatario?.telefone) return { abrir: nada, motivo: "O cliente não tem telefone no cadastro." };
     if (!whatsappConectado) return { abrir: nada, motivo: "WhatsApp desconectado: reconecte para chamar o cliente." };
     return {
       abrir: async () => {
@@ -739,7 +785,7 @@ export function Conversas() {
 
   const contagens = useMemo(() => ({
     naoLidas: (conversas ?? []).filter((c) => c.naoLidas > 0).length,
-    semVinculo: (conversas ?? []).filter((c) => c.vinculos.length === 0).length,
+    semVinculo: (conversas ?? []).filter(ehSemVinculoDeCliente).length,
   }), [conversas]);
 
   const conversasVisiveis = useMemo(() => {
@@ -747,7 +793,7 @@ export function Conversas() {
     const digitos = busca.replace(/\D/g, "");
     return (conversas ?? []).filter((c) => {
       if (filtro === "naoLidas" && c.naoLidas === 0) return false;
-      if (filtro === "semVinculo" && c.vinculos.length > 0) return false;
+      if (filtro === "semVinculo" && !ehSemVinculoDeCliente(c)) return false;
       if (!termo) return true;
       const textos = [tituloConversa(c), c.nomePersonalizado ?? "", c.usuarioRadar?.nome ?? "", c.nomeContato ?? "", ...c.vinculos.map((v) => v.nomeEmpresa)];
       if (textos.some((t) => normalizarBusca(t).includes(termo))) return true;
@@ -1256,19 +1302,41 @@ export function Conversas() {
                 );
               })()}
               {anexoAtual && (
-                <div className="conversas-anexo">
-                  <FileText size={16} aria-hidden="true" />
-                  <span className="conversas-anexo-nome">{anexoAtual.name}</span>
-                  <span className="conversas-anexo-tamanho">{formatarTamanho(anexoAtual.size)}</span>
+                <PreviaAnexo
+                  arquivo={anexoAtual}
+                  voz={anexoEhVoz}
+                  tamanho={formatarTamanho(anexoAtual.size)}
+                  desabilitado={enviando}
+                  onRemover={() => setAnexo(null)}
+                />
+              )}
+              {gravando && (
+                <div className="conversas-gravacao" role="status" aria-live="polite">
                   <button
                     type="button"
-                    className="conversas-botao-icone conversas-anexo-remover"
-                    onClick={() => setAnexo(null)}
-                    disabled={enviando}
-                    aria-label={`Remover o anexo ${anexoAtual.name}`}
-                    title="Remover anexo"
+                    className="conversas-botao-icone conversas-gravacao-cancelar"
+                    onClick={() => {
+                      gravacaoConversaRef.current = null;
+                      gravador.cancelar();
+                    }}
+                    aria-label="Cancelar a gravação"
+                    title="Cancelar gravação"
                   >
-                    <X size={14} aria-hidden="true" />
+                    <Trash2 size={16} aria-hidden="true" />
+                  </button>
+                  <span className="conversas-gravacao-ponto" aria-hidden="true" />
+                  <span className="conversas-gravacao-texto">
+                    {gravador.estado === "pedindo"
+                      ? "Aguardando permissão do microfone…"
+                      : `Gravando ${formatarDuracaoGravacao(gravador.segundos)}`}
+                  </span>
+                  <button
+                    type="button"
+                    className="conversas-gravacao-parar"
+                    onClick={gravador.parar}
+                    disabled={gravador.estado !== "gravando"}
+                  >
+                    <Square size={14} aria-hidden="true" /> Parar e ouvir
                   </button>
                 </div>
               )}
@@ -1286,7 +1354,7 @@ export function Conversas() {
                   type="button"
                   className="conversas-botao-anexar"
                   onClick={() => seletorArquivoRef.current?.click()}
-                  disabled={!whatsappConectado || enviando || !conversaSelecionada || !!edicaoAtual}
+                  disabled={!whatsappConectado || enviando || !conversaSelecionada || !!edicaoAtual || gravando}
                   aria-label="Anexar arquivo (imagem, vídeo, áudio ou documento, até 16 MB)"
                   title="Anexar arquivo (até 16 MB)"
                 >
@@ -1311,6 +1379,16 @@ export function Conversas() {
                 >
                   <Smile size={18} aria-hidden="true" />
                 </button>
+                <button
+                  type="button"
+                  className={`conversas-botao-anexar${gravando ? " gravando" : ""}`}
+                  onClick={iniciarGravacao}
+                  disabled={!whatsappConectado || enviando || !conversaSelecionada || !!edicaoAtual || !!anexoAtual || gravando}
+                  aria-label="Gravar mensagem de voz"
+                  title={anexoAtual ? "Envie ou remova o anexo antes de gravar" : "Gravar áudio"}
+                >
+                  <Mic size={18} aria-hidden="true" />
+                </button>
                 <textarea
                   ref={campoRef}
                   className="conversas-envio-campo"
@@ -1320,6 +1398,8 @@ export function Conversas() {
                       ? "Envio indisponível: WhatsApp desconectado"
                       : edicaoAtual
                         ? "Novo texto da mensagem (Enter salva, Esc cancela)"
+                        : anexoEhVoz
+                        ? "Mensagem de voz pronta: Enter envia (sem legenda)"
                         : anexoAtual
                         ? "Legenda (opcional). Enter envia o arquivo"
                         : "Digite a mensagem ou cole um print (Enter envia, Shift+Enter quebra a linha)"
@@ -1359,11 +1439,11 @@ export function Conversas() {
                   type="submit"
                   className="conversas-botao-enviar"
                   disabled={
-                    !whatsappConectado || enviando || !conversaSelecionada ||
+                    !whatsappConectado || enviando || !conversaSelecionada || gravando ||
                     (edicaoAtual ? !edicaoAtual.texto.trim() : !rascunho.trim() && !anexoAtual)
                   }
                   aria-label={
-                    enviando ? "Enviando" : edicaoAtual ? "Salvar edição" : anexoAtual ? "Enviar arquivo" : "Enviar mensagem"
+                    enviando ? "Enviando" : edicaoAtual ? "Salvar edição" : anexoEhVoz ? "Enviar mensagem de voz" : anexoAtual ? "Enviar arquivo" : "Enviar mensagem"
                   }
                   title={edicaoAtual ? "Salvar edição" : "Enviar"}
                 >

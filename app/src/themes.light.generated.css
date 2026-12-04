@@ -814,6 +814,20 @@ body.light-theme .select-customizado-vazio {
     color: #64748b
 }
 
+/* ── components/SeletorEstrelasCsat.css ── */
+body.light-theme .seletor-estrelas-csat .seletor-estrelas-csat-opcao {
+    color: #a7610e
+}
+body.light-theme .seletor-estrelas-csat-opcao svg {
+    color: #a7610e
+}
+body.light-theme .seletor-estrelas-csat-opcao:has(input:focus-visible) {
+    outline: 2px solid #60a5fa
+}
+body.light-theme .seletor-estrelas-csat-valor {
+    color: #475569
+}
+
 /* ── components/StatusFarol.css ── */
 body.light-theme .farol-verde {
     background: #15803d
@@ -1255,6 +1269,31 @@ body.light-theme .conversas-anexo {
 }
 body.light-theme .conversas-anexo-tamanho {
     color: #1271db
+}
+body.light-theme .conversas-anexo-previa {
+    background: #f8fafc
+}
+body.light-theme .conversas-anexo-dica {
+    color: #1271db
+}
+body.light-theme .conversas-gravacao {
+    border: 1px solid rgba(248, 113, 113, 0.45);
+    background: rgba(220, 38, 38, 0.12);
+    color: #e91313
+}
+body.light-theme .conversas-gravacao-ponto {
+    background: #ef4444
+}
+body.light-theme .conversas-gravacao-parar {
+    background: #dc2626;
+    color: #ffffff
+}
+body.light-theme .conversas-gravacao-parar:hover:not(:disabled) {
+    background: #b91c1c
+}
+body.light-theme .conversas-botao-anexar.gravando {
+    border-color: rgba(248, 113, 113, 0.6);
+    color: #e61313
 }
 body.light-theme .conversas-envio-erro {
     color: #e61313
@@ -3950,6 +3989,15 @@ body.light-theme .hist-aviso-validacao {
     border: 1px solid rgba(99, 102, 241, 0.4);
     background: rgba(99, 102, 241, 0.12);
     color: #4668f0
+}
+body.light-theme .hist-campo-rotulo {
+    color: #374060
+}
+body.light-theme .csat-estrelas-limpar {
+    color: #64748b
+}
+body.light-theme .csat-estrelas-legado {
+    color: #475569
 }
 
 /* ── pages/Home/Home.css ── */

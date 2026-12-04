@@ -197,6 +197,8 @@ export interface AnexoChat {
   base64: string;
   mime: string;
   nome: string;
+  /** Gravação feita na tela: o servidor converte e envia como mensagem de voz (sem legenda). */
+  voz?: boolean;
 }
 
 export async function enviarMidiaChat(

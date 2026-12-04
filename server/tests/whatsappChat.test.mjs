@@ -122,6 +122,8 @@ test('anexo: limite de 16 MB, prefixo data: aceito, nome sem caminho e modo de e
   assert.equal(validarAnexoEnvio({ base64: 'AAAA', mime: 'video/mp4', nome: 'v.mp4' }).modo, 'video');
   assert.equal(validarAnexoEnvio({ base64: 'AAAA', mime: 'audio/ogg; codecs=opus', nome: 'a.ogg' }).modo, 'documento');
   assert.equal(validarAnexoEnvio({ base64: 'AAAA', mime: 'application/pdf', nome: 'nota.pdf' }).modo, 'documento');
+  assert.equal(validarAnexoEnvio({ base64: 'AAAA', mime: 'audio/webm;codecs=opus', nome: 'gravacao.webm', voz: true }).modo, 'voz');
+  assert.throws(() => validarAnexoEnvio({ base64: 'AAAA', mime: 'image/png', nome: 'x.png', voz: true }), (e) => e.status === 400);
   assert.equal(validarAnexoEnvio({ base64: 'AAAA', mime: 'application/pdf', nome: '' }).nome, 'arquivo.pdf');
   assert.throws(() => validarAnexoEnvio({ base64: '' }), (e) => e.status === 400);
   assert.throws(() => validarAnexoEnvio({ base64: 'não é base64!' }), (e) => e.status === 400);
@@ -248,7 +250,7 @@ function whatsappFalso() {
     async enviarMidia(conversaId, anexo, legenda) {
       falso.enviados.push({ conversaId, texto: legenda, arquivo: anexo.nome, modo: anexo.modo });
       return mensagem({
-        conversaId, deMim: true, texto: legenda, nomeContato: null, tipo: anexo.modo,
+        conversaId, deMim: true, texto: legenda, nomeContato: null, tipo: anexo.modo === 'voz' ? 'audio' : anexo.modo,
         midia: { mime: anexo.mime, nome: anexo.nome, tamanho: anexo.tamanho },
       });
     },
@@ -1165,4 +1167,44 @@ test('resumo: resposta sem JSON vira o resumo, sem sugestão; validações de en
   await assert.rejects(chat.resumirAtendimento(CLIENTE, 'abc', {}), { status: 400 });
   await assert.rejects(chat.resumirAtendimento(CLIENTE, ['nao-existe'], {}), { status: 404 });
   await assert.rejects(criarChatComIa(null).chat.resumirAtendimento(CLIENTE, ids, {}), { status: 503 });
+});
+
+test('gravação de voz é convertida, sai como mensagem de voz sem legenda e guarda o OGG', async () => {
+  const whatsapp = whatsappFalso();
+  const conversoes = [];
+  const conversor = { async paraVoz(audio, mime) { conversoes.push({ tamanho: audio.length, mime }); return Buffer.from('OggS-voz'); } };
+  const chat = new ChatWhatsApp(repositorio, whatsapp, indiceFixo, new ArmazenamentoMidiaDisco(pastaMidia), { intervaloFotosMs: 0 }, null, conversor);
+  await chat.registrar(mensagem(), { contarNaoLida: true });
+  const enviada = await chat.enviarMidia(
+    CLIENTE, { base64: Buffer.from('webm!').toString('base64'), mime: 'audio/webm;codecs=opus', nome: 'gravacao.webm', voz: true },
+    'legenda ignorada', { uid: 'u1', nome: 'Pedro Henrique' },
+  );
+  assert.deepEqual(conversoes, [{ tamanho: 5, mime: 'audio/webm' }]);
+  assert.deepEqual(whatsapp.enviados.at(-1), { conversaId: CLIENTE, texto: '*Pedro Henrique:*', arquivo: 'audio.ogg', modo: 'voz' });
+  assert.equal(enviada.midia.mime, 'audio/ogg; codecs=opus');
+  assert.equal((await chat.obterArquivo(enviada.id)).dados.toString(), 'OggS-voz');
+
+  // Sem conversor configurado, recusa com aviso e não envia nada.
+  const { chat: semConversor, whatsapp: outro } = criarChat();
+  await semConversor.registrar(mensagem(), { contarNaoLida: true });
+  await assert.rejects(
+    semConversor.enviarMidia(CLIENTE, { base64: 'AAAA', mime: 'audio/webm', nome: 'g.webm', voz: true }, '', { uid: 'u1', nome: null }),
+    (e) => e.status === 503,
+  );
+  assert.equal(outro.enviados.length, 0);
+});
+
+test('ffmpeg converte uma gravação WebM em OGG/Opus mono', async (t) => {
+  const { spawnSync } = await import('node:child_process');
+  const { ConversorAudioFfmpeg } = await import('../dist/infrastructure/whatsapp/ConversorAudioFfmpeg.js');
+  const ffmpeg = process.env.FFMPEG_PATH || 'ffmpeg';
+  // Gera 1 s de tom em WebM/Opus, como o Chrome grava.
+  const gerado = spawnSync(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=1',
+    '-c:a', 'libopus', '-f', 'webm', 'pipe:1'], { maxBuffer: 10 * 1024 * 1024 });
+  if (gerado.error || gerado.status !== 0) { t.skip('ffmpeg indisponível nesta máquina'); return; }
+  const ogg = await new ConversorAudioFfmpeg(ffmpeg).paraVoz(gerado.stdout, 'audio/webm');
+  assert.equal(ogg.subarray(0, 4).toString(), 'OggS');
+  assert.ok(ogg.includes(Buffer.from('OpusHead')));
+  await assert.rejects(new ConversorAudioFfmpeg(ffmpeg).paraVoz(Buffer.from('não é áudio'), 'audio/webm'), (e) => e.status === 400);
+  await assert.rejects(new ConversorAudioFfmpeg('ffmpeg-inexistente-radar').paraVoz(gerado.stdout, 'audio/webm'), (e) => e.status === 503);
 });

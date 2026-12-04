@@ -18,6 +18,7 @@ import { WhatsAppChatRepository } from '../postgres/WhatsAppChatRepository.js';
 import { IndiceClientesBanco } from '../whatsapp/IndiceClientesBanco.js';
 import { ArmazenamentoMidiaDisco } from '../whatsapp/ArmazenamentoMidiaDisco.js';
 import { IaChatGemini } from '../ia/IaChatGemini.js';
+import { ConversorAudioFfmpeg } from '../whatsapp/ConversorAudioFfmpeg.js';
 import { banco as bancoDocumentos, poolPostgres } from '../postgres/bancoDados.js';
 
 /**
@@ -61,6 +62,8 @@ async function bootstrap() {
       { somenteClientes: config.whatsappChatSomenteClientes },
       // Transcrição de áudios e resumo de atendimentos; sem a chave, as rotas avisam a tela.
       config.geminiApiKey ? new IaChatGemini() : null,
+      // Gravações de voz da tela viram OGG/Opus (mensagem de voz do WhatsApp).
+      new ConversorAudioFfmpeg(),
     );
     chat.iniciar();
     chatController = new ChatWhatsAppController(

@@ -73,14 +73,16 @@ import {
   formatarTelefoneExibicao,
   normalizarContatoCliente,
   obterTelefonesContato,
-  obterDestinatariosCliente,
 } from "../../utils/telefone";
 import { listarUsuarios, type UsuarioDocument } from "../../services/auth";
 import {
   marcarAvisoSuporteContatado as gravarAvisoSuporteContatado,
   marcarAvisoSuporteContatoRealizado as gravarAvisoSuporteContatoRealizado,
 } from "../../services/avisosSuporte";
-import { filtrarAvisosSuporte } from "../../utils/avisosSuporte";
+import {
+  contatoDoAvisoSuporte,
+  filtrarAvisosSuporte,
+} from "../../utils/avisosSuporte";
 import { toast } from "sonner";
 import {
   obterDestinatariosGestao,
@@ -2838,7 +2840,10 @@ export default function Home() {
             {avisosSuporteAbertos && (
               <ul className="avisos-suporte-lista">
                 {avisosSuporte.map(({ ocorrencia, empresa }) => {
-                  const destinatario = obterDestinatariosCliente(empresa)[0];
+                  const destinatario = contatoDoAvisoSuporte(
+                    ocorrencia,
+                    empresa,
+                  );
                   const finalizadoEm = ocorrencia.ssxDesk?.finishedAt
                     ? new Date(ocorrencia.ssxDesk.finishedAt)
                     : null;
@@ -2855,10 +2860,22 @@ export default function Home() {
                       <div className="aviso-suporte-info">
                         <strong>{empresa.nomeEmpresa}</strong>
                         {destinatario && (
-                          <span className="aviso-suporte-contato">
+                          <span
+                            className="aviso-suporte-contato"
+                            title={
+                              destinatario.origem === "desk"
+                                ? "Quem falou com o Suporte, segundo o SSX Desk"
+                                : "Contato do cadastro do cliente"
+                            }
+                          >
                             {" "}
-                            — {destinatario.nome} (
-                            {formatarTelefoneExibicao(destinatario.telefone)})
+                            —{" "}
+                            {destinatario.origem === "desk"
+                              ? "Falou com o Suporte: "
+                              : ""}
+                            {destinatario.nome}
+                            {destinatario.telefone &&
+                              ` (${formatarTelefoneExibicao(destinatario.telefone)})`}
                           </span>
                         )}
                         {ocorrencia.avisoTreinamentoContatoRealizadoPorId && (

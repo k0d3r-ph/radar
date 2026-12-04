@@ -121,6 +121,14 @@ export function ehConversaDaEquipe(conversa: ConversaChat): boolean {
 }
 
 /**
+ * Filtro "Sem vínculo": número que ainda precisa ser vinculado a um cliente. Usuários do
+ * Radar (equipe Systemsat) não entram, porque não são clientes a vincular.
+ */
+export function ehSemVinculoDeCliente(conversa: ConversaChat): boolean {
+  return conversa.vinculos.length === 0 && !ehConversaDaEquipe(conversa);
+}
+
+/**
  * Linha secundária: empresa vinculada (com "+N" se o telefone estiver em mais de um cliente)
  * ou "Systemsat" quando o telefone é de um usuário do Radar.
  */

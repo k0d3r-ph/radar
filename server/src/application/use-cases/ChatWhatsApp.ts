@@ -1,4 +1,5 @@
 import type { ArmazenamentoMidiaChat, FotoPerfilGuardada } from '../../domain/interfaces/ArmazenamentoMidiaChat.js';
+import type { ConversorAudioVoz } from '../../domain/interfaces/ConversorAudioVoz.js';
 import type {
   ConfirmacaoMensagemWhatsApp,
   EdicaoMensagemWhatsApp,
@@ -19,6 +20,7 @@ import {
   DIAS_GUARDA_MIDIA,
   ErroChatWhatsApp,
   TAMANHO_MAXIMO_MENSAGEM_CHAT,
+  TAMANHO_MAXIMO_MIDIA_ENVIO,
   TAMANHO_MAXIMO_MIDIA_RECEBIDA,
   VALIDADE_FOTO_PERFIL_MS,
   assinarMensagem,
@@ -31,6 +33,7 @@ import {
   validarTextoEnvio,
   tipoImagemFotoPerfil,
   verificarAcaoDoAutor,
+  type AnexoEnvio,
   type IndiceTelefonesClientes,
   type UsuarioRadarChat,
   type MensagemChatWhatsApp,
@@ -188,6 +191,8 @@ export class ChatWhatsApp {
     private readonly armazenamento: ArmazenamentoMidiaChat,
     private readonly opcoes: OpcoesChatWhatsApp,
     private readonly ia: IaChat | null = null,
+    /** Sem conversor, a gravação de voz é recusada com aviso (o resto do chat funciona). */
+    private readonly conversorVoz: ConversorAudioVoz | null = null,
   ) {}
 
   /** Transcrições em andamento: dois cliques (ou duas telas) no mesmo áudio usam a mesma chamada. */
@@ -776,6 +781,18 @@ export class ChatWhatsApp {
     return resultado.mensagem;
   }
 
+  private async converterVoz(anexo: AnexoEnvio): Promise<AnexoEnvio> {
+    if (!this.conversorVoz) {
+      throw new ErroChatWhatsApp(503, 'O envio de áudio não está disponível neste servidor (falta o conversor de áudio). Avise o administrador.');
+    }
+    const ogg = await this.conversorVoz.paraVoz(Buffer.from(anexo.base64, 'base64'), anexo.mime);
+    if (ogg.length === 0) throw new ErroChatWhatsApp(400, 'A gravação ficou vazia. Grave de novo.');
+    if (ogg.length > TAMANHO_MAXIMO_MIDIA_ENVIO) {
+      throw new ErroChatWhatsApp(413, 'A gravação passou de 16 MB. Grave um áudio mais curto.');
+    }
+    return { base64: ogg.toString('base64'), mime: 'audio/ogg; codecs=opus', nome: 'audio.ogg', tamanho: ogg.length, modo: 'voz' };
+  }
+
   /** Envia um arquivo (com legenda opcional) e guarda a cópia para exibir no Radar. */
   async enviarMidia(
     conversaId: string,
@@ -784,14 +801,16 @@ export class ChatWhatsApp {
     autor: AutorEnvioChat,
     citadaId?: unknown,
   ): Promise<MensagemChatRegistro> {
-    const anexo = validarAnexoEnvio(arquivo);
-    const textoLegenda = typeof legenda === 'string' ? legenda.trim() : '';
+    let anexo = validarAnexoEnvio(arquivo);
+    // Mensagem de voz não tem legenda no WhatsApp.
+    const textoLegenda = anexo.modo === 'voz' ? '' : typeof legenda === 'string' ? legenda.trim() : '';
     if (textoLegenda.length > TAMANHO_MAXIMO_MENSAGEM_CHAT) {
       throw new ErroChatWhatsApp(400, `A legenda passou de ${TAMANHO_MAXIMO_MENSAGEM_CHAT} caracteres. Divida em partes menores.`);
     }
     await this.conversaExistente(conversaId);
     const citada = await this.mensagemCitada(conversaId, citadaId);
     this.exigirConectado();
+    if (anexo.modo === 'voz') anexo = await this.converterVoz(anexo);
     const opcoesEnvio: OpcoesEnvioWhatsApp = citada ? { citadaId: citada.id } : {};
     const enviada = this.comCitacao(
       await this.whatsapp.enviarMidia(conversaId, anexo, assinarMensagem(autor.nome, textoLegenda), opcoesEnvio),

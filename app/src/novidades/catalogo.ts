@@ -1,0 +1,253 @@
+/**
+ * Histórico de atualizações do Radar, exibido no pop-up de Novidades (ao entrar) e na tela
+ * /novidades. Para publicar uma mudança, acrescente uma entrada NO TOPO da lista:
+ *
+ * - `id`: `AAAA-MM-DD-NN`, com NN crescente no mesmo dia (a mais nova tem o maior número).
+ *   É a chave do "já vi": nunca reaproveite nem altere o id de uma entrada publicada.
+ * - `perfis`: quem vê a novidade (omitido = todos). Use os mesmos perfis que acessam a tela.
+ * - Texto para quem usa o sistema: o que mudou e como usar, sem termos técnicos.
+ */
+
+export type TipoNovidade = "novidade" | "melhoria" | "correcao";
+
+export type PerfilNovidade = "master" | "treinador" | "cs" | "suporte" | "painel";
+
+export interface Novidade {
+  id: string;
+  /** Dia da publicação, `AAAA-MM-DD`. */
+  data: string;
+  area: string;
+  tipo: TipoNovidade;
+  titulo: string;
+  descricao: string;
+  perfis?: PerfilNovidade[];
+}
+
+const GESTORES: PerfilNovidade[] = ["master", "treinador"];
+const EQUIPE: PerfilNovidade[] = ["master", "treinador", "cs", "suporte"];
+
+export const NOVIDADES: Novidade[] = [
+  {
+    id: "2026-12-04-07",
+    data: "2026-12-04",
+    area: "Sistema",
+    tipo: "novidade",
+    titulo: "Novidades do Radar",
+    descricao:
+      "Ao entrar, este aviso mostra o que mudou desde o seu último acesso. O histórico completo fica em Novidades, no menu lateral, com filtros por área e tipo.",
+  },
+  {
+    id: "2026-12-04-06",
+    data: "2026-12-04",
+    area: "Conversas",
+    tipo: "novidade",
+    titulo: "Materiais para enviar ao cliente",
+    descricao:
+      "O botão Materiais, ao lado do clipe, abre imagens de apoio organizadas por seção (Cadastro, Relatórios, Performance, SSX Mobile e outras). Marque até 10 imagens; elas saem na ordem numerada, e a legenda vai com a primeira. Em Organizar, dá para criar seções, adicionar imagens (ou colar um print), renomear, reordenar, mover e excluir.",
+    perfis: GESTORES,
+  },
+  {
+    id: "2026-12-04-05",
+    data: "2026-12-04",
+    area: "Conversas",
+    tipo: "novidade",
+    titulo: "Mensagem de voz e prévia do anexo",
+    descricao:
+      "O botão do microfone grava um áudio que chega ao cliente como mensagem de voz. Antes de enviar, dá para ouvir a gravação. Imagens, vídeos e áudios anexados também mostram uma prévia antes do envio.",
+    perfis: GESTORES,
+  },
+  {
+    id: "2026-12-04-04",
+    data: "2026-12-04",
+    area: "Histórico",
+    tipo: "melhoria",
+    titulo: "Nota CSAT em estrelas",
+    descricao:
+      "A Nota CSAT do Suporte e os resultados do Treinamento agora são registrados em estrelas, de 1 a 5, como o cliente respondeu. Nos indicadores, 4 ou 5 estrelas contam como Bom. Os registros antigos de Bom e Ruim continuam aparecendo.",
+    perfis: EQUIPE,
+  },
+  {
+    id: "2026-12-04-03",
+    data: "2026-12-04",
+    area: "Home",
+    tipo: "melhoria",
+    titulo: "Nome e telefone de quem falou com o Suporte",
+    descricao:
+      "O aviso de cliente que contatou o Suporte mostra o nome e o telefone da pessoa que falou no SSX Desk, também no detalhe da ocorrência. Em Conversas, \"Abrir conversa\" já usa o número dessa pessoa.",
+    perfis: EQUIPE,
+  },
+  {
+    id: "2026-12-04-02",
+    data: "2026-12-04",
+    area: "Conversas",
+    tipo: "correcao",
+    titulo: "Filtro \"Sem vínculo\" sem a equipe Systemsat",
+    descricao: "O filtro \"Sem vínculo\" mostrava usuários do Radar. Agora lista só contatos que ainda não têm cliente vinculado.",
+    perfis: GESTORES,
+  },
+  {
+    id: "2026-12-03-02",
+    data: "2026-12-03",
+    area: "Conversas",
+    tipo: "melhoria",
+    titulo: "Atendimento pelo celular",
+    descricao:
+      "A tela Conversas ficou mais confortável no celular: botões maiores para o toque, campos que não dão zoom ao tocar, filtros que rolam para o lado e janelas quase em tela cheia.",
+    perfis: GESTORES,
+  },
+  {
+    id: "2026-12-03-01",
+    data: "2026-12-03",
+    area: "Conversas",
+    tipo: "novidade",
+    titulo: "Resumo do atendimento com IA",
+    descricao:
+      "Selecione as mensagens (ou o dia inteiro) e peça o resumo: a IA escreve o atendimento e sugere o tipo e os assuntos, e você confere e salva a ocorrência do cliente. Áudios podem ser transcritos, e o áudio continua tocando ao trocar de conversa.",
+    perfis: GESTORES,
+  },
+  {
+    id: "2026-12-02-04",
+    data: "2026-12-02",
+    area: "Conversas",
+    tipo: "novidade",
+    titulo: "Plantão com aviso e som",
+    descricao:
+      "Em Plantão, escolha quem recebe o aviso de mensagem nova. Quem está de plantão vê um pop-up com som em qualquer tela do Radar. Também dá para excluir uma conversa só do Radar e dar nome a contatos sem cliente vinculado.",
+    perfis: GESTORES,
+  },
+  {
+    id: "2026-12-02-03",
+    data: "2026-12-02",
+    area: "Conversas",
+    tipo: "novidade",
+    titulo: "Reações, emojis e nova conversa",
+    descricao:
+      "Reaja às mensagens como no WhatsApp e use o seletor de emojis com busca em português. O botão Nova conversa inicia um atendimento pelo número ou pelo contato de um cliente. A foto do contato aparece na lista.",
+    perfis: GESTORES,
+  },
+  {
+    id: "2026-12-02-02",
+    data: "2026-12-02",
+    area: "Conversas",
+    tipo: "novidade",
+    titulo: "Responder, encaminhar, editar e apagar",
+    descricao:
+      "Pela setinha da mensagem (ou pelo botão direito): responder citando, encaminhar para até 5 conversas, copiar, editar em até 15 minutos e apagar para todos. A lista mostra quem enviou a última mensagem e os tiques de entrega e leitura.",
+    perfis: GESTORES,
+  },
+  {
+    id: "2026-12-02-01",
+    data: "2026-12-02",
+    area: "Esteira",
+    tipo: "melhoria",
+    titulo: "PDF da aplicação só com clientes em implantação",
+    descricao: "A escolha de clientes do PDF da aplicação dos temas deixou de listar clientes Ongoing e cancelados.",
+    perfis: EQUIPE,
+  },
+  {
+    id: "2026-12-01-02",
+    data: "2026-12-01",
+    area: "Conversas",
+    tipo: "novidade",
+    titulo: "Arquivos e prints no chat",
+    descricao:
+      "Receba e envie imagens, áudios, vídeos e documentos (até 16 MB), inclusive colando um print com Ctrl+V. As mensagens enviadas pelo Radar saem com o seu nome.",
+    perfis: GESTORES,
+  },
+  {
+    id: "2026-12-01-01",
+    data: "2026-12-01",
+    area: "Home",
+    tipo: "novidade",
+    titulo: "Coluna ID Central",
+    descricao: "As esteiras da Home ganharam a coluna ID Central. Ela vem oculta: ative em Colunas. Ela também sai na exportação para Excel.",
+    perfis: EQUIPE,
+  },
+  {
+    id: "2026-11-30-03",
+    data: "2026-11-30",
+    area: "Gamificação",
+    tipo: "novidade",
+    titulo: "Pontuações configuráveis e pontos automáticos",
+    descricao:
+      "O Master define quantos pontos vale cada ação e os pontos de Gol no prazo, Gol fora do prazo e Validação aprovada. Esses pontos passam a ser lançados sozinhos, uma vez por cliente. Valores novos valem só para os próximos lançamentos.",
+    perfis: GESTORES,
+  },
+  {
+    id: "2026-11-30-02",
+    data: "2026-11-30",
+    area: "Esteira",
+    tipo: "novidade",
+    titulo: "PDF da aplicação dos temas",
+    descricao:
+      "Gere um PDF da aplicação dos temas para um ou vários clientes, com o resumo, a tabela D-0 a D-30 e o gráfico. Com vários clientes, o PDF traz também um quadro comparativo.",
+    perfis: EQUIPE,
+  },
+  {
+    id: "2026-11-30-01",
+    data: "2026-11-30",
+    area: "Tarefas",
+    tipo: "melhoria",
+    titulo: "Editar o nome de uma tarefa",
+    descricao: "Em tarefas criadas à mão, \"Editar tarefa\" permite mudar também o nome, além do prazo e da prioridade.",
+    perfis: EQUIPE,
+  },
+  {
+    id: "2026-11-27-02",
+    data: "2026-11-27",
+    area: "Conversas",
+    tipo: "novidade",
+    titulo: "Conversas do WhatsApp no Radar",
+    descricao:
+      "A tela Conversas mostra as conversas do número do WhatsApp conectado, ligadas ao cliente pelo telefone do cadastro. Dá para ler e responder pelo Radar, em tempo real.",
+    perfis: GESTORES,
+  },
+  {
+    id: "2026-11-27-01",
+    data: "2026-11-27",
+    area: "Score",
+    tipo: "novidade",
+    titulo: "Ajuste de pontos pela percepção do treinador",
+    descricao:
+      "Ao calcular o score, \"± Ajustar pontos\" soma ou desconta até 2 pontos, em passos de 0,5, com justificativa obrigatória. O ajuste fica registrado e pode ser retirado antes de confirmar.",
+    perfis: EQUIPE,
+  },
+  {
+    id: "2026-11-25-01",
+    data: "2026-11-25",
+    area: "Indicadores",
+    tipo: "melhoria",
+    titulo: "Gol no prazo conta no mês em que foi batido",
+    descricao:
+      "O Gol batido dentro dos 30 dias conta no mês em que aconteceu, sem esperar o fim do prazo. O painel de Indicadores de Treinamento atualiza a cada 3 minutos.",
+  },
+  {
+    id: "2026-11-24-02",
+    data: "2026-11-24",
+    area: "Esteira",
+    tipo: "melhoria",
+    titulo: "Aplicação dos temas: um tema por linha e coluna D-0",
+    descricao:
+      "Cada tema tem a própria linha e marcação, e a coluna D-0 indica aplicação antes do treinamento. Tema sem aplicação marcada fica em vermelho e entra no gráfico. Dá para renomear, retirar e incluir temas na tabela do cliente.",
+    perfis: EQUIPE,
+  },
+  {
+    id: "2026-11-24-01",
+    data: "2026-11-24",
+    area: "Validação do conhecimento",
+    tipo: "melhoria",
+    titulo: "Validação parcial no resumo",
+    descricao: "Os cards do resumo mostram também a pontuação e o aproveitamento da validação parcial, com a mesma conta do painel.",
+    perfis: GESTORES,
+  },
+  {
+    id: "2026-11-23-01",
+    data: "2026-11-23",
+    area: "Validação do conhecimento",
+    tipo: "novidade",
+    titulo: "Certificados de treinamento",
+    descricao:
+      "Com a validação aprovada (80% ou mais), o botão \"Gerar certificados\" cria um certificado por participante, com carga horária e período do treinamento. Baixe em JPG ou envie pelo WhatsApp aos contatos do cliente.",
+    perfis: GESTORES,
+  },
+];

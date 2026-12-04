@@ -21,6 +21,7 @@ import {
   MessageCircle,
   MessagesSquare,
   Moon,
+  Sparkles,
   Sun,
   Tags,
   Trophy,
@@ -35,6 +36,8 @@ import { useTheme } from "./context/ThemeContext";
 import { WhatsAppSettings } from "./pages/WhatsApp/WhatsAppSettings";
 import { Conversas } from "./pages/Conversas/Conversas";
 import { TiposOcorrencia } from "./pages/TiposOcorrencia/TiposOcorrencia";
+import Novidades from "./pages/Novidades/Novidades";
+import { NovidadesPopup } from "./novidades/NovidadesPopup";
 import ChecklistTarefas from "./components/ChecklistTarefas";
 import { NotificacoesWhatsApp } from "./components/NotificacoesWhatsApp";
 import { useVerificaVersao } from "./utils/useVerificaVersao";
@@ -381,6 +384,16 @@ function AppRoutes() {
               <span className="nav-link-label">Relatórios</span>
             </NavLink>
           )}
+          <NavLink
+            to="/novidades"
+            className={({ isActive }) => "nav-link" + (isActive ? " active" : "")}
+            onClick={fecharMenu}
+            aria-label="Novidades"
+            title="Novidades"
+          >
+            <Sparkles className="nav-link-icon" size={18} aria-hidden="true" />
+            <span className="nav-link-label">Novidades</span>
+          </NavLink>
         </nav>
         <div className="nav-right-container">
           <button
@@ -471,6 +484,7 @@ function AppRoutes() {
 
         <Route path="/relatorio-score" element={<Navigate to="/relatorios" replace />} />
         <Route path="/relatorios" element={<Relatorios />} />
+        <Route path="/novidades" element={<Novidades />} />
         
         <Route path="*" element={<Navigate to={role === "painel" ? "/relatorios" : "/home"} replace />} />
       </Routes>
@@ -478,6 +492,7 @@ function AppRoutes() {
 
       <ChecklistTarefas />
       {(role === "master" || role === "treinador") && <NotificacoesWhatsApp />}
+      <NovidadesPopup />
       {modalPerfilAberto && user && (
         <PerfilUsuarioModal
           uid={user.uid}

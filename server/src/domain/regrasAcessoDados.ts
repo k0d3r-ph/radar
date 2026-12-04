@@ -63,9 +63,12 @@ export function podeGravar(
       if (operacao === 'create') return false;
       const papelAntes = campo(antes, 'role', '');
       if (operacao === 'delete') return ehMaster(ctx) || (ehTreinadorOuMaster(ctx) && papelAntes !== 'master');
-      // Próprio cadastro: só os campos gravados ao definir a senha e a migração crc → cs.
+      // Próprio cadastro: só os campos gravados ao definir a senha, a migração crc → cs e a
+      // última novidade vista (pop-up de Novidades; texto curto, ver app/src/novidades).
+      const vistas = depois?.novidadesVistasAte;
       const proprio = ctx.uid === id
-        && camposAlterados(antes, depois).every(c => ['nome', 'email', 'needsPasswordChange', 'updatedAt', 'role'].includes(c))
+        && camposAlterados(antes, depois).every(c => ['nome', 'email', 'needsPasswordChange', 'updatedAt', 'role', 'novidadesVistasAte'].includes(c))
+        && (vistas === undefined || (typeof vistas === 'string' && vistas.length <= 40))
         && campo(depois, 'email', campo(antes, 'email', '')) === campo(antes, 'email', ctx.email)
         && (campo(depois, 'role', 'suporte') === campo(antes, 'role', 'suporte')
           || (papelAntes === 'crc' && campo(depois, 'role', '') === 'cs'));

@@ -1,8 +1,10 @@
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { onAuthStateChanged } from "firebase/auth";
 import type { User } from "firebase/auth";
 import { auth, db } from "../services/firebase";
 import { doc, getDoc, setDoc } from "../services/dados";
+import { lerMarcaNovidadesLocal, gravarMarcaNovidadesLocal } from "../novidades/marcaLocal";
+import { maiorMarca } from "../novidades/regras";
 import { deslogarUsuario } from "../services/auth";
 import { formatarNome } from "../utils/formatarNome";
 import { toast } from "sonner";
@@ -16,6 +18,12 @@ interface AuthContextType {
   setRole: (role: string) => void;
   cargo: string;
   userName: string;
+  /**
+   * Última novidade vista (ver src/novidades). `undefined` enquanto o cadastro carrega;
+   * `null` quando a pessoa nunca marcou nenhuma.
+   */
+  novidadesVistasAte: string | null | undefined;
+  marcarNovidadesVistas: (id: string) => Promise<void>;
   setUserName: (name: string) => void;
   logout: () => Promise<void>;
 }
@@ -31,6 +39,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
   const [role, setRole] = useState("");
   const [cargo, setCargo] = useState("");
   const [userName, setUserName] = useState("");
+  const [novidadesVistasAte, setNovidadesVistasAte] = useState<string | null | undefined>(undefined);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
@@ -48,6 +57,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
             setCargo("");
             setUserName("");
             setNeedsPasswordChange(false);
+            setNovidadesVistasAte(undefined);
             toast.error("Esta conta foi desativada ou não possui permissões de acesso.");
           } else if (userDoc.exists()) {
             const data = userDoc.data();
@@ -62,6 +72,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
             const formattedNome = formatarNome(rawNome);
             setUserName(formattedNome);
             setNeedsPasswordChange(!!data.needsPasswordChange);
+            setNovidadesVistasAte(maiorMarca(
+              typeof data.novidadesVistasAte === "string" ? data.novidadesVistasAte : null,
+              lerMarcaNovidadesLocal(currentUser.uid),
+            ));
           } else {
             console.warn("Acesso negado: documento do usuário não existe no Firestore.");
             await deslogarUsuario();
@@ -70,6 +84,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
             setCargo("");
             setUserName("");
             setNeedsPasswordChange(false);
+            setNovidadesVistasAte(undefined);
             toast.error("Esta conta foi desativada ou não possui permissões de acesso.");
           }
         } catch (error: any) {
@@ -80,6 +95,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
           setCargo("");
           setUserName("");
           setNeedsPasswordChange(false);
+          setNovidadesVistasAte(undefined);
           toast.error("Acesso negado: erro de permissão ou conexão.");
         }
       } else {
@@ -88,12 +104,26 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
         setCargo("");
         setUserName("");
         setNeedsPasswordChange(false);
+        setNovidadesVistasAte(undefined);
       }
       setLoading(false);
     });
 
     return () => unsubscribe();
   }, []);
+
+  const uid = user?.uid;
+  const marcarNovidadesVistas = useCallback(async (id: string) => {
+    if (!uid) return;
+    // A cópia local evita repetir o aviso nesta máquina mesmo se a gravação falhar.
+    gravarMarcaNovidadesLocal(uid, id);
+    setNovidadesVistasAte((atual) => maiorMarca(atual, id));
+    try {
+      await setDoc(doc(db, "usuarios", uid), { novidadesVistasAte: id, updatedAt: Date.now() }, { merge: true });
+    } catch (erro) {
+      console.warn("Não foi possível registrar as novidades vistas no cadastro:", erro);
+    }
+  }, [uid]);
 
   const logout = async () => {
     await deslogarUsuario();
@@ -111,6 +141,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
         cargo,
         userName,
         setUserName,
+        novidadesVistasAte,
+        marcarNovidadesVistas,
         logout,
       }}
     >

@@ -67,6 +67,15 @@ test('fluxos atuais do próprio usuário continuam: definir senha, migrar crc �
   assert.equal((await ler('inativo1', 'usuarios/inativo1')).dados.inativo, true);
 });
 
+test('cada usuário marca no próprio cadastro a última novidade vista, e só isso', async () => {
+  await permitido(gravar('suporte1', set('usuarios/suporte1', { novidadesVistasAte: '2026-12-04-03', updatedAt: 5 }, true)));
+  assert.equal((await ler('suporte1', 'usuarios/suporte1')).dados.novidadesVistasAte, '2026-12-04-03');
+  await negado(gravar('suporte1', set('usuarios/suporte1', { novidadesVistasAte: 'x'.repeat(41) }, true)));
+  await negado(gravar('suporte1', set('usuarios/suporte1', { novidadesVistasAte: { $gt: '' } }, true)));
+  await negado(gravar('suporte1', set('usuarios/suporte1', { novidadesVistasAte: '2026-12-04-03', cargo: 'x' }, true)));
+  await negado(gravar('suporte1', set('usuarios/painel1', { novidadesVistasAte: '2026-12-04-03' }, true)));
+});
+
 test('falha 2: conta sem cadastro ou inativada não lê nem grava os dados do Radar', async () => {
   for (const uid of ['intruso', 'inativo1']) {
     await negado(ler(uid, 'empresas/e1'));

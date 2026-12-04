@@ -33,7 +33,7 @@ Agora a conta é criada pela API, com o Firebase Admin (`GerenciarUsuarios`). O 
 
 Os dados ficam no PostgreSQL ([MIGRACAO_POSTGRES.md](MIGRACAO_POSTGRES.md)). O navegador lê e grava pela API `/api/dados`, e as permissões por perfil são conferidas no servidor por `src/domain/regrasAcessoDados.ts`, que reproduz as antigas regras do Firestore. As regras são avaliadas sobre o documento resultante de cada gravação, e o cadastro é lido a cada requisição, então inativar um usuário corta o acesso na hora.
 
-- O próprio cadastro (`usuarios/{uid}`) é legível mesmo inativo. O próprio usuário só altera `nome`, `email`, `needsPasswordChange`, `updatedAt` e a migração de perfil `crc` → `cs`.
+- O próprio cadastro (`usuarios/{uid}`) é legível mesmo inativo. O próprio usuário só altera `nome`, `email`, `needsPasswordChange`, `updatedAt`, `novidadesVistasAte` (texto de até 40 caracteres: última novidade vista no pop-up, ver `app/src/novidades/catalogo.ts`) e a migração de perfil `crc` → `cs`.
 - Treinador e Master gerenciam usuários. Só o Master edita, promove ou exclui um Master. Ninguém cria cadastro pelo navegador.
 - Gamificação: Treinador e Master gravam. Só o Master exclui `desconto_suporte` e `chamado_falha`.
 - Ocorrências: só o Master exclui. As da Validação do conhecimento (`validacaoTentativaId`) só a API grava.

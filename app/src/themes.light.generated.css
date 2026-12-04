@@ -914,6 +914,126 @@ body.light-theme .app-shell-layout .nav-right-container {
     }
 }
 
+/* ── novidades/Novidades.css ── */
+body.light-theme .novidades-pagina-titulo {
+    color: #0f172a
+}
+body.light-theme .novidades-pagina-titulo svg {
+    color: #1a8174
+}
+body.light-theme .novidades-pagina-subtitulo {
+    color: #334155
+}
+body.light-theme .novidades-filtro {
+    border: 1px solid #d5dce5;
+    color: #0f172a
+}
+body.light-theme .novidades-filtro:hover {
+    background: #f1f5f9
+}
+body.light-theme .novidades-filtro[aria-pressed="true"] {
+    border-color: #0d9488;
+    background: #0d9488;
+    color: #ffffff
+}
+body.light-theme .novidades-contagem {
+    color: #475569
+}
+body.light-theme .novidades-dia-titulo {
+    color: #475569
+}
+body.light-theme .novidade-card {
+    border: 1px solid #e2e8f0;
+    background: #ffffff
+}
+body.light-theme .novidade-tipo--novidade {
+    border-color: rgba(45, 212, 191, 0.5);
+    background: rgba(45, 212, 191, 0.12);
+    color: #11806e
+}
+body.light-theme .novidade-tipo--melhoria {
+    border-color: rgba(96, 165, 250, 0.5);
+    background: rgba(96, 165, 250, 0.12);
+    color: #1271db
+}
+body.light-theme .novidade-tipo--correcao {
+    border-color: rgba(248, 113, 113, 0.5);
+    background: rgba(248, 113, 113, 0.12);
+    color: #eb1313
+}
+body.light-theme .novidade-area {
+    color: #475569
+}
+body.light-theme .novidade-card-titulo {
+    color: #0f172a
+}
+body.light-theme .novidade-card-descricao {
+    color: #334155
+}
+body.light-theme .novidades-vazio {
+    color: #475569
+}
+body.light-theme .novidades-botao-primario {
+    border: 1px solid #0d9488;
+    background: #0d9488;
+    color: #ffffff
+}
+body.light-theme .novidades-botao-primario:hover {
+    border-color: #0f766e;
+    background: #0f766e
+}
+body.light-theme .novidades-botao-secundario {
+    border: 1px solid #d5dce5;
+    color: #0f172a
+}
+body.light-theme .novidades-botao-secundario:hover {
+    background: #f1f5f9
+}
+body.light-theme .novidades-filtro:focus-visible,
+body.light-theme .novidades-popup button:focus-visible,
+body.light-theme .novidades-vazio button:focus-visible {
+    outline: 2px solid #5eead4
+}
+body.light-theme .novidades-popup {
+    border: 1px solid #d5dce5;
+    background: #f8fafc;
+    box-shadow: 0 24px 70px rgba(15, 23, 42, 0.099);
+    color: #0f172a
+}
+body.light-theme .novidades-popup::backdrop {
+    background: rgba(15, 23, 42, 0.4)
+}
+body.light-theme .novidades-popup-cabecalho {
+    background: #0d9488;
+    color: #ffffff
+}
+body.light-theme .novidades-popup-icone {
+    background: #cbd5e1;
+    color: #0f172a
+}
+body.light-theme .novidades-popup-fechar {
+    background: #cbd5e1;
+    color: #0f172a
+}
+body.light-theme .novidades-popup-fechar:hover {
+    background: #cbd5e1
+}
+body.light-theme .novidades-popup-titulo {
+    color: #0f172a
+}
+body.light-theme .novidades-popup-subtitulo {
+    color: #0f172a
+}
+body.light-theme .novidades-popup-acoes {
+    border-top: 1px solid #e2e8f0
+}
+body.light-theme .novidades-popup-corpo::-webkit-scrollbar-thumb {
+    background-color: rgba(148, 163, 184, 0.4)
+}
+body.light-theme .novidades-popup-corpo::-webkit-scrollbar-thumb:hover {
+    background-color: rgba(148, 163, 184, 0.7)
+}
+
 /* ── pages/AlterarSenha/AlterarSenha.css ── */
 body.light-theme .alterar-senha-container {
     background-color: #f4f6fa

@@ -28,6 +28,56 @@ const EQUIPE: PerfilNovidade[] = ["master", "treinador", "cs", "suporte"];
 
 export const NOVIDADES: Novidade[] = [
   {
+    id: "2026-12-07-05",
+    data: "2026-12-07",
+    area: "Conversas",
+    tipo: "novidade",
+    titulo: "Mensagens automáticas",
+    descricao:
+      "O botão Automáticas, em Conversas, cadastra respostas que saem sozinhas quando o cliente escreve: fora do expediente ou em datas específicas. Cada contato recebe a mesma mensagem no máximo uma vez a cada 12 horas (dá para mudar), e nada é enviado se alguém da equipe respondeu nos últimos 30 minutos.",
+    perfis: GESTORES,
+  },
+  {
+    id: "2026-12-07-04",
+    data: "2026-12-07",
+    area: "Conversas",
+    tipo: "novidade",
+    titulo: "Calendário de feriados",
+    descricao:
+      "Na mensagem de fora do expediente, marque \"Feriados contam como dia sem atendimento\" para ela sair o dia todo nos feriados. Os feriados nacionais já vêm no calendário, inclusive Carnaval e Corpus Christi. Em Automáticas > Feriados, dá para incluir feriados próprios (estaduais, municipais, recessos), mudar a data de um nacional ou excluí-lo e restaurá-lo depois.",
+    perfis: GESTORES,
+  },
+  {
+    id: "2026-12-07-03",
+    data: "2026-12-07",
+    area: "Validação do conhecimento",
+    tipo: "melhoria",
+    titulo: "Certificado Systemsat ao final da trilha",
+    descricao:
+      "As trilhas terminam em \"Certificado Systemsat\". Quando o cliente é aprovado na validação (80% ou mais), a validação e o certificado são marcados juntos com a data da aprovação.",
+    perfis: GESTORES,
+  },
+  {
+    id: "2026-12-07-02",
+    data: "2026-12-07",
+    area: "Esteira",
+    tipo: "correcao",
+    titulo: "Esteira só conclui com a validação aprovada",
+    descricao:
+      "Uma data prevista na linha da Validação do conhecimento fazia o cliente parecer ter concluído a esteira sem ter feito a validação. Agora a esteira só conclui quando o cliente é aprovado, e o planejamento não agenda mais a validação nem o certificado.",
+    perfis: EQUIPE,
+  },
+  {
+    id: "2026-12-07-01",
+    data: "2026-12-07",
+    area: "Conversas",
+    tipo: "melhoria",
+    titulo: "Escrever pelo celular",
+    descricao:
+      "No celular, o campo de mensagem ocupa a largura toda; os botões ficam numa linha abaixo, com Enviar à direita. A tela não passa mais da altura da janela, então o campo fica sempre à vista.",
+    perfis: GESTORES,
+  },
+  {
     id: "2026-12-04-08",
     data: "2026-12-04",
     area: "Treinamentos",

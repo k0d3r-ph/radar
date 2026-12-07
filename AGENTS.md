@@ -43,6 +43,7 @@ Confirme o comportamento no código e nos testes. Se houver divergência com a d
 3. Quando o pedido for de implementação, avance até concluir e validar. Quando for análise ou planejamento, entregue esse resultado sem modificar funcionalidades por iniciativa própria.
 4. Faça mudanças focadas. Preserve alterações locais do usuário. Extraia componentes, hooks ou funções quando isso facilitar a mudança e reduzir acoplamento; evite refatorações abrangentes fora do escopo.
 5. Valide o comportamento alterado e revise o diff. Atualize a documentação quando mudar contratos, regras ou operação.
+   Quando a mudança for percebida por quem usa o Radar (funcionalidade nova, melhoria visível ou correção que alguém notou), acrescente no mesmo commit uma entrada no topo de `app/src/novidades/catalogo.ts`, seguindo as regras do cabeçalho do arquivo (id `AAAA-MM-DD-NN` crescente, `perfis` de quem acessa a tela, texto para o usuário, sem termos técnicos). É isso que alimenta o pop-up de Novidades; mudanças internas ficam de fora.
 6. Ao concluir, informe o resultado, as validações realizadas e eventuais limitações ou passos de implantação. Diferencie fatos verificados de hipóteses. Nunca afirme ter executado um teste ou visto uma tela sem tê-lo feito.
 
 ## Autonomia no terminal

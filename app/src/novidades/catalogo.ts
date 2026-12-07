@@ -28,6 +28,16 @@ const EQUIPE: PerfilNovidade[] = ["master", "treinador", "cs", "suporte"];
 
 export const NOVIDADES: Novidade[] = [
   {
+    id: "2026-12-07-06",
+    data: "2026-12-07",
+    area: "Histórico",
+    tipo: "melhoria",
+    titulo: "Busca no assunto da Solicitação e da Dúvida",
+    descricao:
+      "Ao registrar uma Solicitação ou Dúvida, digite parte do assunto para filtrar a lista; acentos não atrapalham a busca. Se o assunto não existir, o Master cria um novo ali mesmo, pelo botão \"Novo assunto\", e ele já fica marcado na ocorrência.",
+    perfis: ["master", "treinador", "suporte"],
+  },
+  {
     id: "2026-12-07-05",
     data: "2026-12-07",
     area: "Conversas",

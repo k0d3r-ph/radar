@@ -20,6 +20,7 @@ import { copiarTexto } from "../../utils/clipboard";
 import { montarTemplateTreinamento } from "../../utils/templateTreinamento";
 import type { ReservaCsat } from "../../services/csat";
 import { GerarCsatModal } from "./GerarCsatModal";
+import { AssuntoOcorrenciaCampo } from "./AssuntoOcorrenciaCampo";
 import * as XLSX from "xlsx";
 import {
   salvarOcorrencia,
@@ -925,6 +926,28 @@ export function Historico() {
   const [ocorrencias, setOcorrencias] = useState<Ocorrencia[]>([]);
   const [selecionada, setSelecionada] = useState<Ocorrencia | null>(null);
   const [form, setForm] = useState({ ...EMPTY });
+
+  /** Marca ou desmarca um assunto de Dúvida/Solicitação no formulário. */
+  const alternarAssunto = (assunto: string, marcado: boolean) => {
+    setForm((atual) => {
+      const temas = atual.temaOcorrencia ?? [];
+      return {
+        ...atual,
+        temaOcorrencia: marcado
+          ? temas.includes(assunto) ? temas : [...temas, assunto]
+          : temas.filter((t) => t !== assunto),
+      };
+    });
+  };
+
+  /** Assunto criado pelo atalho do Master: recarrega a lista e já o marca na ocorrência. */
+  const aoCriarAssunto = async (categoria: "duvida" | "solicitacao", nome: string) => {
+    const lista = await listarTemas(categoria, true);
+    const nomes = lista.filter((t) => temaDisponivelParaPerfil(t, role)).map((t) => t.nome);
+    if (categoria === "duvida") setDuvidaOpcoes(nomes);
+    else setSolicitacaoOpcoes(nomes);
+    alternarAssunto(nome, true);
+  };
   const formSnapshotRef = useRef<string>(JSON.stringify(EMPTY));
   const [confirmarDescarteAberto, setConfirmarDescarteAberto] = useState(false);
   const [followUpGateAberto, setFollowUpGateAberto] = useState(false);
@@ -1730,9 +1753,11 @@ export function Historico() {
       if (
         campo === "tipo" &&
         f.tipo !== valor &&
-        (f.tipo === "Treinamento" || f.tipo === "Dúvida")
+        (f.tipo === "Treinamento" || f.tipo === "Dúvida" || f.tipo === "Solicitação")
       ) {
+        // Assuntos e temas de um tipo não valem para outro: sem limpar, seriam gravados junto.
         next.temaOcorrencia = [];
+        setBuscaAssunto("");
         setTemasRevisados([]);
         setIsRevisao(false);
         setTemaOcorrenciaOngoingText("");
@@ -6429,45 +6454,18 @@ Score atual: ${novoScore !== null ? novoScore : "Neutro"}${linhaAjustePercepcao}
             )}
 
             {form.tipo === "Dúvida" && (
-              <div className="hist-campo">
-                <label>Assunto da dúvida *</label>
-                <input
-                  type="text"
-                  className="temas-busca"
-                  placeholder="Buscar assunto..."
-                  value={buscaAssunto}
-                  onChange={(e) => setBuscaAssunto(e.target.value)}
-                />
-                <div className="temas-lista">
-                  {duvidaOpcoes
-                    .filter((opcao) =>
-                      opcao
-                        .toLowerCase()
-                        .includes(buscaAssunto.trim().toLowerCase()),
-                    )
-                    .map((opcao) => (
-                      <label key={opcao} className="tema-opcao">
-                        <input
-                          type="checkbox"
-                          checked={
-                            form.temaOcorrencia?.includes(opcao) ?? false
-                          }
-                          onChange={(e) => {
-                            const atual = form.temaOcorrencia ?? [];
-                            const novoTema = e.target.checked
-                              ? [...atual, opcao]
-                              : atual.filter((t) => t !== opcao);
-                            setForm({
-                              ...form,
-                              temaOcorrencia: novoTema,
-                            });
-                          }}
-                        />
-                        {opcao}
-                      </label>
-                    ))}
-                </div>
-              </div>
+              <AssuntoOcorrenciaCampo
+                categoria="duvida"
+                rotulo="Assunto da dúvida"
+                obrigatorio
+                opcoes={duvidaOpcoes}
+                selecionados={form.temaOcorrencia ?? []}
+                onAlternar={alternarAssunto}
+                busca={buscaAssunto}
+                onBusca={setBuscaAssunto}
+                podeCriar={role === "master"}
+                onCriado={(nome) => aoCriarAssunto("duvida", nome)}
+              />
             )}
 
             {form.tipo === "Problema" && (
@@ -6664,30 +6662,17 @@ Score atual: ${novoScore !== null ? novoScore : "Neutro"}${linhaAjustePercepcao}
             )}
 
             {form.tipo === "Solicitação" && (
-              <div className="hist-campo">
-                <label>Assunto da solicitação</label>
-                <div className="temas-lista">
-                  {solicitacaoOpcoes.map((opcao) => (
-                    <label key={opcao} className="tema-opcao">
-                      <input
-                        type="checkbox"
-                        checked={form.temaOcorrencia?.includes(opcao) ?? false}
-                        onChange={(e) => {
-                          const atual = form.temaOcorrencia ?? [];
-                          const novoTema = e.target.checked
-                            ? [...atual, opcao]
-                            : atual.filter((t) => t !== opcao);
-                          setForm({
-                            ...form,
-                            temaOcorrencia: novoTema,
-                          });
-                        }}
-                      />
-                      {opcao}
-                    </label>
-                  ))}
-                </div>
-              </div>
+              <AssuntoOcorrenciaCampo
+                categoria="solicitacao"
+                rotulo="Assunto da solicitação"
+                opcoes={solicitacaoOpcoes}
+                selecionados={form.temaOcorrencia ?? []}
+                onAlternar={alternarAssunto}
+                busca={buscaAssunto}
+                onBusca={setBuscaAssunto}
+                podeCriar={role === "master"}
+                onCriado={(nome) => aoCriarAssunto("solicitacao", nome)}
+              />
             )}
 
             {form.tipo === "Treinamento" && editandoValidacao && (

@@ -3864,6 +3864,46 @@ body.light-theme .tema-opcao.tema-opcao-bloqueada {
 body.light-theme .tema-opcao-bloqueada small {
     color: #475569
 }
+body.light-theme .assunto-campo-novo,
+body.light-theme .assunto-campo-cancelar {
+    border: 1px solid #d5dce5;
+    color: #334155
+}
+body.light-theme .assunto-campo-novo:hover,
+body.light-theme .assunto-campo-cancelar:hover:not(:disabled) {
+    background: #f1f5f9
+}
+body.light-theme .assunto-campo-salvar {
+    background: #2563eb;
+    border: 1px solid #2563eb;
+    color: #ffffff
+}
+body.light-theme .assunto-campo-salvar:hover:not(:disabled) {
+    background: #1d4ed8
+}
+body.light-theme .assunto-campo-novo:focus-visible,
+body.light-theme .assunto-campo-salvar:focus-visible,
+body.light-theme .assunto-campo-cancelar:focus-visible,
+body.light-theme .assunto-campo-link:focus-visible {
+    outline: 2px solid #3b82f6
+}
+body.light-theme .assunto-campo-criacao {
+    background: #ffffff;
+    border: 1px dashed rgba(59, 130, 246, 0.5)
+}
+body.light-theme .assunto-campo-erro {
+    color: #e61313
+}
+body.light-theme .assunto-campo-ajuda,
+body.light-theme .assunto-campo-contagem {
+    color: #475569
+}
+body.light-theme .assunto-campo-vazio {
+    color: #475569
+}
+body.light-theme .assunto-campo-link {
+    color: #126fe2
+}
 body.light-theme .tema-tag {
     background: rgba(59, 130, 246, 0.15);
     border: 1px solid rgba(59, 130, 246, 0.3);

@@ -1346,6 +1346,132 @@
   flex-shrink: 0;
 }
 
+/* Assunto de Dúvida/Solicitação: busca e atalho do Master para criar assunto. */
+.assunto-campo-barra {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.assunto-campo-barra .temas-busca {
+  flex: 1;
+  min-width: 0;
+  margin-bottom: 0;
+}
+
+.assunto-campo-novo,
+.assunto-campo-salvar,
+.assunto-campo-cancelar {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  min-height: 36px;
+  padding: 0.4rem 0.75rem;
+  border-radius: 10px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.assunto-campo-novo,
+.assunto-campo-cancelar {
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #cbd5e1;
+}
+
+.assunto-campo-novo:hover,
+.assunto-campo-cancelar:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.assunto-campo-salvar {
+  background: #2563eb;
+  border: 1px solid #2563eb;
+  color: #ffffff;
+}
+
+.assunto-campo-salvar:hover:not(:disabled) {
+  background: #1d4ed8;
+}
+
+.assunto-campo-salvar:disabled,
+.assunto-campo-cancelar:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.assunto-campo-novo:focus-visible,
+.assunto-campo-salvar:focus-visible,
+.assunto-campo-cancelar:focus-visible,
+.assunto-campo-link:focus-visible {
+  outline: 2px solid #3b82f6;
+  outline-offset: 2px;
+}
+
+.assunto-campo-criacao {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0.6rem;
+  background: #1e293b;
+  border: 1px dashed rgba(59, 130, 246, 0.5);
+  border-radius: 10px;
+}
+
+.assunto-campo-criacao-linha {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.assunto-campo-criacao-linha input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
+}
+
+.assunto-campo-erro {
+  color: #f87171;
+  font-size: 0.8rem;
+}
+
+.assunto-campo-ajuda,
+.assunto-campo-contagem {
+  color: #94a3b8;
+  font-size: 0.78rem;
+}
+
+.assunto-campo-vazio {
+  margin: 0;
+  padding: 0.3rem 0.5rem;
+  color: #94a3b8;
+  font-size: 0.85rem;
+}
+
+.assunto-campo-link {
+  padding: 0;
+  background: none;
+  border: none;
+  color: #60a5fa;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+@media (max-width: 520px) {
+  .assunto-campo-criacao-linha {
+    flex-wrap: wrap;
+  }
+
+  .assunto-campo-criacao-linha input {
+    flex-basis: 100%;
+  }
+}
+
 .tema-gol-badge {
   margin-left: 4px;
 }

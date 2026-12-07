@@ -1585,11 +1585,15 @@ button.conversas-citacao:hover {
 /* ── Telas estreitas: lista ou conversa, uma de cada vez ── */
 
 @media (max-width: 768px) {
+  /* O .app-content já reserva 56px no topo para o botão Menu: a tela ocupa só o restante,
+     senão a página passa da janela e o campo de mensagem fica abaixo da dobra. */
   .conversas-pagina {
     grid-template-columns: minmax(0, 1fr);
-    height: 100dvh;
-    padding-top: 58px;
-    box-sizing: border-box;
+    height: calc(100dvh - 56px);
+  }
+
+  .app-content:has(> .conversas-pagina) {
+    min-height: 0;
   }
 
   .conversas-pagina.com-conversa .conversas-painel-lista,
@@ -2703,7 +2707,8 @@ button.conversas-reacao:disabled {
   }
 
   .conversas-botao-nova,
-  .conversas-botao-plantao {
+  .conversas-botao-plantao,
+  .conversas-botao-automaticas {
     min-height: 40px;
     margin: 0;
   }
@@ -2761,12 +2766,27 @@ button.conversas-reacao:disabled {
     padding: 0 10px;
   }
 
+  /* Campo de texto na largura toda; ações em uma linha abaixo, com Enviar à direita. */
   .conversas-envio-linha {
-    gap: 6px;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 6px;
+  }
+
+  .conversas-envio-campo {
+    flex: 1 1 100%;
+    order: -1;
+    width: 100%;
+    max-height: 140px;
+    resize: none;
   }
 
   .conversas-botao-anexar {
     width: 40px;
+  }
+
+  .conversas-botao-enviar {
+    margin-left: auto;
   }
 
   .conversas-envio,
@@ -2846,6 +2866,7 @@ button.conversas-reacao:disabled {
 
   .conversas-botao-nova,
   .conversas-botao-plantao,
+  .conversas-botao-automaticas,
   .conversas-botao-vincular {
     justify-content: center;
     min-width: 40px;
@@ -3333,5 +3354,485 @@ button.conversas-reacao:disabled {
   .materiais-rodape .conversas-botao-primario {
     flex: 1;
     justify-content: center;
+  }
+}
+
+/* ── Mensagens automáticas (fora do expediente, feriados...) ── */
+
+.conversas-botao-automaticas {
+  padding: 0.35rem 0.6rem;
+  font-size: 0.8rem;
+}
+
+.conversas-modal-automaticas {
+  width: min(620px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+}
+
+.automaticas-topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.automaticas-topo h2:focus {
+  outline: none;
+}
+
+.automaticas-barra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+}
+
+.automaticas-alerta {
+  margin: 0;
+  padding: 8px 10px;
+  border-left: 3px solid #f59e0b;
+  border-radius: 6px;
+  background: rgba(245, 158, 11, 0.12);
+  color: #fcd34d;
+  font-size: 0.85rem;
+}
+
+.automaticas-sucesso {
+  margin: 0;
+  color: #4ade80;
+  font-size: 0.85rem;
+}
+
+.automaticas-vazio {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 14px;
+  border: 1px dashed rgba(255, 255, 255, 0.15);
+  border-radius: 10px;
+  color: #cbd5e1;
+  font-size: 0.88rem;
+}
+
+.automaticas-vazio p {
+  margin: 0;
+}
+
+.automaticas-lista {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.automaticas-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 10px;
+  background: #0f172a;
+}
+
+.automaticas-item.inativa {
+  border-style: dashed;
+}
+
+.automaticas-item.inativa .automaticas-item-nome,
+.automaticas-item.inativa .automaticas-item-texto {
+  color: #94a3b8;
+}
+
+.automaticas-item-topo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+
+.automaticas-item-nome {
+  margin: 0;
+  margin-right: auto;
+  color: #f1f5f9;
+  font-size: 0.95rem;
+  overflow-wrap: anywhere;
+}
+
+.automaticas-selo {
+  padding: 2px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 999px;
+  color: #cbd5e1;
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.automaticas-selo.ativa {
+  border-color: rgba(74, 222, 128, 0.45);
+  color: #4ade80;
+}
+
+.automaticas-selo.agora {
+  border-color: rgba(96, 165, 250, 0.5);
+  color: #93c5fd;
+}
+
+.automaticas-item-quando {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  color: #cbd5e1;
+  font-size: 0.84rem;
+}
+
+.automaticas-item-quando svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.automaticas-item-texto {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  color: #e2e8f0;
+  font-size: 0.86rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+
+.automaticas-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.automaticas-confirmar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid rgba(248, 113, 113, 0.4);
+  border-radius: 8px;
+  background: rgba(248, 113, 113, 0.08);
+}
+
+.automaticas-confirmar p {
+  margin: 0;
+  color: #fecaca;
+  font-size: 0.85rem;
+}
+
+.automaticas-interruptor,
+.automaticas-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  color: #e2e8f0;
+  font-size: 0.86rem;
+  cursor: pointer;
+}
+
+.automaticas-interruptor {
+  margin-right: auto;
+}
+
+.automaticas-interruptor input,
+.automaticas-check input,
+.automaticas-tipo input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: #2563eb;
+}
+
+.automaticas-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.automaticas-texto {
+  min-height: 96px;
+  resize: vertical;
+}
+
+.automaticas-grupo {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  margin: 6px 0 0;
+  padding: 0;
+  border: none;
+}
+
+.automaticas-grupo legend {
+  margin-bottom: 6px;
+  padding: 0;
+}
+
+.automaticas-tipo {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.automaticas-tipo.selecionado {
+  border-color: #2563eb;
+  background: rgba(37, 99, 235, 0.15);
+}
+
+.automaticas-tipo input {
+  margin-top: 2px;
+}
+
+.automaticas-tipo span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: #f1f5f9;
+  font-size: 0.88rem;
+}
+
+.automaticas-tipo small {
+  color: #94a3b8;
+  font-size: 0.8rem;
+}
+
+.automaticas-expediente {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.automaticas-expediente-dia {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+
+.automaticas-horas {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #94a3b8;
+  font-size: 0.85rem;
+}
+
+.automaticas-horas .conversas-modal-input {
+  width: 116px;
+}
+
+.automaticas-sem-expediente {
+  color: #94a3b8;
+  font-size: 0.85rem;
+}
+
+.automaticas-dias {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.automaticas-dia {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 48px;
+  min-height: 40px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 8px;
+  color: #cbd5e1;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.automaticas-dia input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.automaticas-dia.marcado {
+  border-color: #2563eb;
+  background: #2563eb;
+  color: #ffffff;
+}
+
+.automaticas-dia:has(input:focus-visible) {
+  outline: 2px solid #60a5fa;
+  outline-offset: 2px;
+}
+
+.automaticas-periodos {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.automaticas-periodo {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #94a3b8;
+  font-size: 0.85rem;
+}
+
+.automaticas-periodo .conversas-modal-input {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.automaticas-intervalo {
+  max-width: 140px;
+}
+
+.conversas-modal-automaticas input:focus-visible,
+.conversas-modal-automaticas textarea:focus-visible {
+  outline: 2px solid #60a5fa;
+  outline-offset: 1px;
+}
+
+/* Calendário de feriados (dentro do modal de mensagens automáticas) */
+.feriados {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.feriados-ano {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  font-size: 1.05rem;
+}
+
+.feriados-campos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.feriados-campo {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.feriados-campo-data {
+  flex: 0 1 170px;
+}
+
+.feriados-campo .conversas-modal-input {
+  width: 100%;
+}
+
+.feriados-lista {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 10px;
+}
+
+.feriados-item {
+  padding: 8px 10px;
+}
+
+.feriados-item + .feriados-item {
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.feriados-linha {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  min-height: 36px;
+}
+
+.feriados-data {
+  flex: 0 0 86px;
+  color: #93c5fd;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.88rem;
+}
+
+.feriados-nome {
+  flex: 1 1 160px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: #e2e8f0;
+}
+
+.feriados-acoes {
+  margin-left: auto;
+}
+
+.feriados-oculto .feriados-nome,
+.feriados-oculto .feriados-data {
+  color: #94a3b8;
+  text-decoration: line-through;
+}
+
+.feriados-edicao {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+@media (max-width: 520px) {
+  .automaticas-expediente-dia {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+
+  .automaticas-horas .conversas-modal-input {
+    width: auto;
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .automaticas-horas {
+    display: flex;
+  }
+
+  .automaticas-acoes > button {
+    min-height: 40px;
+  }
+
+  .feriados-campo-data {
+    flex: 1 1 100%;
+  }
+
+  .feriados-acoes .conversas-botao-icone {
+    min-width: 40px;
+    min-height: 40px;
   }
 }

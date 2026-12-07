@@ -17,6 +17,11 @@ import { ChatWhatsAppController } from '../../adapters/controllers/ChatWhatsAppC
 import { MateriaisChat } from '../../application/use-cases/MateriaisChat.js';
 import { MateriaisController } from '../../adapters/controllers/MateriaisController.js';
 import { MateriaisRepository } from '../postgres/MateriaisRepository.js';
+import { MensagensAutomaticasChat } from '../../application/use-cases/MensagensAutomaticasChat.js';
+import { MensagensAutomaticasController } from '../../adapters/controllers/MensagensAutomaticasController.js';
+import { MensagensAutomaticasRepository } from '../postgres/MensagensAutomaticasRepository.js';
+import { CalendarioFeriadosChat } from '../../application/use-cases/CalendarioFeriadosChat.js';
+import { FeriadosRepository } from '../postgres/FeriadosRepository.js';
 import { WhatsAppChatRepository } from '../postgres/WhatsAppChatRepository.js';
 import { IndiceClientesBanco } from '../whatsapp/IndiceClientesBanco.js';
 import { ArmazenamentoMidiaDisco } from '../whatsapp/ArmazenamentoMidiaDisco.js';
@@ -56,6 +61,7 @@ async function bootstrap() {
   let chat: ChatWhatsApp | null = null;
   let chatController: ChatWhatsAppController | undefined;
   let materiaisController: MateriaisController | undefined;
+  let mensagensAutomaticasController: MensagensAutomaticasController | undefined;
   if (poolPostgres && bancoDocumentos) {
     const bancoChat = bancoDocumentos;
     chat = new ChatWhatsApp(
@@ -84,6 +90,16 @@ async function bootstrap() {
     );
     // Materiais do chat: imagens de apoio que a equipe envia pela tela Conversas.
     materiaisController = new MateriaisController(new MateriaisChat(new MateriaisRepository(poolPostgres), chat), buscarNome);
+    // Mensagens automáticas: respondem o contato que escreve fora do expediente, em feriados etc.
+    // Com WHATSAPP_ENVIO_AUTOMATICO_BLOQUEADO, o cadastro funciona mas nada é enviado.
+    // Os feriados (nacionais calculados + ajustes da equipe) valem para "fora do expediente".
+    const calendarioFeriados = new CalendarioFeriadosChat(new FeriadosRepository(poolPostgres));
+    const mensagensAutomaticas = new MensagensAutomaticasChat(new MensagensAutomaticasRepository(poolPostgres), chat, {
+      envioBloqueado: config.whatsappEnvioAutomaticoBloqueado,
+      feriados: calendarioFeriados,
+    });
+    chat.aoReceberDoContato((conversa, mensagem) => mensagensAutomaticas.aoReceber(conversa, mensagem));
+    mensagensAutomaticasController = new MensagensAutomaticasController(mensagensAutomaticas, calendarioFeriados, buscarNome);
     if (config.whatsappChatSomenteClientes) {
       console.warn('[Chat WhatsApp] Gravando só conversas de telefones cadastrados em clientes (WHATSAPP_CHAT_SOMENTE_CLIENTES=true).');
     }
@@ -93,7 +109,9 @@ async function bootstrap() {
 
   // 4. Cria o servidor Express e HTTP; todas as rotas e o socket exigem login no Radar
   const autenticador = new AutenticadorRadar(adminAuth, banco ? new UsuariosRepository(banco) : null);
-  const app = createExpressApp(controller, whatsappWebClient, autenticador, chatController, materiaisController);
+  const app = createExpressApp(
+    controller, whatsappWebClient, autenticador, chatController, materiaisController, mensagensAutomaticasController,
+  );
   const httpServer = createServer(app);
 
   // 5. Instancia o servidor Socket.io

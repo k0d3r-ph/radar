@@ -268,4 +268,41 @@ create table materiais_itens (
 create index materiais_itens_secao on materiais_itens (secao_id, ordem);
 `,
   },
+  {
+    versao: 12,
+    nome: 'mensagens automáticas do chat do WhatsApp (fora do expediente, feriados...)',
+    // `regra` guarda nome, texto, situação e quando enviar (domain/mensagensAutomaticas.ts).
+    // `whatsapp_envios_automaticos` limita cada mensagem a uma vez por intervalo e por contato:
+    // a reserva é um upsert condicional, então dois processos não enviam em dobro.
+    sql: `
+create table whatsapp_mensagens_automaticas (
+  id text primary key check (id <> ''),
+  regra jsonb not null check (jsonb_typeof(regra) = 'object'),
+  criada_em timestamptz not null default now(),
+  atualizada_em timestamptz not null default now(),
+  atualizada_por_nome text
+);
+
+create table whatsapp_envios_automaticos (
+  conversa_id text not null references whatsapp_conversas (id) on delete cascade,
+  mensagem_automatica_id text not null references whatsapp_mensagens_automaticas (id) on delete cascade,
+  enviado_em timestamptz not null,
+  primary key (conversa_id, mensagem_automatica_id)
+);
+`,
+  },
+  {
+    versao: 13,
+    nome: 'calendário de feriados das mensagens automáticas do chat do WhatsApp',
+    // Os nacionais são calculados (domain/feriados.ts); aqui ficam só os feriados próprios da
+    // equipe (id `proprio:<uuid>`) e os ajustes nos nacionais (id `ajuste:<codigo>:<ano|todos>`).
+    sql: `
+create table whatsapp_feriados (
+  id text primary key check (id <> ''),
+  dados jsonb not null check (jsonb_typeof(dados) = 'object'),
+  atualizado_em timestamptz not null default now(),
+  atualizado_por_nome text
+);
+`,
+  },
 ];

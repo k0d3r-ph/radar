@@ -182,7 +182,7 @@ after(async () => {
   await pg?.encerrar();
   if (pastaMidia) await fs.rm(pastaMidia, { recursive: true, force: true });
 });
-beforeEach(async () => { await pg.pool.query('truncate whatsapp_reacoes, whatsapp_mensagens, whatsapp_conversas, whatsapp_plantonistas'); });
+beforeEach(async () => { await pg.pool.query('truncate whatsapp_envios_automaticos, whatsapp_reacoes, whatsapp_mensagens, whatsapp_conversas, whatsapp_plantonistas'); });
 
 const CLIENTE = '558681020204@c.us';
 const PESSOAL = '558699998888@c.us';
@@ -1207,4 +1207,97 @@ test('ffmpeg converte uma gravação WebM em OGG/Opus mono', async (t) => {
   assert.ok(ogg.includes(Buffer.from('OpusHead')));
   await assert.rejects(new ConversorAudioFfmpeg(ffmpeg).paraVoz(Buffer.from('não é áudio'), 'audio/webm'), (e) => e.status === 400);
   await assert.rejects(new ConversorAudioFfmpeg('ffmpeg-inexistente-radar').paraVoz(gerado.stdout, 'audio/webm'), (e) => e.status === 503);
+});
+
+// ---------------------------------------------------------------- mensagens automáticas (PostgreSQL real)
+
+const esperarAte = async (condicao, limiteMs = 2000) => {
+  const inicio = Date.now();
+  while (!(await condicao())) {
+    if (Date.now() - inicio > limiteMs) throw new Error('A condição esperada não aconteceu a tempo.');
+    await new Promise((r) => setTimeout(r, 10));
+  }
+};
+
+test('mensagem automática: sai uma vez em tempo real, sem assinatura, e nunca na recuperação após queda', async () => {
+  const { MensagensAutomaticasChat } = await import('../dist/application/use-cases/MensagensAutomaticasChat.js');
+  const { MensagensAutomaticasRepository } = await import('../dist/infrastructure/postgres/MensagensAutomaticasRepository.js');
+  await pg.pool.query('delete from whatsapp_mensagens_automaticas');
+  const { chat, whatsapp } = criarChat();
+  const segunda20h = Date.parse('2026-12-07T20:00:00-03:00');
+  const automaticas = new MensagensAutomaticasChat(new MensagensAutomaticasRepository(pg.pool), chat, { envioBloqueado: false, relogio: () => segunda20h });
+  const resultados = [];
+  chat.aoReceberDoContato(async (conversa, recebida) => resultados.push(await automaticas.aoReceber(conversa, recebida)));
+  await automaticas.criar({
+    nome: 'Fora do expediente', texto: 'Estamos fora do expediente. Respondemos a partir das 8h.', intervaloHoras: 12,
+    quando: { tipo: 'fora_expediente', expediente: [null, ...Array(5).fill({ inicio: '08:00', fim: '18:00' }), null] },
+  }, 'Pedro');
+
+  await chat.registrarEmTempoReal(mensagem());
+  await esperarAte(() => resultados.length === 1);
+  assert.deepEqual(resultados, ['enviada']);
+  assert.equal(whatsapp.enviados.length, 1);
+  assert.equal(whatsapp.enviados[0].texto, 'Estamos fora do expediente. Respondemos a partir das 8h.', 'sai sem a assinatura de uma pessoa');
+  const gravada = (await chat.listarMensagens(CLIENTE)).find((m) => m.deMim);
+  assert.equal(gravada.enviadoPorNome, 'Mensagem automática · Fora do expediente');
+
+  await chat.registrarEmTempoReal(mensagem());
+  await esperarAte(() => resultados.length === 2);
+  assert.equal(whatsapp.enviados.length, 1, 'o mesmo contato não recebe de novo dentro do intervalo');
+
+  // Mensagem que chegou com o processo fora do ar: gravada pela recuperação, sem resposta automática.
+  const perdida = mensagem({ conversaId: PESSOAL });
+  whatsapp.recentes = [{ conversaId: PESSOAL, naoLidas: 1 }];
+  whatsapp.historico.set(PESSOAL, [perdida]);
+  assert.equal(await chat.recuperarRecentes(), 1);
+  await new Promise((r) => setTimeout(r, 50));
+  assert.equal(resultados.length, 2);
+  assert.equal(whatsapp.enviados.length, 1);
+});
+
+test('mensagem automática: reserva de envio é atômica entre chamadas simultâneas', async () => {
+  const { MensagensAutomaticasRepository } = await import('../dist/infrastructure/postgres/MensagensAutomaticasRepository.js');
+  await pg.pool.query('delete from whatsapp_mensagens_automaticas');
+  const repo = new MensagensAutomaticasRepository(pg.pool);
+  const { chat } = criarChat();
+  await chat.registrar(mensagem(), { contarNaoLida: true });
+  const regra = await repo.criar({ nome: 'Sábado', texto: 'Olá', ativa: true, intervaloHoras: 12, quando: { tipo: 'dias_semana', dias: [6], horario: null } }, null);
+  const agora = Date.now();
+  const tentativas = await Promise.all(Array.from({ length: 8 }, () => repo.reservarEnvio(CLIENTE, regra.id, agora, agora - 12 * 3_600_000)));
+  assert.equal(tentativas.filter(Boolean).length, 1);
+  await repo.liberarEnvio(CLIENTE, regra.id, agora);
+  assert.equal(await repo.reservarEnvio(CLIENTE, regra.id, agora + 1, agora - 12 * 3_600_000), true, 'depois de liberar, reserva de novo');
+  assert.equal(await repo.reservarEnvio(CLIENTE, regra.id, agora + 2, agora - 12 * 3_600_000), false);
+  assert.equal(await repo.ultimaMensagemDaEquipe(CLIENTE), null);
+  // Excluir a mensagem apaga o controle de envios dela.
+  assert.equal(await repo.excluir(regra.id), true);
+  const { rows } = await pg.pool.query('select count(*)::int as n from whatsapp_envios_automaticos');
+  assert.equal(rows[0].n, 0);
+});
+
+test('feriados: próprios e ajustes dos nacionais gravados no PostgreSQL (migração 13)', async () => {
+  const { FeriadosRepository } = await import('../dist/infrastructure/postgres/FeriadosRepository.js');
+  const { CalendarioFeriadosChat } = await import('../dist/application/use-cases/CalendarioFeriadosChat.js');
+  await pg.pool.query('delete from whatsapp_feriados');
+  const repo = new FeriadosRepository(pg.pool);
+  const criado = await repo.criarProprio({ nome: 'Aniversário da cidade', data: '2026-08-16', todoAno: true }, 'Pedro');
+  assert.match(criado.id, /^proprio:/);
+  await repo.salvarAjuste({ codigo: 'finados', ano: 2026, oculto: true }, 'Pedro');
+  await repo.salvarAjuste({ codigo: 'finados', ano: 2026, oculto: false, nome: 'Finados', data: '2026-11-03' }, 'Pedro'); // substitui
+  await repo.salvarAjuste({ codigo: 'carnaval-segunda', ano: null, oculto: true }, 'Pedro');
+  assert.equal(await repo.contarProprios(), 1);
+  const calendario = await repo.carregar();
+  assert.deepEqual(calendario.proprios, [{ id: criado.id, nome: 'Aniversário da cidade', data: '2026-08-16', todoAno: true }]);
+  assert.deepEqual(
+    calendario.ajustes.sort((x, y) => x.codigo.localeCompare(y.codigo)),
+    [{ codigo: 'carnaval-segunda', ano: null, oculto: true }, { codigo: 'finados', ano: 2026, oculto: false, nome: 'Finados', data: '2026-11-03' }],
+  );
+  assert.equal(await repo.atualizarProprio('ajuste:finados:2026', { nome: 'X', data: '2026-01-01', todoAno: false }, null), null, 'ajuste não é editável como próprio');
+  assert.equal(await repo.excluirProprio('ajuste:finados:2026'), false);
+  await repo.removerAjustes('finados', [2026, null]);
+  const servico = new CalendarioFeriadosChat(repo);
+  assert.equal(await servico.ehFeriado('2026-11-02'), true);
+  assert.equal(await servico.ehFeriado('2027-08-16'), true);
+  assert.equal(await repo.excluirProprio(criado.id), true);
+  await pg.pool.query('delete from whatsapp_feriados');
 });

@@ -3,6 +3,7 @@ import { criarAppBase } from './expressBase.js';
 import { WhatsAppController } from '../../adapters/controllers/WhatsAppController.js';
 import type { ChatWhatsAppController } from '../../adapters/controllers/ChatWhatsAppController.js';
 import type { MateriaisController } from '../../adapters/controllers/MateriaisController.js';
+import type { MensagensAutomaticasController } from '../../adapters/controllers/MensagensAutomaticasController.js';
 import { WhatsAppWebClient } from '../whatsapp/WhatsAppWebClient.js';
 import { AutenticadorRadar, PERFIS_GESTORES, PERFIS_RADAR } from '../../adapters/middlewares/autenticacaoRadar.js';
 
@@ -18,6 +19,7 @@ export function createExpressApp(
   autenticador: AutenticadorRadar,
   chat?: ChatWhatsAppController,
   materiais?: MateriaisController,
+  mensagensAutomaticas?: MensagensAutomaticasController,
 ): express.Express {
   const app = criarAppBase();
 
@@ -56,6 +58,21 @@ export function createExpressApp(
       app.patch('/api/whatsapp/materiais/itens/:id', gestores, materiais.alterarItem);
       app.delete('/api/whatsapp/materiais/itens/:id', gestores, materiais.excluirItem);
       app.post('/api/whatsapp/conversas/:id/materiais', gestores, materiais.enviar);
+    }
+
+    // Mensagens automáticas (fora do expediente, feriados...): cadastro pelos mesmos perfis.
+    if (mensagensAutomaticas) {
+      app.get('/api/whatsapp/mensagens-automaticas', gestores, mensagensAutomaticas.listar);
+      app.post('/api/whatsapp/mensagens-automaticas', gestores, mensagensAutomaticas.criar);
+      app.put('/api/whatsapp/mensagens-automaticas/:id', gestores, mensagensAutomaticas.atualizar);
+      app.delete('/api/whatsapp/mensagens-automaticas/:id', gestores, mensagensAutomaticas.excluir);
+      app.get('/api/whatsapp/feriados', gestores, mensagensAutomaticas.feriadosDoAno);
+      app.post('/api/whatsapp/feriados', gestores, mensagensAutomaticas.criarFeriado);
+      app.put('/api/whatsapp/feriados/nacionais/:codigo/:ano', gestores, mensagensAutomaticas.editarFeriadoNacional);
+      app.delete('/api/whatsapp/feriados/nacionais/:codigo/:ano', gestores, mensagensAutomaticas.excluirFeriadoNacional);
+      app.post('/api/whatsapp/feriados/nacionais/:codigo/:ano/restaurar', gestores, mensagensAutomaticas.restaurarFeriadoNacional);
+      app.put('/api/whatsapp/feriados/:id', gestores, mensagensAutomaticas.atualizarFeriado);
+      app.delete('/api/whatsapp/feriados/:id', gestores, mensagensAutomaticas.excluirFeriado);
     }
   }
 

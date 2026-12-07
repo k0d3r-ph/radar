@@ -1870,6 +1870,112 @@ body.light-theme .materiais-modal ::-webkit-scrollbar-thumb:hover {
         border-bottom: 1px solid #e2e8f0
     }
 }
+body.light-theme .automaticas-alerta {
+    border-left: 3px solid #f59e0b;
+    background: rgba(245, 158, 11, 0.12);
+    color: #ac630e
+}
+body.light-theme .automaticas-sucesso {
+    color: #18823e
+}
+body.light-theme .automaticas-vazio {
+    border: 1px dashed #d5dce5;
+    color: #334155
+}
+body.light-theme .automaticas-item {
+    border: 1px solid #e2e8f0;
+    background: #f8fafc
+}
+body.light-theme .automaticas-item.inativa .automaticas-item-nome,
+body.light-theme .automaticas-item.inativa .automaticas-item-texto {
+    color: #475569
+}
+body.light-theme .automaticas-item-nome {
+    color: #0f172a
+}
+body.light-theme .automaticas-selo {
+    border: 1px solid #d5dce5;
+    color: #334155
+}
+body.light-theme .automaticas-selo.ativa {
+    border-color: rgba(74, 222, 128, 0.45);
+    color: #18823e
+}
+body.light-theme .automaticas-selo.agora {
+    border-color: rgba(96, 165, 250, 0.5);
+    color: #1271db
+}
+body.light-theme .automaticas-item-quando {
+    color: #334155
+}
+body.light-theme .automaticas-item-texto {
+    color: #0f172a
+}
+body.light-theme .automaticas-confirmar {
+    border: 1px solid rgba(248, 113, 113, 0.4);
+    background: rgba(248, 113, 113, 0.08)
+}
+body.light-theme .automaticas-confirmar p {
+    color: #e91313
+}
+body.light-theme .automaticas-interruptor,
+body.light-theme .automaticas-check {
+    color: #0f172a
+}
+body.light-theme .automaticas-tipo {
+    border: 1px solid #d5dce5
+}
+body.light-theme .automaticas-tipo.selecionado {
+    border-color: #2563eb;
+    background: rgba(37, 99, 235, 0.15)
+}
+body.light-theme .automaticas-tipo span {
+    color: #0f172a
+}
+body.light-theme .automaticas-tipo small {
+    color: #475569
+}
+body.light-theme .automaticas-horas {
+    color: #475569
+}
+body.light-theme .automaticas-sem-expediente {
+    color: #475569
+}
+body.light-theme .automaticas-dia {
+    border: 1px solid #d5dce5;
+    color: #334155
+}
+body.light-theme .automaticas-dia.marcado {
+    border-color: #2563eb;
+    background: #2563eb;
+    color: #ffffff
+}
+body.light-theme .automaticas-dia:has(input:focus-visible) {
+    outline: 2px solid #60a5fa
+}
+body.light-theme .automaticas-periodo {
+    color: #475569
+}
+body.light-theme .conversas-modal-automaticas input:focus-visible,
+body.light-theme .conversas-modal-automaticas textarea:focus-visible {
+    outline: 2px solid #60a5fa
+}
+body.light-theme .feriados-lista {
+    border: 1px solid #e2e8f0
+}
+body.light-theme .feriados-item + .feriados-item {
+    border-top: 1px solid #e2e8f0
+}
+body.light-theme .feriados-data {
+    color: #1271db
+}
+body.light-theme .feriados-nome {
+    color: #0f172a
+}
+body.light-theme .feriados-oculto .feriados-nome,
+body.light-theme .feriados-oculto .feriados-data {
+    color: #475569
+}
 
 /* ── pages/Csat/Csat.css ── */
 body.light-theme .csat-page {

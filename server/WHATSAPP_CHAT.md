@@ -132,6 +132,34 @@ docker exec <container-do-bot> npx tsx scripts/importarMateriais.ts /tmp/materia
 docker exec <container-do-bot> rm -r /tmp/materiais
 ```
 
+## Mensagens automáticas
+
+O botão **Automáticas** (ícone de robô, no cabeçalho da lista) abre as respostas automáticas: o Radar responde sozinho quando um contato escreve no momento escolhido. Só `master` e `treinador` veem e editam (as mesmas pessoas que acessam Conversas). Cada mensagem tem nome (só a equipe vê), texto (até 1000 caracteres, sai sem assinatura), situação (ativa ou desativada), intervalo por contato (1 a 168 horas, padrão 12) e **quando enviar**:
+
+- **Fora do expediente:** horário de atendimento por dia da semana; fora dele a mensagem sai. Dia sem atendimento conta o dia todo. Com **Feriados contam como dia sem atendimento** (marcada por padrão nas novas; regras antigas ficam sem), a mensagem também sai o dia todo nos feriados do calendário.
+- **Dias da semana:** dias escolhidos, o dia todo ou numa faixa de horário.
+- **Datas específicas (feriados):** até 60 datas ou períodos, com opção de repetir todo ano (um período pode virar o ano, como 24/12 a 02/01). O dia todo ou numa faixa de horário.
+
+Regras do envio (`application/use-cases/MensagensAutomaticasChat.ts`, regras puras em `domain/mensagensAutomaticas.ts`):
+
+- Os horários são de Brasília. Início da faixa incluído, fim excluído.
+- Se mais de uma valer ao mesmo tempo, sai só uma: datas específicas, depois dias da semana, depois fora do expediente.
+- Não sai se alguém da equipe respondeu a conversa nos últimos 30 minutos.
+- Cada contato recebe a mesma mensagem no máximo uma vez por intervalo. A reserva é um upsert condicional em `whatsapp_envios_automaticos`: chamadas simultâneas não enviam em dobro. Se o WhatsApp falhar, a reserva é desfeita.
+- Só reage a mensagens recebidas em tempo real. Mensagens trazidas pela recuperação após queda não disparam envio.
+- A mensagem enviada aparece no chat com o autor `Mensagem automática · <nome>`.
+- Com `WHATSAPP_ENVIO_AUTOMATICO_BLOQUEADO=true` as mensagens ficam salvas, mas nada é enviado; a tela avisa.
+
+As mensagens ficam no PostgreSQL (migração 12: `whatsapp_mensagens_automaticas` e `whatsapp_envios_automaticos`). A lista fica em cache no bot e é recarregada a cada gravação.
+
+**Calendário de feriados** (botão **Feriados** na lista de mensagens; `domain/feriados.ts` e `application/use-cases/CalendarioFeriadosChat.ts`):
+
+- Os nacionais são calculados pelo Radar, sem serviço externo: fixos e móveis pela Páscoa (Carnaval segunda e terça, Sexta-feira Santa, Corpus Christi); Consciência Negra a partir de 2024. É a mesma lista que o "Gerar planejamento" da Esteira usa (`app/src/utils/feriados.ts`), que não vê os ajustes da equipe.
+- A equipe inclui feriados próprios (estaduais, municipais, recessos), de um ano só ou **todo ano**. Um 29/02 "todo ano" só cai nos anos bissextos.
+- Um nacional pode ter nome e data trocados num ano (a data fica no mesmo ano; voltar ao original desfaz o ajuste) ou ser excluído só naquele ano ou em todos. **Restaurar** volta o original no ano e desfaz também a exclusão de todos os anos.
+- O calendário fica em cache no bot e é relido a cada gravação. O dia é o de Brasília. O envio só consulta o calendário se alguma mensagem ativa usa os feriados; se a consulta falhar, o dia segue como comum (vale o expediente).
+- Fica no PostgreSQL (migração 13: `whatsapp_feriados`, com ids `proprio:<uuid>` e `ajuste:<codigo>:<ano|todos>`).
+
 ## Rotas (processo do bot, só `master` e `treinador`)
 
 | Rota | Uso |
@@ -165,6 +193,17 @@ docker exec <container-do-bot> rm -r /tmp/materiais
 | `PATCH /api/whatsapp/materiais/itens/:id` `{ titulo?, secaoId?, imagem? }` | Renomeia, move (vai para o fim da seção de destino) ou troca a imagem |
 | `DELETE /api/whatsapp/materiais/itens/:id` | Exclui a imagem |
 | `POST /api/whatsapp/conversas/:id/materiais` `{ itens: [ids], legenda }` | Envia até 10, na ordem; responde `{ enviadas, naoEnviadas, erro }` |
+| `GET /api/whatsapp/mensagens-automaticas` | Lista: `{ mensagens, envioBloqueado, hojeFeriado }` |
+| `POST /api/whatsapp/mensagens-automaticas` `{ nome, texto, ativa, intervaloHoras, quando }` | Cria; dado inválido responde 400 com a primeira mensagem de erro (o formulário já valida campo a campo) |
+| `PUT /api/whatsapp/mensagens-automaticas/:id` (mesmo corpo) | Atualiza (404 se não existe) |
+| `DELETE /api/whatsapp/mensagens-automaticas/:id` | Exclui, com o controle de envios dela (404 se já foi excluída) |
+| `GET /api/whatsapp/feriados?ano=` | Feriados do ano: `{ ano, feriados, ocultos }` (as rotas abaixo respondem o mesmo formato, já atualizado) |
+| `POST /api/whatsapp/feriados` `{ nome, data, todoAno }` | Inclui um feriado próprio (até 300) |
+| `PUT /api/whatsapp/feriados/:id` (mesmo corpo) | Altera um feriado próprio (404 se foi excluído) |
+| `DELETE /api/whatsapp/feriados/:id?ano=` | Exclui um feriado próprio |
+| `PUT /api/whatsapp/feriados/nacionais/:codigo/:ano` `{ nome, data }` | Troca nome e data de um nacional naquele ano |
+| `DELETE /api/whatsapp/feriados/nacionais/:codigo/:ano[?todosAnos=1]` | Exclui um nacional do calendário (no ano ou em todos) |
+| `POST /api/whatsapp/feriados/nacionais/:codigo/:ano/restaurar` | Volta o nacional ao original |
 
 O socket do bot (já restrito a master e treinador) emite `whatsapp-chat` com `{ tipo: 'mensagem', conversa, mensagem }`, `{ tipo: 'conversa', conversa }`, `{ tipo: 'conversa-excluida', conversaId }` ou `{ tipo: 'plantao', plantonistas }`, e `whatsapp-notificacao` só para quem está de plantão (ver Plantão).
 
@@ -175,7 +214,7 @@ O socket do bot (já restrito a master e treinador) emite `whatsapp-chat` com `{
 | `WHATSAPP_CHAT_SOMENTE_CLIENTES=true` | Grava e mostra só conversas de telefones cadastrados em clientes. Para teste com número pessoal; em produção fica desligada. |
 | `WHATSAPP_MIDIA_DIR` | Pasta dos arquivos do chat. No Docker: `/app/data/whatsapp-midia` (volume `whatsapp-midia`). Fora dele: `server/data/whatsapp-midia`. |
 | `FFMPEG_PATH` | Caminho do ffmpeg para converter as gravações de voz. Padrão: `ffmpeg` do PATH (no Docker vem instalado pelo `Dockerfile`). |
-| `WHATSAPP_ENVIO_AUTOMATICO_BLOQUEADO=true` | A rota `/api/whatsapp/send` (avisos de progresso, gestão, chamados) responde 403. Só o chat envia. Para teste local com dados reais. |
+| `WHATSAPP_ENVIO_AUTOMATICO_BLOQUEADO=true` | A rota `/api/whatsapp/send` (avisos de progresso, gestão, chamados) responde 403. Só o chat envia; as mensagens automáticas também não saem. Para teste local com dados reais. |
 
 ## Teste local com dados reais
 

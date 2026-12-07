@@ -113,6 +113,8 @@ export interface OpcoesChatWhatsApp {
 
 export const LIMITE_CONVERSAS_LISTA = 300;
 export const LIMITE_MENSAGENS_PAGINA = 50;
+/** `enviado_por_uid` das mensagens automáticas (não é um usuário do Radar). */
+export const UID_MENSAGEM_AUTOMATICA = 'radar-mensagem-automatica';
 /** Nome dado pela equipe a um contato (mesmo limite visual da lista). */
 export const TAMANHO_MAXIMO_NOME_CONVERSA = 60;
 /** Espera antes de cada tentativa de recuperação após conectar (multiplicada pela tentativa). */
@@ -172,6 +174,8 @@ export interface ArquivoChat {
 export class ChatWhatsApp {
   private readonly ouvintes: ((evento: EventoChat) => void)[] = [];
   private readonly ouvintesNotificacao: ((notificacao: NotificacaoChat) => void)[] = [];
+  /** Mensagem nova do contato em tempo real (ex.: mensagens automáticas). */
+  private readonly ouvintesRecebida: ((conversa: ConversaChat, mensagem: MensagemChatRegistro) => Promise<unknown> | void)[] = [];
   /** Plantonistas em memória: só este processo muda a lista, então basta ler uma vez. */
   private plantonistas: Promise<string[]> | null = null;
   /** Downloads de arquivos em fila: um por vez, para não pesar no Chromium do bot. */
@@ -349,6 +353,11 @@ export class ChatWhatsApp {
     this.ouvintesNotificacao.push(ouvinte);
   }
 
+  /** Mensagem nova do contato, em tempo real (a recuperação após queda não chama). */
+  aoReceberDoContato(ouvinte: (conversa: ConversaChat, mensagem: MensagemChatRegistro) => Promise<unknown> | void): void {
+    this.ouvintesRecebida.push(ouvinte);
+  }
+
   listarPlantonistas(): Promise<string[]> {
     if (!this.plantonistas) {
       this.plantonistas = this.repositorio.listarPlantonistas().catch((erro) => {
@@ -432,6 +441,13 @@ export class ChatWhatsApp {
         this.notificar(conversa, resultado.mensagem).catch((erro) => {
           console.warn('[Chat WhatsApp] Não foi possível avisar o plantão:', erro);
         });
+        if (opcoes.contarNaoLida) {
+          for (const ouvinte of this.ouvintesRecebida) {
+            Promise.resolve()
+              .then(() => ouvinte(conversa, resultado.mensagem))
+              .catch((erro) => console.warn('[Chat WhatsApp] Erro ao tratar mensagem recebida:', erro));
+          }
+        }
       }
     }
     if (resultado.nova && resultado.mensagem.midia?.status === 'pendente' && opcoes.baixarArquivo !== false) {
@@ -775,6 +791,21 @@ export class ChatWhatsApp {
       await this.whatsapp.enviarTexto(conversaId, assinarMensagem(autor.nome, conteudo), opcoesEnvio),
       citada,
     );
+    const resultado = await this.registrarEnviada(enviada, autor);
+    const indice = await this.indice.obter();
+    this.emitir({ tipo: 'mensagem', conversa: this.decorar(resultado.conversa, indice), mensagem: resultado.mensagem });
+    return resultado.mensagem;
+  }
+
+  /**
+   * Mensagem automática (ver MensagensAutomaticasChat): sai sem a assinatura de uma pessoa e
+   * aparece na conversa como "Mensagem automática · <nome da regra>".
+   */
+  async enviarAutomatica(conversaId: string, texto: string, nomeMensagem: string): Promise<MensagemChatRegistro> {
+    const conteudo = validarTextoEnvio(texto);
+    this.exigirConectado();
+    const enviada = await this.whatsapp.enviarTexto(conversaId, conteudo, {});
+    const autor: AutorEnvioChat = { uid: UID_MENSAGEM_AUTOMATICA, nome: `Mensagem automática · ${nomeMensagem}` };
     const resultado = await this.registrarEnviada(enviada, autor);
     const indice = await this.indice.obter();
     this.emitir({ tipo: 'mensagem', conversa: this.decorar(resultado.conversa, indice), mensagem: resultado.mensagem });

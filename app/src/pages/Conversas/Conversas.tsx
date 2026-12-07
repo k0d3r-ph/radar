@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { ArrowLeft, Ban, BellRing, Forward, Headset, Images, Link2, MessagesSquare, Mic, Paperclip, Pencil, RefreshCw, Reply, Search, Send, Smile, Square, SquarePen, Trash2, X } from "lucide-react";
+import { ArrowLeft, Ban, BellRing, Bot, Forward, Headset, Images, Link2, MessagesSquare, Mic, Paperclip, Pencil, RefreshCw, Reply, Search, Send, Smile, Square, SquarePen, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "../../context/AuthContext";
 import { ConfirmacaoModal } from "../../components/ConfirmacaoModal";
@@ -64,6 +64,7 @@ import { NovaConversaModal } from "./NovaConversaModal";
 import { PreviaAnexo } from "./PreviaAnexo";
 import { lerComoBase64 } from "./lerArquivo";
 import { MateriaisModal } from "./MateriaisModal";
+import { MensagensAutomaticasModal } from "./MensagensAutomaticasModal";
 import { formatarDuracaoGravacao, useGravadorAudio } from "./useGravadorAudio";
 import { ReacoesMensagem } from "./ReacoesMensagem";
 import { SeletorEmoji } from "./SeletorEmoji";
@@ -168,6 +169,7 @@ export function Conversas() {
   /** Mensagens com reação a caminho do WhatsApp (evita cliques repetidos). */
   const reagindoRef = useRef(new Set<string>());
   const [novaConversa, setNovaConversa] = useState(false);
+  const [automaticasAbertas, setAutomaticasAbertas] = useState(false);
   /** Menu do botão direito numa conversa da lista. */
   const [menuConversa, setMenuConversa] = useState<{ conversa: ConversaChat; posicao: { x: number; y: number } } | null>(null);
   const [excluindoConversa, setExcluindoConversa] = useState<ConversaChat | null>(null);
@@ -1073,6 +1075,15 @@ export function Conversas() {
           </button>
           <button
             type="button"
+            className="conversas-botao-secundario conversas-botao-automaticas"
+            onClick={() => setAutomaticasAbertas(true)}
+            aria-haspopup="dialog"
+            title="Respostas automáticas: fora do expediente, feriados e outras datas"
+          >
+            <Bot size={15} aria-hidden="true" /> <span className="conversas-rotulo-compacto">Automáticas</span>
+          </button>
+          <button
+            type="button"
             className="conversas-botao-icone"
             onClick={() => carregarConversas()}
             disabled={atualizandoLista}
@@ -1610,6 +1621,8 @@ export function Conversas() {
           onFechar={() => setFotoAmpliada(null)}
         />
       )}
+
+      {automaticasAbertas && <MensagensAutomaticasModal onFechar={() => setAutomaticasAbertas(false)} />}
 
       {novaConversa && (
         <NovaConversaModal

@@ -57,10 +57,39 @@ test('validação do conhecimento é a âncora final e só conclui após os dema
   assert.equal(pendente.ultimoIndice, 0);
 
   const concluida = reordenarTemasEnsinados(
-    ['Início', 'Relatórios', 'Validação do conhecimento'], ['01/10', '03/10', ''], [2], '05/10', 1,
+    ['Início', 'Relatórios', 'Validação do conhecimento'], ['01/10', '03/10', ''], [2], '05/10', 1, [], { validacaoAprovada: true },
   );
   assert.deepEqual(concluida.newDatas, ['01/10', '03/10', '05/10']);
   assert.equal(concluida.ultimoIndice, 2);
+});
+
+test('validação e Certificado Systemsat são âncoras finais, nessa ordem', () => {
+  // Tema pendente ensinado fora de ordem não passa das âncoras finais.
+  const pendente = reordenarTemasEnsinados(
+    ['Início', 'Certificado Systemsat', 'Validação do conhecimento', 'Relatórios', 'Regras'],
+    ['01/10', '', '', '', ''], [4], '05/10', 0,
+  );
+  assert.deepEqual(pendente.newTemas, ['Início', 'Regras', 'Relatórios', 'Validação do conhecimento', 'Certificado Systemsat']);
+  assert.deepEqual(pendente.newDatas, ['01/10', '05/10', '', '', '']);
+  assert.equal(pendente.ultimoIndice, 1);
+});
+
+test('aprovada antes do último tema, a esteira vai até o certificado quando ele é registrado', () => {
+  // A aprovação já gravou as datas da validação e do certificado; falta "Relatórios".
+  const resultado = reordenarTemasEnsinados(
+    ['Início', 'Regras', 'Relatórios', 'Validação do conhecimento', 'Certificado Systemsat'],
+    ['01/10', '03/10', '', '04/10', '04/10'], [2], '06/10', 1, [], { validacaoAprovada: true },
+  );
+  assert.deepEqual(resultado.newDatas, ['01/10', '03/10', '06/10', '04/10', '04/10']);
+  assert.equal(resultado.ultimoIndice, 4);
+});
+
+test('certificado sem data não conta: a esteira para na validação', () => {
+  const resultado = reordenarTemasEnsinados(
+    ['Início', 'Relatórios', 'Validação do conhecimento', 'Certificado Systemsat'],
+    ['01/10', '', '04/10', ''], [1], '06/10', 0, [], { validacaoAprovada: true },
+  );
+  assert.equal(resultado.ultimoIndice, 2);
 });
 
 test('com validação presente, "Conclusão" antiga vira tema comum antes dela', () => {
@@ -91,4 +120,20 @@ test('datas futuras do planejamento não contam como tema ensinado (currentPhase
     linhasTema, linhasDataPlanejadas, [1], '10/10',
   );
   assert.equal(legado.ultimoIndice, legado.newTemas.length - 1);
+});
+
+test('data prevista pelo planejamento na validação não conclui a esteira sem aprovação (Sastrac)', () => {
+  const temas = ['Início', 'Relatório', 'SSX Mobile', 'Validação do conhecimento', 'Certificado Systemsat'];
+  const datas = ['19/11', '03/12', '07/12', '09/12', '09/12'];
+  const semAprovacao = reordenarTemasEnsinados(temas, datas, [2], '07/12', 1);
+  assert.equal(semAprovacao.ultimoIndice, 2, 'para no SSX Mobile; validação segue pendente');
+  assert.deepEqual(semAprovacao.newDatas, datas);
+
+  const aprovada = reordenarTemasEnsinados(temas, datas, [2], '07/12', 1, [], { validacaoAprovada: true });
+  assert.equal(aprovada.ultimoIndice, 4);
+});
+
+test('"Conclusão" das esteiras antigas continua valendo pela data', () => {
+  const resultado = reordenarTemasEnsinados(['Início', 'Relatórios', 'Conclusão'], ['01/10', '', '05/10'], [1], '05/10', 0);
+  assert.equal(resultado.ultimoIndice, 2);
 });

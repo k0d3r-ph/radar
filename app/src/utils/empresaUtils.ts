@@ -23,6 +23,17 @@ export function obterPrefixoEmpresa(nomeEmpresa: string, empresasList?: { nomeEm
   return "0";
 }
 
+/**
+ * Se o cliente já foi aprovado na Validação do conhecimento: a aprovação grava uma
+ * ocorrência com `validacaoAprovada` (GerenciarValidacaoConhecimento). Só ela libera a
+ * validação e o certificado como feitos na esteira; a data desses temas pode ser só a
+ * prevista pelo planejamento.
+ */
+export function empresaTemValidacaoAprovada(ocorrencias: Ocorrencia[], nomeEmpresa: string): boolean {
+  const nome = nomeEmpresa.trim().toLowerCase();
+  return ocorrencias.some((o) => o.validacaoAprovada === true && o.empresa.trim().toLowerCase() === nome);
+}
+
 export function atribuirIdsOcorrencias(lista: Ocorrencia[], empresasList?: { nomeEmpresa: string; idNumeric?: number; ocorrenciasSequenciasReservadas?: number[] }[]): (Ocorrencia & { idSeqFormatted?: string })[] {
   const porEmpresa: Record<string, Ocorrencia[]> = {};
   lista.forEach((o) => {

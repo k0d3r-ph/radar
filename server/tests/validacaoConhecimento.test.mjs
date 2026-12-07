@@ -428,6 +428,54 @@ test('aprovar antes dos demais temas não salta a esteira; linhas vazias preserv
   assert.ok(outro.data.get('empresas/e1').dataText.split('\n')[2]);
 });
 
+test('aprovação com 80% ou mais conclui a validação e leva a esteira até o Certificado Systemsat', async () => {
+  const { repo, data } = setup();
+  const empresa = data.get('empresas/e1');
+  empresa.temaText = 'Início\nTela Operacional\nValidação do conhecimento\nCertificado Systemsat';
+  empresa.dataText = '01/10\n02/10\n\n';
+  const reprovada = await concluir(repo, await repo.iniciar({ empresaId: 'e1', manutencao: 'basica' }, usuario), 4); // 70%
+  assert.equal(reprovada.aprovada, false);
+  assert.equal(data.get('empresas/e1').currentPhase, 1);
+  assert.deepEqual(data.get('empresas/e1').dataText.split('\n').slice(2), ['', '']);
+  const nova = await repo.iniciar({ empresaId: 'e1', manutencao: 'basica', anteriorId: reprovada.id }, usuario);
+  const aprovada = await concluir(repo, nova, 6); // exatamente 80%
+  assert.equal(aprovada.aprovada, true);
+  assert.equal(aprovada.concluiuEsteira, true);
+  const atualizada = data.get('empresas/e1');
+  assert.equal(atualizada.currentPhase, 3);
+  assert.ok(atualizada.dataFinalizacao);
+  const [, , dataValidacao, dataCertificado] = atualizada.dataText.split('\n');
+  assert.match(dataValidacao, /^\d{2}\/\d{2}$/);
+  assert.equal(dataCertificado, dataValidacao);
+});
+
+test('Certificado Systemsat também aguarda os temas pendentes antes de avançar a esteira', async () => {
+  const { repo, data } = setup();
+  const empresa = data.get('empresas/e1');
+  empresa.temaText = 'Início\nTela Operacional\nValidação do conhecimento\nCertificado Systemsat';
+  empresa.dataText = '01/10\n\n\n';
+  empresa.currentPhase = 0;
+  const aprovada = await concluir(repo, await repo.iniciar({ empresaId: 'e1', manutencao: 'basica' }, usuario), 10);
+  assert.equal(aprovada.concluiuEsteira, false);
+  assert.equal(data.get('empresas/e1').currentPhase, 0);
+  assert.equal(data.get('empresas/e1').dataFinalizacao, undefined);
+  const datas = data.get('empresas/e1').dataText.split('\n');
+  assert.ok(datas[2] && datas[3], 'as datas da validação e do certificado ficam registradas');
+});
+
+test('aprovação troca a data prevista pelo planejamento pela data real', async () => {
+  const { repo, data } = setup();
+  const empresa = data.get('empresas/e1');
+  empresa.temaText = 'Início\nTela Operacional\nValidação do conhecimento\nCertificado Systemsat';
+  // 31/02 não existe: só pode ser a data prevista, nunca a da aprovação.
+  empresa.dataText = '01/10\n02/10\n31/02\n31/02';
+  await concluir(repo, await repo.iniciar({ empresaId: 'e1', manutencao: 'basica' }, usuario), 10);
+  const [, , dataValidacao, dataCertificado] = data.get('empresas/e1').dataText.split('\n');
+  assert.notEqual(dataValidacao, '31/02');
+  assert.match(dataValidacao, /^\d{2}\/\d{2}$/);
+  assert.equal(dataCertificado, dataValidacao);
+});
+
 test('CSAT pendente impede conclusão e falha não grava parcialmente avaliação, ponto ou fase', async () => {
   const { repo, data } = setup();
   const t = await repo.iniciar({ empresaId: 'e1', manutencao: 'basica' }, usuario);
@@ -511,9 +559,11 @@ test('aprovação com temas pendentes registra a data da validação sem avança
   assert.equal(datas[2], '');
   assert.match(datas[3], /^\d{2}\/\d{2}$/);
 
-  // Ao registrar o tema pendente pelo Histórico, a âncora final já datada conclui a esteira.
+  // Ao registrar o tema pendente pelo Histórico (que vê a ocorrência com validacaoAprovada),
+  // a âncora final já datada conclui a esteira.
+  assert.equal(data.get(`ocorrencias/${finalizada.id}`)?.validacaoAprovada, true);
   const { reordenarTemasEnsinados } = await import('../../app/src/utils/reordenarTemasEnsinados.ts');
-  const resultado = reordenarTemasEnsinados(empresa.temaText.split('\n'), datas, [2], '20/10', empresa.currentPhase);
+  const resultado = reordenarTemasEnsinados(empresa.temaText.split('\n'), datas, [2], '20/10', empresa.currentPhase, [], { validacaoAprovada: true });
   assert.equal(resultado.ultimoIndice, 3);
 });
 test('módulos aceitam sinônimos e consideram todos os temas da esteira', async () => {

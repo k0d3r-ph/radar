@@ -1,7 +1,7 @@
 import type { BancoDocumentos } from '../../domain/interfaces/BancoDocumentos.js';
 import { createHash, randomBytes } from 'node:crypto';
 import { PERGUNTAS_INICIAIS } from '../../domain/perguntasConhecimento.js';
-import { calcularIndicadoresValidacao, calcularResultadoValidacao, identificarConteudoAvaliacao, isSolicitanteTreinamento, montarQuestoes, normalizarConhecimento, SECOES, TEMA_VALIDACAO } from '../../domain/validacaoConhecimento.js';
+import { calcularIndicadoresValidacao, calcularResultadoValidacao, identificarConteudoAvaliacao, isSolicitanteTreinamento, montarQuestoes, normalizarConhecimento, SECOES, TEMA_CERTIFICADO, TEMA_VALIDACAO } from '../../domain/validacaoConhecimento.js';
 import type { PerguntaConhecimento, QuestaoValidacao, Secao, TentativaValidacao } from '../../domain/validacaoConhecimento.js';
 import { CsatError, prepararReservaCsat } from '../../infrastructure/web/csat.js';
 import { timestampBrasilia } from '../../domain/acompanhamentoEsteira.js';
@@ -326,19 +326,26 @@ export class GerenciarValidacaoConhecimento {
       const indicesValidos = linhasTema.flatMap((tema, i) => tema ? [i] : []);
       const temas = indicesValidos.map(i => linhasTema[i]);
       const indice = temas.findIndex(tema => normalizarConhecimento(tema) === normalizarConhecimento(TEMA_VALIDACAO));
+      const indiceCertificado = temas.findIndex(tema => normalizarConhecimento(tema) === normalizarConhecimento(TEMA_CERTIFICADO));
+      // Com "Certificado Systemsat" na trilha, a aprovação leva o cliente até ele (fim da esteira).
+      const indiceFinal = Math.max(indice, indiceCertificado);
       const faseAtual = Number(empresa.currentPhase ?? -1);
-      // A aprovação sempre registra a data do tema de validação. Com temas ainda pendentes
-      // antes dele, a fase não avança agora: como âncora final da esteira, ele passa a contar
-      // quando o último tema pendente for registrado no Histórico (reordenarTemasEnsinados).
+      // A aprovação sempre registra a data da validação e do certificado. Com temas ainda
+      // pendentes antes deles, a fase não avança agora: como âncoras finais da esteira, eles
+      // passam a contar quando o último tema pendente for registrado no Histórico
+      // (reordenarTemasEnsinados).
       const registraTema = resultado.aprovada && !empresa.isOngoing && indice >= 0;
-      const avanca = registraTema && faseAtual >= indice - 1 && faseAtual < indice;
+      const avanca = registraTema && faseAtual >= indice - 1 && faseAtual < indiceFinal;
       let alteracoesEsteira: Record<string, unknown> = {};
       if (registraTema) {
         const datasOriginais = String(empresa.dataText || '').split('\n');
         const datas = indicesValidos.map(i => datasOriginais[i] || '');
-        if (!datas[indice]?.trim()) datas[indice] = `${data.slice(8, 10)}/${data.slice(5, 7)}`;
+        for (const i of [indice, indiceCertificado]) {
+          // Sempre a data da aprovação: a que estiver ali pode ser só a prevista pelo planejamento.
+          if (i >= 0) datas[i] = `${data.slice(8, 10)}/${data.slice(5, 7)}`;
+        }
         alteracoesEsteira = { temaText: temas.join('\n'), dataText: datas.join('\n'), updatedAt: agora,
-          ...(avanca ? { currentPhase: indice, ...(indice === temas.length - 1 && !empresa.dataFinalizacao ? { dataFinalizacao: data } : {}) } : {}) };
+          ...(avanca ? { currentPhase: indiceFinal, ...(indiceFinal === temas.length - 1 && !empresa.dataFinalizacao ? { dataFinalizacao: data } : {}) } : {}) };
       }
       preparada.aplicar({ status: 'concluida', validacaoTentativaId: id, gamificacaoPontoId: pontoId }, alteracoesEsteira);
       tx.set(this.db.collection('ocorrencias').doc(id), ocorrencia);
@@ -348,7 +355,7 @@ export class GerenciarValidacaoConhecimento {
         treinamentoEmpresa: empresa.nomeEmpresa, treinamentoTema: TEMA_VALIDACAO, treinamentoDataSolicitacao: t!.treinamentoDataSolicitacao,
         treinamentoDataRealizacao: data, treinamentoTempoAgenda: t!.treinamentoTempoAgenda, treinamentoSolicitante: t!.treinamentoSolicitante, treinamentoResultados: [],
       });
-      const concluida: TentativaValidacao = { ...t!, ...resultado, status: 'concluida', concluidaEm: agora, updatedAt: agora, revisao: t!.revisao + 1, ocorrenciaId: id, csatToken: token, concluiuEsteira: avanca && indice === temas.length - 1 && !empresa.dataFinalizacao };
+      const concluida: TentativaValidacao = { ...t!, ...resultado, status: 'concluida', concluidaEm: agora, updatedAt: agora, revisao: t!.revisao + 1, ocorrenciaId: id, csatToken: token, concluiuEsteira: avanca && indiceFinal === temas.length - 1 && !empresa.dataFinalizacao };
       tx.update(ref, concluida);
       tx.set(this.db.collection('validacao_clientes').doc(t!.empresaId), { ativaId: null, updatedAt: agora });
       return concluida;

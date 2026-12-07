@@ -1,4 +1,6 @@
 export const TEMA_VALIDACAO = 'Validação do conhecimento';
+/** Último tema das trilhas: marcado junto com a validação quando o cliente é aprovado (80% ou mais). */
+export const TEMA_CERTIFICADO = 'Certificado Systemsat';
 export const SECOES = ['Temas iniciais', 'Performance', 'Manutenção básica', 'Manutenção avançada', 'Logistics', 'Jornada de Trabalho', 'Fretamento', 'Gestão de Multas', 'Videotelemetria', 'Onboard', 'Abastecimento'] as const;
 export type Secao = typeof SECOES[number];
 /** Mesmas opções de "Quem solicitou" das ocorrências de Treinamento (Histórico e Gamificação). */
@@ -29,9 +31,20 @@ export interface TentativaValidacao {
   csatRespostas?: { nome: string; nota?: number; experiencia: 'Bom' | 'Ruim'; opiniao: string; respondidoEm: number }[];
 }
 export const normalizarConhecimento = (texto: string) => texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase().replace(/\s+/g, ' ');
-export function indiceTemaFinal(temas: string[]): number {
-  const validacao = temas.findIndex(t => normalizarConhecimento(t) === normalizarConhecimento(TEMA_VALIDACAO));
-  return validacao >= 0 ? validacao : temas.findIndex(t => normalizarConhecimento(t) === 'conclusao');
+const indiceDoTema = (temas: string[], tema: string) => temas.findIndex(t => normalizarConhecimento(t) === normalizarConhecimento(tema));
+/** Temas marcados só pela aprovação na validação (nunca pelo registro manual no Histórico). */
+export const isTemaRegistradoPelaValidacao = (tema: string) =>
+  [TEMA_VALIDACAO, TEMA_CERTIFICADO].some(fixo => normalizarConhecimento(tema) === normalizarConhecimento(fixo));
+/**
+ * Âncoras finais da esteira, na ordem em que fecham a trilha: "Validação do conhecimento"
+ * seguida de "Certificado Systemsat" (cada uma só se existir). Esteiras antigas sem nenhuma
+ * delas usam "Conclusão". Vazio quando não há âncora final.
+ */
+export function indicesTemasFinais(temas: string[]): number[] {
+  const ancoras = [indiceDoTema(temas, TEMA_VALIDACAO), indiceDoTema(temas, TEMA_CERTIFICADO)].filter(i => i >= 0);
+  if (ancoras.length) return ancoras;
+  const conclusao = temas.findIndex(t => normalizarConhecimento(t) === 'conclusao');
+  return conclusao >= 0 ? [conclusao] : [];
 }
 export function calcularResultadoValidacao(questoes: Pick<QuestaoValidacao, 'resposta'>[]) {
   if (!questoes.length || questoes.some(q => !q.resposta)) throw new Error('Responda todas as perguntas antes de concluir.');

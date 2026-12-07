@@ -7,10 +7,16 @@
 // Ex.: temas ensinados hoje = [Videotelemetria], já ensinados antes = [0,1] →
 // Videotelemetria (originalmente na posição 6) é movido para a posição 2.
 //
-// "Início" e o tema final são âncoras fixas: validação é o último tema quando
-// presente; esteiras antigas continuam usando "Conclusão". As âncoras não
-// entram no embaralhamento e nenhum tema é movido para fora desses limites.
-import { indiceTemaFinal } from '../../../server/src/domain/validacaoConhecimento.ts';
+// "Início" e os temas finais são âncoras fixas: "Validação do conhecimento"
+// seguida de "Certificado Systemsat" fecham a esteira quando presentes; esteiras
+// antigas continuam usando "Conclusão". As âncoras não entram no embaralhamento
+// e nenhum tema é movido para fora desses limites.
+//
+// Validação e certificado só contam como feitos com a validação aprovada de fato
+// (`opcoes.validacaoAprovada`): a data deles pode ser só a prevista pelo "Gerar
+// planejamento", e uma data prevista não pode concluir a esteira. "Conclusão" das
+// esteiras antigas continua valendo pela data.
+import { indicesTemasFinais, isTemaRegistradoPelaValidacao } from '../../../server/src/domain/validacaoConhecimento.ts';
 
 const normalizarTema = (s: string) => s.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 
@@ -21,6 +27,7 @@ export function reordenarTemasEnsinados(
   dataStr: string,
   currentPhase?: number,
   linhasReagendamentos: number[] = [],
+  opcoes: { validacaoAprovada?: boolean } = {},
 ): { newTemas: string[]; newDatas: string[]; newReagendamentos: number[]; ultimoIndice: number } {
   // Filtra tema e data juntos: linhas vazias não são fases pendentes.
   const indicesValidos = linhasTema.flatMap((tema, indice) => tema.trim() ? [indice] : []);
@@ -30,7 +37,8 @@ export function reordenarTemasEnsinados(
   indicesEnsinados = indicesEnsinados.map((indice) => indicesValidos.indexOf(indice)).filter((indice) => indice !== -1);
 
   const idxInicio = linhasTema.findIndex((t) => normalizarTema(t) === "inicio");
-  const idxConclusao = indiceTemaFinal(linhasTema);
+  const idxFinais = indicesTemasFinais(linhasTema);
+  const ehAncora = (idx: number) => idx === idxInicio || idxFinais.includes(idx);
 
   const inicioItem =
     idxInicio !== -1
@@ -40,26 +48,23 @@ export function reordenarTemasEnsinados(
           reagendamentos: linhasReagendamentos[idxInicio] ?? 0,
         }
       : null;
-  const conclusaoItem =
-    idxConclusao !== -1
-      ? {
-          tema: linhasTema[idxConclusao],
-          data: linhasData[idxConclusao] ?? "",
-          reagendamentos: linhasReagendamentos[idxConclusao] ?? 0,
-        }
-      : null;
+  // Âncoras finais na ordem em que fecham a esteira (validação, depois certificado).
+  const finaisItens = idxFinais.map((idx) => ({
+    idx,
+    tema: linhasTema[idx],
+    data: linhasData[idx] ?? "",
+    reagendamentos: linhasReagendamentos[idx] ?? 0,
+  }));
 
   // "Meio": todos os temas exceto as âncoras fixas — é nele que a reordenação por sequência ocorre
-  const newTemas = linhasTema.filter(
-    (_, idx) => idx !== idxInicio && idx !== idxConclusao,
-  );
+  const newTemas = linhasTema.filter((_, idx) => !ehAncora(idx));
   const newDatas = linhasTema
     .map((_, idx) => idx)
-    .filter((idx) => idx !== idxInicio && idx !== idxConclusao)
+    .filter((idx) => !ehAncora(idx))
     .map((idx) => linhasData[idx] ?? "");
   const newReagendamentos = linhasTema
     .map((_, idx) => idx)
-    .filter((idx) => idx !== idxInicio && idx !== idxConclusao)
+    .filter((idx) => !ehAncora(idx))
     .map((idx) => linhasReagendamentos[idx] ?? 0);
 
   // Fronteira atual: quantos temas do meio já foram efetivamente ensinados.
@@ -96,9 +101,9 @@ export function reordenarTemasEnsinados(
         inicioItem.data = dataStr;
       continue;
     }
-    if (idxOriginal === idxConclusao) {
-      if (conclusaoItem && conclusaoItem.data.trim() === "")
-        conclusaoItem.data = dataStr;
+    const finalItem = finaisItens.find((item) => item.idx === idxOriginal);
+    if (finalItem) {
+      if (finalItem.data.trim() === "") finalItem.data = dataStr;
       continue;
     }
 
@@ -128,31 +133,32 @@ export function reordenarTemasEnsinados(
   const temasFinais = [
     ...(inicioItem ? [inicioItem.tema] : []),
     ...newTemas,
-    ...(conclusaoItem ? [conclusaoItem.tema] : []),
+    ...finaisItens.map((item) => item.tema),
   ];
   const datasFinais = [
     ...(inicioItem ? [inicioItem.data] : []),
     ...newDatas,
-    ...(conclusaoItem ? [conclusaoItem.data] : []),
+    ...finaisItens.map((item) => item.data),
   ];
   const reagendamentosFinais = [
     ...(inicioItem ? [inicioItem.reagendamentos] : []),
     ...newReagendamentos,
-    ...(conclusaoItem ? [conclusaoItem.reagendamentos] : []),
+    ...finaisItens.map((item) => item.reagendamentos),
   ];
 
   // Última posição (no array final) que faz parte do progresso já concluído.
   // "Início" conta como concluída assim que ocupa a posição fixa (não trava o
   // progresso dos demais temas por falta da própria data — empresas antigas
-  // podem nunca ter tido essa data preenchida). O tema final só conta quando
-  // todos os temas do meio já estiverem preenchidos E ela própria tiver data.
+  // podem nunca ter tido essa data preenchida). Os temas finais só contam quando
+  // todos os temas do meio já estiverem preenchidos, em sequência e cada um com data;
+  // validação e certificado exigem ainda a aprovação (ver o cabeçalho).
   let ultimoIndice = (inicioItem ? 1 : 0) + frontIndex - 1;
-  if (
-    conclusaoItem &&
-    conclusaoItem.data.trim() !== "" &&
-    frontIndex === newTemas.length
-  ) {
-    ultimoIndice = temasFinais.length - 1;
+  if (frontIndex === newTemas.length) {
+    for (const item of finaisItens) {
+      if (item.data.trim() === "") break;
+      if (isTemaRegistradoPelaValidacao(item.tema) && !opcoes.validacaoAprovada) break;
+      ultimoIndice++;
+    }
   }
 
   return {

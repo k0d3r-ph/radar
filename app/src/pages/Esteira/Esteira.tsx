@@ -32,6 +32,7 @@ import {
 } from "../../utils/temasEsteira";
 import { isDiaUtilComFeriados } from "../../utils/feriados";
 import { avancarDiasUteisComFeriados } from "../../utils/prazoTreinamento";
+import { isTemaRegistradoPelaValidacao } from "../../../../server/src/domain/validacaoConhecimento";
 import { TemasEsteiraEditor } from "./TemasEsteiraEditor";
 import { TabelaAplicacaoTemas } from "./TabelaAplicacaoTemas";
 import { GraficoAplicacaoTemas } from "./GraficoAplicacaoTemas";
@@ -78,42 +79,42 @@ const TEMPLATES_ESTEIRA: TemplateEsteira[] = [
     nome: "Template Básico",
     descricao: "Fluxo padrão de implantação",
     temas:
-      "Início\nCadastro de Gateway\nDebug\nCadastro de Rastreador\nCadastro de Veículo\nCadastro de Cliente\nTela Operacional\nPessoas\nSSX Mobile\nRegras\nRelatório\nValidação do conhecimento",
+      "Início\nCadastro de Gateway\nDebug\nCadastro de Rastreador\nCadastro de Veículo\nCadastro de Cliente\nTela Operacional\nPessoas\nSSX Mobile\nRegras\nRelatório\nValidação do conhecimento\nCertificado Systemsat",
   },
   {
     id: "template1",
     nome: "Template 1",
     descricao: "Central que já precisa atender seus clientes",
     temas:
-      "Início\nFunções da Tela Operacional\nHistórico de Posições\nReset de Senha\nFunções do Aplicativo\nCadastrar Novo Cliente\nCadastrar Novo Veículo\nCadastro de Pessoas\nApontar Novo Rastreador\nDesassociar Rastreador\nCriar Templates\nCriar Regras, Áreas e Rotas\nApresentar Relatórios\nValidação do conhecimento",
+      "Início\nFunções da Tela Operacional\nHistórico de Posições\nReset de Senha\nFunções do Aplicativo\nCadastrar Novo Cliente\nCadastrar Novo Veículo\nCadastro de Pessoas\nApontar Novo Rastreador\nDesassociar Rastreador\nCriar Templates\nCriar Regras, Áreas e Rotas\nApresentar Relatórios\nValidação do conhecimento\nCertificado Systemsat",
   },
   {
     id: "template2",
     nome: "Template 2",
     descricao: "Central que utilizará apenas Videotelemetria",
     temas:
-      "Início\nCadastrar Câmeras\nCadastrar Veículos\nDesassociar Rastreador\nFunções da Tela Operacional\nCadastro de cliente e Calculadora\nApresentar Videotelemetria\nCriar Templates\nCriar Regras, Áreas e Rotas\nSSX Mobile\nApresentar Relatórios\nValidação do conhecimento",
+      "Início\nCadastrar Câmeras\nCadastrar Veículos\nDesassociar Rastreador\nFunções da Tela Operacional\nCadastro de cliente e Calculadora\nApresentar Videotelemetria\nCriar Templates\nCriar Regras, Áreas e Rotas\nSSX Mobile\nApresentar Relatórios\nValidação do conhecimento\nCertificado Systemsat",
   },
   {
     id: "template3",
     nome: "Template 3",
     descricao: "Central que utiliza ERP integrado ao SSX",
     temas:
-      "Início\nFunções da Tela Operacional\nEntender o Debug\nCadastro de Pessoas\nDesassociar Rastreador\nCriar Templates\nCriar Regras, Áreas e Rotas\nApresentar Relatórios\nValidação do conhecimento",
+      "Início\nFunções da Tela Operacional\nEntender o Debug\nCadastro de Pessoas\nDesassociar Rastreador\nCriar Templates\nCriar Regras, Áreas e Rotas\nApresentar Relatórios\nValidação do conhecimento\nCertificado Systemsat",
   },
   {
     id: "template4",
     nome: "Template 4",
     descricao: "Central sem experiência em rastreamento",
     temas:
-      "Início\nVisão Geral de Rastreamento\nCadastrar Gateway\nEntender o Debug\nChecar Cadastro de Rastreador\nCadastrar Cliente\nCadastrar Veículo\nCadastro de Pessoas\nFunções da Tela Operacional\nCriar Templates\nCriar Regras, Áreas e Rotas\nApresentar Relatórios\nValidação do conhecimento",
+      "Início\nVisão Geral de Rastreamento\nCadastrar Gateway\nEntender o Debug\nChecar Cadastro de Rastreador\nCadastrar Cliente\nCadastrar Veículo\nCadastro de Pessoas\nFunções da Tela Operacional\nCriar Templates\nCriar Regras, Áreas e Rotas\nApresentar Relatórios\nValidação do conhecimento\nCertificado Systemsat",
   },
   {
     id: "template5",
     nome: "Template 5",
     descricao: "Central com experiência em rastreamento",
     temas:
-      "Início\nCadastrar Gateway\nEntender o Debug\nChecar Cadastro de Rastreador\nCadastrar Cliente\nCadastrar Veículo\nCadastro de Pessoas\nFunções da Tela Operacional\nCriar Templates\nCriar Regras, Áreas e Rotas\nApresentar Relatórios\nValidação do conhecimento",
+      "Início\nCadastrar Gateway\nEntender o Debug\nChecar Cadastro de Rastreador\nCadastrar Cliente\nCadastrar Veículo\nCadastro de Pessoas\nFunções da Tela Operacional\nCriar Templates\nCriar Regras, Áreas e Rotas\nApresentar Relatórios\nValidação do conhecimento\nCertificado Systemsat",
   },
 ];
 
@@ -644,7 +645,15 @@ function Esteira() {
                     blocoText,
                     reagendamentosText,
                   );
-                  const blocos = agruparLinhasEmBlocos(linhas);
+                  // Validação e certificado não entram: a data deles é a da aprovação,
+                  // e uma data prevista ali faria o Radar tratá-los como feitos.
+                  const blocos = agruparLinhasEmBlocos(linhas)
+                    .map((indicesDoBloco) =>
+                      indicesDoBloco.filter(
+                        (indice) => !isTemaRegistradoPelaValidacao(linhas[indice].tema),
+                      ),
+                    )
+                    .filter((indicesDoBloco) => indicesDoBloco.length > 0);
                   const linhasGeradas = [...linhas];
 
                   blocos.forEach((indicesDoBloco, indiceBloco) => {

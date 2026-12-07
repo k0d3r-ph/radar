@@ -146,7 +146,10 @@ import AjustePercepcaoScore, {
   ResumoAjustePercepcao,
 } from "../../components/AjustePercepcaoScore";
 import { atuaComoTreinador } from "../../utils/perfis";
-import { SOLICITANTES_TREINAMENTO } from "../../../../server/src/domain/validacaoConhecimento";
+import {
+  isTemaRegistradoPelaValidacao,
+  SOLICITANTES_TREINAMENTO,
+} from "../../../../server/src/domain/validacaoConhecimento";
 import {
   aplicarDescontoSuporte,
   aplicarReducoesScoreNovaOcorrencia,
@@ -159,6 +162,7 @@ import {
 } from "../../utils/suspensaoCliente";
 import {
   atribuirIdsOcorrencias,
+  empresaTemValidacaoAprovada,
   obterInfoTipoOcorrencia,
 } from "../../utils/empresaUtils";
 import {
@@ -1996,12 +2000,10 @@ export function Historico() {
     if (
       !editandoValidacao &&
       form.tipo === "Treinamento" &&
-      (form.temaOcorrencia ?? []).some(
-        (t) => normalizar(t) === normalizar("Validação do conhecimento"),
-      )
+      (form.temaOcorrencia ?? []).some(isTemaRegistradoPelaValidacao)
     ) {
       toast.error(
-        "Registre este tema pelo módulo Validação do conhecimento. A esteira avança apenas após aprovação na avaliação.",
+        "Validação do conhecimento e Certificado Systemsat são registrados pelo módulo Validação do conhecimento. A esteira avança apenas após aprovação na avaliação (80% ou mais).",
       );
       return;
     }
@@ -3312,6 +3314,12 @@ Score atual: ${novoScore !== null ? novoScore : "Neutro"}${linhaAjustePercepcao}
               dataStr,
               empresaObjeto.currentPhase,
               linhasReagendamentos,
+              {
+                validacaoAprovada: empresaTemValidacaoAprovada(
+                  ocorrencias,
+                  empresaObjeto.nomeEmpresa,
+                ),
+              },
             );
           const novoTemaText = newTemas.join("\n");
           const novoDataText = newDatas.join("\n");
@@ -3486,6 +3494,12 @@ Score atual: ${novoScore !== null ? novoScore : "Neutro"}${linhaAjustePercepcao}
             dataStr,
             empresaObjeto.currentPhase,
             linhasReagendamentos,
+            {
+              validacaoAprovada: empresaTemValidacaoAprovada(
+                ocorrencias,
+                empresaObjeto.nomeEmpresa,
+              ),
+            },
           );
           ultimoIndice = reordenado.ultimoIndice;
           novoTemaText = reordenado.newTemas.join("\n");
@@ -6832,9 +6846,9 @@ Score atual: ${novoScore !== null ? novoScore : "Neutro"}${linhaAjustePercepcao}
                         ...(form.temaOcorrencia ?? []),
                       ]);
 
-                      return opcoes.map((tema) =>
-                        normalizar(tema) ===
-                        normalizar("Validação do conhecimento") ? (
+                      // Validação e Certificado Systemsat só são marcados pela aprovação na validação.
+                      return opcoes.map((tema, indiceOpcao) =>
+                        isTemaRegistradoPelaValidacao(tema) ? (
                           <label
                             key={tema}
                             className="tema-opcao tema-opcao-bloqueada"
@@ -6844,11 +6858,13 @@ Score atual: ${novoScore !== null ? novoScore : "Neutro"}${linhaAjustePercepcao}
                               type="checkbox"
                               checked={false}
                               disabled
-                              aria-describedby="hist-tema-validacao-ajuda"
+                              aria-describedby={`hist-tema-bloqueado-ajuda-${indiceOpcao}`}
                             />
                             {tema}
-                            <small id="hist-tema-validacao-ajuda">
-                              Registre pelo menu Validação do conhecimento
+                            <small id={`hist-tema-bloqueado-ajuda-${indiceOpcao}`}>
+                              {normalizar(tema) === normalizar("Validação do conhecimento")
+                                ? "Registre pelo menu Validação do conhecimento"
+                                : "Marcado com a aprovação na validação (80% ou mais)"}
                             </small>
                           </label>
                         ) : (

@@ -4,9 +4,11 @@ import {
   ArrowUp,
   Check,
   ChevronLeft,
+  Clapperboard,
   ChevronRight,
   ImagePlus,
   Images,
+  Link2,
   Maximize2,
   Pencil,
   Plus,
@@ -22,6 +24,7 @@ import type { MensagemChat } from "../../services/conversasWhatsApp";
 import {
   MAXIMO_MATERIAIS_POR_ENVIO,
   TAMANHO_MAXIMO_IMAGEM_MATERIAL,
+  TAMANHO_MAXIMO_LINK_MATERIAL,
   TAMANHO_MAXIMO_NOME_SECAO,
   TAMANHO_MAXIMO_TITULO_MATERIAL,
   TIPOS_IMAGEM_MATERIAL,
@@ -49,7 +52,23 @@ interface Props {
   /** WhatsApp conectado: sem isso dá para organizar, mas não enviar. */
   podeEnviar: boolean;
   onEnviadas: (mensagens: MensagemChat[]) => void;
+  /**
+   * Links dos materiais escolhidos (um por linha), para o campo de mensagem da conversa: a
+   * pessoa confere e envia. `false` quando não couberam no campo.
+   */
+  onInserirLinks: (texto: string) => boolean;
   onFechar: () => void;
+}
+
+/** Mesma regra do servidor (domain/materiaisChat.ts): http(s) completo, sem espaços. */
+function linkValido(link: string): boolean {
+  if (/\s/.test(link)) return false;
+  try {
+    const url = new URL(link);
+    return url.protocol === "https:" || url.protocol === "http:";
+  } catch {
+    return false;
+  }
 }
 
 type Exclusao = { tipo: "secao"; secao: SecaoMaterial } | { tipo: "item"; item: ItemMaterial };
@@ -94,9 +113,10 @@ function Miniatura({ item }: { item: ItemMaterial }) {
 
 /**
  * Materiais do chat: escolhe imagens de apoio por seção e envia ao contato (até 10 de uma vez,
- * na ordem escolhida, com a legenda na primeira). Em "Organizar", cria e edita seções e imagens.
+ * na ordem escolhida, com a legenda na primeira). Material com link não envia a imagem: o link
+ * vai para o campo de mensagem. Em "Organizar", cria e edita seções, imagens e links.
  */
-export function MateriaisModal({ conversaId, nomeContato, podeEnviar, onEnviadas, onFechar }: Props) {
+export function MateriaisModal({ conversaId, nomeContato, podeEnviar, onEnviadas, onInserirLinks, onFechar }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const buscaRef = useRef<HTMLInputElement>(null);
   const seletorNovasRef = useRef<HTMLInputElement>(null);
@@ -117,6 +137,14 @@ export function MateriaisModal({ conversaId, nomeContato, podeEnviar, onEnviadas
   const [ocupado, setOcupado] = useState<string | null>(null);
   const [nomeSecao, setNomeSecao] = useState<{ id: string | null; nome: string } | null>(null);
   const [tituloItem, setTituloItem] = useState<{ id: string; titulo: string } | null>(null);
+  const [linkItem, setLinkItem] = useState<{ id: string; link: string } | null>(null);
+  /** Formulário "Adicionar Drop": título, link do vídeo e capa opcional (sem ela, a do YouTube). */
+  const [novoDrop, setNovoDrop] = useState<{ titulo: string; link: string; capa: File | null; erro: string } | null>(null);
+  const seletorCapaRef = useRef<HTMLInputElement>(null);
+  const dropTituloId = useId();
+  const dropLinkId = useId();
+  const dropCapaId = useId();
+  const dropErroId = useId();
   const [excluindo, setExcluindo] = useState<Exclusao | null>(null);
   const [ampliada, setAmpliada] = useState<{ item: ItemMaterial; url: string } | null>(null);
 
@@ -159,7 +187,18 @@ export function MateriaisModal({ conversaId, nomeContato, podeEnviar, onEnviadas
     if (!termo) return secaoAtiva?.itens ?? [];
     return secoes.flatMap((s) => s.itens.filter((i) => normalizarBusca(`${i.titulo} ${s.nome}`).includes(termo)));
   }, [secoes, secaoAtiva, termo]);
+  /** Imagens primeiro; abaixo, separados, os materiais com link (Drops). */
+  const grupos = useMemo(
+    () =>
+      [
+        { chave: "imagens", titulo: null, itens: itensVisiveis.filter((i) => !i.link) },
+        { chave: "drops", titulo: "Drops", itens: itensVisiveis.filter((i) => !!i.link) },
+      ].filter((g) => g.itens.length > 0),
+    [itensVisiveis],
+  );
   const noLimite = selecionados.length >= MAXIMO_MATERIAIS_POR_ENVIO;
+  const linksSelecionados = selecionados.filter((id) => !!itensPorId.get(id)?.link).length;
+  const imagensSelecionadas = selecionados.length - linksSelecionados;
 
   /** Ação de edição: uma por vez; erro de conflito recarrega a lista. */
   async function editar(rotulo: string, acao: () => Promise<void>) {
@@ -195,10 +234,25 @@ export function MateriaisModal({ conversaId, nomeContato, podeEnviar, onEnviadas
 
   async function enviar() {
     if (!podeEnviar || enviando || selecionados.length === 0) return;
-    setEnviando(true);
     setErro("");
+    // Materiais com link vão para o campo de mensagem (na ordem escolhida); só as imagens saem daqui.
+    const links = selecionados.map((id) => itensPorId.get(id)?.link).filter((l): l is string => !!l);
+    const imagens = selecionados.filter((id) => !itensPorId.get(id)?.link);
+    if (links.length) {
+      if (!onInserirLinks(links.join("\n"))) {
+        setErro("Os links não cabem no campo de mensagem. Envie ou apague parte do texto já digitado e tente de novo.");
+        return;
+      }
+      // Já estão no campo: saem da seleção para não entrarem de novo se o envio das imagens falhar.
+      setSelecionados(imagens);
+      if (imagens.length === 0) {
+        onFechar();
+        return;
+      }
+    }
+    setEnviando(true);
     try {
-      const resultado = await enviarMateriais(conversaId, selecionados, legenda.trim());
+      const resultado = await enviarMateriais(conversaId, imagens, legenda.trim());
       onEnviadas(resultado.enviadas);
       if (resultado.naoEnviadas.length === 0) {
         onFechar();
@@ -313,12 +367,31 @@ export function MateriaisModal({ conversaId, nomeContato, podeEnviar, onEnviadas
     });
   }
 
+  /** Vazio remove o link: o material volta a ser enviado como imagem. */
+  function salvarLink() {
+    if (!linkItem) return;
+    const link = linkItem.link.trim();
+    if (link && !linkValido(link)) {
+      setErro("Informe o link completo, começando com https://");
+      return;
+    }
+    const { id } = linkItem;
+    void editar(link ? "Salvando o link…" : "Removendo o link…", async () => {
+      const item = await alterarImagemMaterial(id, { link: link || null });
+      atualizarItem(item);
+      setLinkItem(null);
+    });
+  }
+
+  /** Troca de lugar com o vizinho do mesmo bloco (imagens ou Drops), que são exibidos separados. */
   function moverItem(item: ItemMaterial, passo: -1 | 1) {
     const secao = secoes?.find((s) => s.id === item.secaoId);
     if (!secao) return;
     const indice = secao.itens.findIndex((i) => i.id === item.id);
-    const para = indice + passo;
-    if (indice < 0 || para < 0 || para >= secao.itens.length) return;
+    if (indice < 0) return;
+    let para = indice + passo;
+    while (para >= 0 && para < secao.itens.length && !secao.itens[para].link !== !item.link) para += passo;
+    if (para < 0 || para >= secao.itens.length) return;
     const itens = mover(secao.itens, indice, para);
     setSecoes((atual) => (atual ?? []).map((s) => (s.id === secao.id ? { ...s, itens } : s)));
     void editar("Reordenando…", () => ordenarItensMaterial(secao.id, itens.map((i) => i.id)));
@@ -355,7 +428,44 @@ export function MateriaisModal({ conversaId, nomeContato, podeEnviar, onEnviadas
     const arquivos = Array.from(e.clipboardData.files ?? []).filter((a) => a.type.startsWith("image/"));
     if (arquivos.length === 0) return;
     e.preventDefault();
+    // Com o formulário do Drop aberto, o print colado vira a capa dele.
+    if (novoDrop) {
+      escolherCapaDrop(arquivos[0]);
+      return;
+    }
     void adicionarArquivos(arquivos, true);
+  }
+
+  function escolherCapaDrop(arquivo: File | undefined) {
+    if (!novoDrop || !arquivo) return;
+    setNovoDrop({ ...novoDrop, capa: arquivo, erro: problemaDoArquivo(arquivo) ?? "" });
+  }
+
+  function salvarDrop() {
+    if (!novoDrop || !secaoAtiva) return;
+    const titulo = novoDrop.titulo.trim();
+    const link = novoDrop.link.trim();
+    const erro = !titulo
+      ? "Dê um título para o Drop."
+      : !linkValido(link)
+        ? "Informe o link completo do vídeo, começando com https://"
+        : novoDrop.capa ? problemaDoArquivo(novoDrop.capa) ?? "" : "";
+    if (erro) {
+      setNovoDrop({ ...novoDrop, erro });
+      return;
+    }
+    const secaoId = secaoAtiva.id;
+    const { capa } = novoDrop;
+    void editar(capa ? "Adicionando o Drop…" : "Buscando a capa do vídeo…", async () => {
+      try {
+        const item = await adicionarImagemMaterial(secaoId, titulo, capa ? await lerComoBase64(capa) : null, link);
+        atualizarItem(item);
+        setNovoDrop(null);
+      } catch (e) {
+        // O erro fica junto do formulário, que continua aberto com o que foi digitado.
+        setNovoDrop((atual) => atual && { ...atual, erro: e instanceof Error ? e.message : "Não foi possível adicionar o Drop." });
+      }
+    });
   }
 
   /** Esc no campo em edição cancela só a edição, não fecha os materiais. */
@@ -390,7 +500,7 @@ export function MateriaisModal({ conversaId, nomeContato, podeEnviar, onEnviadas
           ref={buscaRef}
           type="search"
           className="conversas-modal-input materiais-busca"
-          placeholder="Buscar imagem por título ou seção"
+          placeholder="Buscar material por título ou seção"
           aria-label="Buscar nos materiais"
           value={busca}
           onChange={(e) => setBusca(e.target.value)}
@@ -402,6 +512,8 @@ export function MateriaisModal({ conversaId, nomeContato, podeEnviar, onEnviadas
             setOrganizando((v) => !v);
             setNomeSecao(null);
             setTituloItem(null);
+            setLinkItem(null);
+            setNovoDrop(null);
             setErro("");
           }}
           aria-pressed={organizando}
@@ -540,9 +652,91 @@ export function MateriaisModal({ conversaId, nomeContato, podeEnviar, onEnviadas
                   <button type="button" className="conversas-botao-primario" onClick={() => seletorNovasRef.current?.click()} disabled={bloqueado}>
                     <ImagePlus size={16} aria-hidden="true" /> Adicionar imagens
                   </button>
+                  <button
+                    type="button"
+                    className="conversas-botao-secundario"
+                    onClick={() => setNovoDrop({ titulo: "", link: "", capa: null, erro: "" })}
+                    disabled={bloqueado || !!novoDrop}
+                  >
+                    <Clapperboard size={16} aria-hidden="true" /> Adicionar Drop
+                  </button>
                 </>
               )}
             </div>
+            {organizando && secaoAtiva && !termo && novoDrop && (
+              <form
+                className="materiais-novo-drop"
+                aria-label={`Novo Drop em ${secaoAtiva.nome}`}
+                onSubmit={(e) => { e.preventDefault(); salvarDrop(); }}
+                onKeyDown={(e) => escCancela(e, () => setNovoDrop(null))}
+                noValidate
+              >
+                <div className="materiais-novo-drop-campos">
+                  <label htmlFor={dropTituloId} className="conversas-modal-label">Título</label>
+                  <input
+                    id={dropTituloId}
+                    autoFocus
+                    className="conversas-modal-input"
+                    placeholder="Ex.: Relatório de Abastecimento"
+                    maxLength={TAMANHO_MAXIMO_TITULO_MATERIAL}
+                    value={novoDrop.titulo}
+                    onChange={(e) => setNovoDrop({ ...novoDrop, titulo: e.target.value, erro: "" })}
+                    aria-describedby={novoDrop.erro ? dropErroId : undefined}
+                    disabled={bloqueado}
+                  />
+                  <label htmlFor={dropLinkId} className="conversas-modal-label">Link do vídeo</label>
+                  <input
+                    id={dropLinkId}
+                    type="url"
+                    inputMode="url"
+                    className="conversas-modal-input"
+                    placeholder="https://www.youtube.com/watch?v=…"
+                    maxLength={TAMANHO_MAXIMO_LINK_MATERIAL}
+                    value={novoDrop.link}
+                    onChange={(e) => setNovoDrop({ ...novoDrop, link: e.target.value, erro: "" })}
+                    aria-describedby={novoDrop.erro ? dropErroId : undefined}
+                    disabled={bloqueado}
+                  />
+                  <span id={dropCapaId} className="conversas-modal-label">Capa (opcional)</span>
+                  <div className="materiais-novo-drop-capa">
+                    <input
+                      ref={seletorCapaRef}
+                      type="file"
+                      accept={TIPOS_IMAGEM_MATERIAL.join(",")}
+                      hidden
+                      onChange={(e) => {
+                        escolherCapaDrop(e.target.files?.[0]);
+                        e.target.value = "";
+                      }}
+                    />
+                    <button type="button" className="conversas-botao-secundario" onClick={() => seletorCapaRef.current?.click()} disabled={bloqueado} aria-describedby={dropCapaId}>
+                      <ImagePlus size={16} aria-hidden="true" /> {novoDrop.capa ? "Trocar capa" : "Escolher capa"}
+                    </button>
+                    {novoDrop.capa ? (
+                      <>
+                        <span className="materiais-novo-drop-arquivo" title={novoDrop.capa.name}>{novoDrop.capa.name}</span>
+                        <button type="button" className="conversas-botao-icone" onClick={() => setNovoDrop({ ...novoDrop, capa: null, erro: "" })} disabled={bloqueado} aria-label="Remover a capa escolhida" title="Remover capa">
+                          <X size={14} aria-hidden="true" />
+                        </button>
+                      </>
+                    ) : (
+                      <span className="conversas-modal-ajuda">Sem capa, usamos a imagem do vídeo do YouTube (ou cole um print com Ctrl+V).</span>
+                    )}
+                  </div>
+                </div>
+                {novoDrop.erro && (
+                  <p id={dropErroId} className="conversas-modal-erro" role="alert">{novoDrop.erro}</p>
+                )}
+                <div className="materiais-novo-drop-acoes">
+                  <button type="button" className="conversas-botao-secundario" onClick={() => setNovoDrop(null)} disabled={bloqueado}>
+                    Cancelar
+                  </button>
+                  <button type="submit" className="conversas-botao-primario" disabled={bloqueado}>
+                    <Check size={16} aria-hidden="true" /> {ocupado ?? "Adicionar Drop"}
+                  </button>
+                </div>
+              </form>
+            )}
             {organizando && secaoAtiva && !termo && (
               <p className="conversas-modal-ajuda">
                 JPG, PNG ou WEBP até 8 MB. O título vem do nome do arquivo; também dá para colar um print (Ctrl+V).
@@ -556,17 +750,26 @@ export function MateriaisModal({ conversaId, nomeContato, podeEnviar, onEnviadas
             ) : itensVisiveis.length === 0 ? (
               <p className="materiais-vazio">
                 {termo
-                  ? `Nenhuma imagem encontrada para "${busca.trim()}".`
+                  ? `Nenhum material encontrado para "${busca.trim()}".`
                   : organizando
                     ? "Esta seção está vazia. Adicione imagens pelo botão acima."
                     : "Esta seção está vazia. Use Organizar para adicionar imagens."}
               </p>
             ) : (
-              <ul className="materiais-grade">
-                {itensVisiveis.map((item, indice) => {
+              grupos.map((grupo) => (
+              <div key={grupo.chave} className={`materiais-grupo materiais-grupo-${grupo.chave}`}>
+                {grupo.titulo && (
+                  <h4 className="materiais-grupo-titulo">
+                    <Link2 size={16} aria-hidden="true" /> {grupo.titulo}
+                    <span className="materiais-grupo-ajuda">o link vai para o campo de mensagem</span>
+                  </h4>
+                )}
+              <ul className="materiais-grade" aria-label={grupo.titulo ?? "Imagens"}>
+                {grupo.itens.map((item, indice) => {
                   const posicao = selecionados.indexOf(item.id);
                   const marcado = posicao >= 0;
                   const editandoTitulo = tituloItem?.id === item.id;
+                  const editandoLink = linkItem?.id === item.id;
                   return (
                     <li key={item.id} className={`materiais-card${marcado && !organizando ? " selecionado" : ""}`}>
                       {organizando ? (
@@ -578,7 +781,7 @@ export function MateriaisModal({ conversaId, nomeContato, podeEnviar, onEnviadas
                           type="button"
                           className="materiais-card-imagem"
                           aria-pressed={marcado}
-                          aria-label={`${marcado ? "Tirar da seleção" : "Selecionar"}: ${item.titulo}`}
+                          aria-label={`${marcado ? "Tirar da seleção" : "Selecionar"}: ${item.titulo}${item.link ? " (link para o campo de mensagem)" : ""}`}
                           onClick={() => alternarSelecao(item.id)}
                           disabled={enviando || (!marcado && noLimite)}
                         >
@@ -605,9 +808,36 @@ export function MateriaisModal({ conversaId, nomeContato, podeEnviar, onEnviadas
                             <X size={16} aria-hidden="true" />
                           </button>
                         </form>
+                      ) : editandoLink ? (
+                        <form className="materiais-form-inline" onSubmit={(e) => { e.preventDefault(); salvarLink(); }}>
+                          <input
+                            autoFocus
+                            type="url"
+                            inputMode="url"
+                            className="conversas-modal-input"
+                            aria-label={`Link de ${item.titulo} (vazio remove)`}
+                            placeholder="https://… (vazio remove o link)"
+                            maxLength={TAMANHO_MAXIMO_LINK_MATERIAL}
+                            value={linkItem.link}
+                            onChange={(e) => setLinkItem({ id: item.id, link: e.target.value })}
+                            onKeyDown={(e) => escCancela(e, () => setLinkItem(null))}
+                            disabled={bloqueado}
+                          />
+                          <button type="submit" className="conversas-botao-icone" aria-label="Salvar link" disabled={bloqueado}>
+                            <Check size={16} aria-hidden="true" />
+                          </button>
+                          <button type="button" className="conversas-botao-icone" onClick={() => setLinkItem(null)} disabled={bloqueado} aria-label="Cancelar edição do link" title="Cancelar (Esc)">
+                            <X size={16} aria-hidden="true" />
+                          </button>
+                        </form>
                       ) : (
                         <div className="materiais-card-texto">
                           <span className="materiais-card-titulo" title={item.titulo}>{item.titulo}</span>
+                          {organizando && item.link && (
+                            <a className="materiais-card-url" href={item.link} target="_blank" rel="noopener noreferrer" title={item.link}>
+                              {item.link}
+                            </a>
+                          )}
                           {termo && <span className="materiais-card-secao">{nomeDaSecao.get(item.secaoId)}</span>}
                         </div>
                       )}
@@ -616,20 +846,33 @@ export function MateriaisModal({ conversaId, nomeContato, podeEnviar, onEnviadas
                           <Maximize2 size={14} aria-hidden="true" />
                         </button>
                       )}
-                      {organizando && !editandoTitulo && (
+                      {organizando && !editandoTitulo && !editandoLink && (
                         <div className="materiais-card-acoes">
                           {!termo && (
                             <>
                               <button type="button" className="conversas-botao-icone" onClick={() => moverItem(item, -1)} disabled={bloqueado || indice === 0} aria-label={`Mover ${item.titulo} para antes`} title="Mover para antes">
                                 <ChevronLeft size={14} aria-hidden="true" />
                               </button>
-                              <button type="button" className="conversas-botao-icone" onClick={() => moverItem(item, 1)} disabled={bloqueado || indice === itensVisiveis.length - 1} aria-label={`Mover ${item.titulo} para depois`} title="Mover para depois">
+                              <button type="button" className="conversas-botao-icone" onClick={() => moverItem(item, 1)} disabled={bloqueado || indice === grupo.itens.length - 1} aria-label={`Mover ${item.titulo} para depois`} title="Mover para depois">
                                 <ChevronRight size={14} aria-hidden="true" />
                               </button>
                             </>
                           )}
-                          <button type="button" className="conversas-botao-icone" onClick={() => setTituloItem({ id: item.id, titulo: item.titulo })} disabled={bloqueado} aria-label={`Renomear ${item.titulo}`} title="Renomear">
+                          <button type="button" className="conversas-botao-icone" onClick={() => { setLinkItem(null); setTituloItem({ id: item.id, titulo: item.titulo }); }} disabled={bloqueado} aria-label={`Renomear ${item.titulo}`} title="Renomear">
                             <Pencil size={14} aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            className="conversas-botao-icone"
+                            onClick={() => {
+                              setTituloItem(null);
+                              setLinkItem({ id: item.id, link: item.link ?? "" });
+                            }}
+                            disabled={bloqueado}
+                            aria-label={item.link ? `Editar o link de ${item.titulo}` : `Adicionar link a ${item.titulo}`}
+                            title={item.link ? "Editar link" : "Adicionar link (a imagem vira capa e o link vai para o campo de mensagem)"}
+                          >
+                            <Link2 size={14} aria-hidden="true" />
                           </button>
                           <button
                             type="button"
@@ -663,6 +906,8 @@ export function MateriaisModal({ conversaId, nomeContato, podeEnviar, onEnviadas
                   );
                 })}
               </ul>
+              </div>
+              ))
             )}
           </section>
         </div>
@@ -689,34 +934,47 @@ export function MateriaisModal({ conversaId, nomeContato, podeEnviar, onEnviadas
         <form className="materiais-rodape" onSubmit={(e) => { e.preventDefault(); void enviar(); }}>
           <p className="materiais-contagem" aria-live="polite">
             {selecionados.length === 0
-              ? `Escolha até ${MAXIMO_MATERIAIS_POR_ENVIO} imagens para ${nomeContato}.`
-              : `${selecionados.length} de ${MAXIMO_MATERIAIS_POR_ENVIO} selecionada(s)${noLimite ? " (limite)" : ""}, enviadas na ordem numerada.`}
+              ? `Escolha até ${MAXIMO_MATERIAIS_POR_ENVIO} materiais para ${nomeContato}.`
+              : `${selecionados.length} de ${MAXIMO_MATERIAIS_POR_ENVIO} selecionado(s)${noLimite ? " (limite)" : ""}` +
+                (linksSelecionados === 0
+                  ? ", enviados na ordem numerada."
+                  : imagensSelecionadas === 0
+                    ? ". Os links vão para o campo de mensagem, para você conferir e enviar."
+                    : ". As imagens são enviadas agora; os links vão para o campo de mensagem.")}
             {selecionados.length > 0 && (
               <button type="button" className="materiais-limpar" onClick={() => setSelecionados([])} disabled={enviando}>
                 Limpar seleção
               </button>
             )}
           </p>
-          <label htmlFor={legendaId} className="sr-only">Legenda (vai com a primeira imagem)</label>
-          <input
-            id={legendaId}
-            className="conversas-modal-input materiais-legenda"
-            placeholder="Legenda opcional (vai com a primeira imagem)"
-            maxLength={4096}
-            value={legenda}
-            onChange={(e) => setLegenda(e.target.value)}
-            disabled={enviando}
-          />
+          {(imagensSelecionadas > 0 || selecionados.length === 0) && (
+            <>
+              <label htmlFor={legendaId} className="sr-only">Legenda (vai com a primeira imagem)</label>
+              <input
+                id={legendaId}
+                className="conversas-modal-input materiais-legenda"
+                placeholder="Legenda opcional (vai com a primeira imagem)"
+                maxLength={4096}
+                value={legenda}
+                onChange={(e) => setLegenda(e.target.value)}
+                disabled={enviando}
+              />
+            </>
+          )}
           <button
             type="submit"
             className="conversas-botao-primario"
             disabled={!podeEnviar || enviando || selecionados.length === 0}
             title={podeEnviar ? undefined : "WhatsApp desconectado"}
           >
-            <Send size={16} aria-hidden="true" />
+            {imagensSelecionadas === 0 && linksSelecionados > 0
+              ? <Link2 size={16} aria-hidden="true" />
+              : <Send size={16} aria-hidden="true" />}
             {enviando
               ? "Enviando…"
-              : selecionados.length > 1 ? `Enviar ${selecionados.length} imagens` : "Enviar"}
+              : imagensSelecionadas === 0 && linksSelecionados > 0
+                ? linksSelecionados > 1 ? "Colocar links no campo" : "Colocar link no campo"
+                : imagensSelecionadas > 1 ? `Enviar ${imagensSelecionadas} imagens` : "Enviar"}
           </button>
         </form>
       )}
@@ -745,7 +1003,7 @@ export function MateriaisModal({ conversaId, nomeContato, podeEnviar, onEnviadas
         <VisualizadorImagem
           url={ampliada.url}
           descricao={ampliada.item.titulo}
-          legenda={`${ampliada.item.titulo} · ${nomeDaSecao.get(ampliada.item.secaoId) ?? ""}`}
+          legenda={`${ampliada.item.titulo} · ${nomeDaSecao.get(ampliada.item.secaoId) ?? ""}${ampliada.item.link ? ` · ${ampliada.item.link}` : ""}`}
           onBaixar={() => baixar(ampliada.item, ampliada.url)}
           onFechar={() => setAmpliada(null)}
         />

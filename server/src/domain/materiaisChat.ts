@@ -1,6 +1,7 @@
 /**
  * Materiais do chat: imagens de apoio organizadas em seções, que a equipe envia ao cliente
- * pela tela Conversas. Ver server/WHATSAPP_CHAT.md.
+ * pela tela Conversas. Um material com link (ex.: vídeo dos Drops) mostra a imagem só como
+ * capa na lista: ao ser escolhido, o link vai para o campo de mensagem. Ver server/WHATSAPP_CHAT.md.
  */
 import { ErroChatWhatsApp } from './whatsappChat.js';
 
@@ -8,11 +9,14 @@ export const TAMANHO_MAXIMO_NOME_SECAO = 60;
 export const TAMANHO_MAXIMO_TITULO_MATERIAL = 120;
 /** Imagens maiores ficam pesadas para o celular do cliente; o WhatsApp recomprime de qualquer forma. */
 export const TAMANHO_MAXIMO_IMAGEM_MATERIAL = 8 * 1024 * 1024;
+export const TAMANHO_MAXIMO_LINK_MATERIAL = 500;
 
 export interface ItemMaterial {
   id: string;
   secaoId: string;
   titulo: string;
+  /** Com link, a imagem é só a capa: quem escolhe o material recebe o link no campo de mensagem. */
+  link: string | null;
   mime: string;
   tamanho: number;
   ordem: number;
@@ -63,6 +67,60 @@ export function validarTituloMaterial(valor: unknown): string {
     throw new ErroChatWhatsApp(400, `O título pode ter até ${TAMANHO_MAXIMO_TITULO_MATERIAL} caracteres.`);
   }
   return titulo;
+}
+
+/** Link opcional do material: vazio ou `null` remove; só endereços http(s) completos. */
+export function validarLinkMaterial(valor: unknown): string | null {
+  if (valor === null || valor === undefined) return null;
+  if (typeof valor !== 'string') throw new ErroChatWhatsApp(400, 'Informe o link como texto.');
+  const link = valor.trim();
+  if (!link) return null;
+  if (link.length > TAMANHO_MAXIMO_LINK_MATERIAL) {
+    throw new ErroChatWhatsApp(400, `O link pode ter até ${TAMANHO_MAXIMO_LINK_MATERIAL} caracteres.`);
+  }
+  let url: URL;
+  try {
+    url = new URL(link);
+  } catch {
+    throw new ErroChatWhatsApp(400, 'Informe o link completo, começando com https://');
+  }
+  if ((url.protocol !== 'https:' && url.protocol !== 'http:') || /\s/.test(link)) {
+    throw new ErroChatWhatsApp(400, 'Informe o link completo, começando com https://');
+  }
+  return link;
+}
+
+const HOSTS_YOUTUBE = new Set(['youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com', 'youtu.be', 'www.youtu.be']);
+const ID_VIDEO_YOUTUBE = /^[A-Za-z0-9_-]{11}$/;
+
+/**
+ * Código do vídeo (11 caracteres) de um link do YouTube: watch?v=, youtu.be/, shorts/, embed/ e
+ * live/. `null` para outros sites ou links sem vídeo.
+ */
+export function idVideoYoutube(link: string): string | null {
+  let url: URL;
+  try {
+    url = new URL(link);
+  } catch {
+    return null;
+  }
+  if (!HOSTS_YOUTUBE.has(url.hostname.toLowerCase())) return null;
+  const partes = url.pathname.split('/').filter(Boolean);
+  const id = url.hostname.toLowerCase().endsWith('youtu.be')
+    ? partes[0]
+    : partes[0] === 'watch'
+      ? url.searchParams.get('v')
+      : ['shorts', 'embed', 'live', 'v'].includes(partes[0] ?? '') ? partes[1] : null;
+  return id && ID_VIDEO_YOUTUBE.test(id) ? id : null;
+}
+
+/**
+ * Endereços da capa (thumbnail) do vídeo, da maior para a menor. Sempre no servidor de imagens
+ * do YouTube, montados só com o código validado: o link digitado nunca é acessado pelo servidor.
+ */
+export function enderecosCapaYoutube(id: string): string[] {
+  if (!ID_VIDEO_YOUTUBE.test(id)) return [];
+  return ['maxresdefault', 'hqdefault'].map((tamanho) => `https://i.ytimg.com/vi/${id}/${tamanho}.jpg`);
 }
 
 /** Imagem enviada pela tela em base64 (com ou sem o prefixo `data:`). Só JPEG, PNG e WEBP. */

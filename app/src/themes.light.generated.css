@@ -1829,6 +1829,28 @@ body.light-theme .materiais-card-ordem {
     background: #2563eb;
     color: #ffffff
 }
+body.light-theme .materiais-grupo + .materiais-grupo {
+    border-top: 1px solid #d5dce5
+}
+body.light-theme .materiais-grupo-titulo {
+    color: #0f172a
+}
+body.light-theme .materiais-grupo-drops .materiais-miniatura {
+    background: #f4f6fa
+}
+body.light-theme .materiais-novo-drop {
+    border: 1px solid rgba(59, 130, 246, 0.45);
+    background: #ffffff
+}
+body.light-theme .materiais-novo-drop-arquivo {
+    color: #0f172a
+}
+body.light-theme .materiais-grupo-ajuda {
+    color: #475569
+}
+body.light-theme .materiais-card-url {
+    color: #1271db
+}
 body.light-theme .materiais-card-ampliar {
     background: #ffffff
 }

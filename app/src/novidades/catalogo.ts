@@ -28,6 +28,16 @@ const EQUIPE: PerfilNovidade[] = ["master", "treinador", "cs", "suporte"];
 
 export const NOVIDADES: Novidade[] = [
   {
+    id: "2026-12-08-01",
+    data: "2026-12-08",
+    area: "Conversas",
+    tipo: "novidade",
+    titulo: "Drops do Conhecimento nos Materiais",
+    descricao:
+      "Os Drops do Conhecimento chegaram aos Materiais: em cada seção, eles aparecem num bloco próprio, abaixo das imagens. Ao escolher um Drop, o link vai para o campo de mensagem, para você conferir e enviar; as imagens comuns continuam sendo enviadas como antes. Em Organizar, use \"Adicionar Drop\" para incluir um vídeo novo com título e link; se não tiver uma capa, o Radar usa a imagem do próprio vídeo do YouTube. O botão de corrente adiciona, troca ou remove o link de um material.",
+    perfis: GESTORES,
+  },
+  {
     id: "2026-12-07-06",
     data: "2026-12-07",
     area: "Histórico",

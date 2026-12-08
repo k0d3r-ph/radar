@@ -63,13 +63,15 @@ export class MateriaisController {
   });
 
   adicionarImagem = this.executar('Não foi possível adicionar a imagem.', async (req, res) => ({
-    item: await this.materiais.adicionarImagem(req.body?.secaoId, req.body?.titulo, req.body?.imagem, await this.nome(res)),
+    item: await this.materiais.adicionarImagem(
+      req.body?.secaoId, req.body?.titulo, req.body?.imagem, await this.nome(res), req.body?.link,
+    ),
   }));
 
   alterarItem = this.executar('Não foi possível alterar a imagem.', async (req, res) => ({
     item: await this.materiais.alterarItem(
       req.params.id,
-      { titulo: req.body?.titulo, secaoId: req.body?.secaoId, imagem: req.body?.imagem },
+      { titulo: req.body?.titulo, secaoId: req.body?.secaoId, imagem: req.body?.imagem, link: req.body?.link },
       await this.nome(res),
     ),
   }));

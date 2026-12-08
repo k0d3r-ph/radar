@@ -1,8 +1,10 @@
 import type { AutorEnvioChat, MensagemChatRegistro } from '../../domain/interfaces/RepositorioChatWhatsApp.js';
+import type { BuscadorCapaVideo } from '../../domain/interfaces/BuscadorCapaVideo.js';
 import type { RepositorioMateriais } from '../../domain/interfaces/RepositorioMateriais.js';
 import {
   EXTENSAO_IMAGEM_MATERIAL,
   validarImagemMaterial,
+  validarLinkMaterial,
   validarNomeSecao,
   validarTituloMaterial,
   type ImagemMaterial,
@@ -31,6 +33,8 @@ export class MateriaisChat {
   constructor(
     private readonly repositorio: RepositorioMateriais,
     private readonly chat: EnviadorMidiaChat,
+    /** Capa automática de um Drop sem imagem (thumbnail do YouTube). */
+    private readonly capas?: BuscadorCapaVideo,
   ) {}
 
   listar(): Promise<SecaoMaterial[]> {
@@ -63,25 +67,44 @@ export class MateriaisChat {
     return this.repositorio.ordenarSecoes(ids);
   }
 
-  async adicionarImagem(secaoId: unknown, titulo: unknown, imagem: unknown, autorNome: string | null): Promise<ItemMaterial> {
+  async adicionarImagem(
+    secaoId: unknown,
+    titulo: unknown,
+    imagem: unknown,
+    autorNome: string | null,
+    link?: unknown,
+  ): Promise<ItemMaterial> {
     const tituloValido = validarTituloMaterial(titulo);
-    const imagemValida = validarImagemMaterial(imagem);
+    const linkValido = validarLinkMaterial(link);
+    const imagemValida = await this.imagemOuCapa(imagem, linkValido);
     const item = typeof secaoId === 'string'
-      ? await this.repositorio.criarItem(secaoId, tituloValido, imagemValida, autorNome)
+      ? await this.repositorio.criarItem(secaoId, tituloValido, imagemValida, autorNome, linkValido)
       : null;
     if (!item) throw new ErroChatWhatsApp(404, 'A seção escolhida não existe mais. Recarregue os materiais.');
     return item;
   }
 
+  /** Sem imagem, um material com link de vídeo do YouTube usa a thumbnail do vídeo como capa. */
+  private async imagemOuCapa(imagem: unknown, link: string | null): Promise<ImagemMaterial> {
+    const semImagem = imagem === undefined || imagem === null || (typeof imagem === 'string' && !imagem.trim());
+    if (!semImagem || !link) return validarImagemMaterial(imagem);
+    const capa = this.capas ? await this.capas.capa(link) : null;
+    if (!capa) {
+      throw new ErroChatWhatsApp(400, 'Este link não tem capa automática (só vídeos do YouTube têm). Escolha uma imagem para a capa.');
+    }
+    return capa;
+  }
+
   async alterarItem(
     id: string,
-    dados: { titulo?: unknown; secaoId?: unknown; imagem?: unknown },
+    dados: { titulo?: unknown; secaoId?: unknown; imagem?: unknown; link?: unknown },
     autorNome: string | null,
   ): Promise<ItemMaterial> {
     const alteracao = {
       ...(dados.titulo !== undefined ? { titulo: validarTituloMaterial(dados.titulo) } : {}),
       ...(dados.secaoId !== undefined ? { secaoId: typeof dados.secaoId === 'string' ? dados.secaoId : '' } : {}),
       ...(dados.imagem !== undefined ? { imagem: validarImagemMaterial(dados.imagem) } : {}),
+      ...(dados.link !== undefined ? { link: validarLinkMaterial(dados.link) } : {}),
     };
     if (Object.keys(alteracao).length === 0) throw new ErroChatWhatsApp(400, 'Nada para alterar.');
     const item = await this.repositorio.alterarItem(id, alteracao, autorNome);
@@ -101,7 +124,10 @@ export class MateriaisChat {
     }
   }
 
-  /** Envia as imagens na ordem escolhida; a legenda vai junto da primeira. */
+  /**
+   * Envia as imagens na ordem escolhida; a legenda vai junto da primeira. Materiais com link
+   * não passam por aqui: a tela põe o link no campo de mensagem.
+   */
   async enviar(conversaId: string, itemIds: unknown, legenda: unknown, autor: AutorEnvioChat): Promise<ResultadoEnvioMateriais> {
     const ids = Array.isArray(itemIds) ? [...new Set(itemIds.filter((v): v is string => typeof v === 'string' && !!v))] : [];
     if (ids.length === 0) throw new ErroChatWhatsApp(400, 'Escolha ao menos uma imagem para enviar.');

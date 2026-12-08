@@ -4,6 +4,8 @@ export interface AlteracaoItemMaterial {
   titulo?: string;
   secaoId?: string;
   imagem?: ImagemMaterial;
+  /** `null` remove o link; ausente mantém o atual. */
+  link?: string | null;
 }
 
 /** Seções e imagens dos materiais do chat (PostgreSQL, migração 11). */
@@ -19,7 +21,13 @@ export interface RepositorioMateriais {
   /** Na mesma transação, confere com `validarNovaOrdem` que a lista tem exatamente as seções atuais. */
   ordenarSecoes(ids: unknown): Promise<void>;
   /** Imagem nova no fim da seção; `null` quando a seção não existe. */
-  criarItem(secaoId: string, titulo: string, imagem: ImagemMaterial, autorNome: string | null): Promise<ItemMaterial | null>;
+  criarItem(
+    secaoId: string,
+    titulo: string,
+    imagem: ImagemMaterial,
+    autorNome: string | null,
+    link?: string | null,
+  ): Promise<ItemMaterial | null>;
   /** Mover de seção coloca a imagem no fim da seção de destino. `null` quando a imagem ou a seção não existe. */
   alterarItem(id: string, alteracao: AlteracaoItemMaterial, autorNome: string | null): Promise<ItemMaterial | null>;
   excluirItem(id: string): Promise<boolean>;

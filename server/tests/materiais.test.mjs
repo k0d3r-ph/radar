@@ -1,13 +1,17 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  enderecosCapaYoutube,
+  idVideoYoutube,
   tipoImagemMaterial,
   validarImagemMaterial,
+  validarLinkMaterial,
   validarNomeSecao,
   validarNovaOrdem,
   validarTituloMaterial,
 } from '../dist/domain/materiaisChat.js';
 import { MateriaisChat, MAXIMO_MATERIAIS_POR_ENVIO } from '../dist/application/use-cases/MateriaisChat.js';
+import { CapaVideoYoutube } from '../dist/infrastructure/whatsapp/CapaVideoYoutube.js';
 
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(16)]);
 const JPG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(16)]);
@@ -51,7 +55,7 @@ test('nova ordem precisa ter exatamente os ids atuais, sem repetição', () => {
   }
 });
 
-function montar({ falharNo = null } = {}) {
+function montar({ falharNo = null, capas } = {}) {
   const imagens = new Map([
     ['i1', { dados: PNG, mime: 'image/png', titulo: 'Nota de condução segura' }],
     ['i2', { dados: JPG, mime: 'image/jpeg', titulo: 'BDV: coluna Consumo (l)' }],
@@ -60,7 +64,8 @@ function montar({ falharNo = null } = {}) {
   const envios = [];
   const repositorio = {
     imagem: async (id) => imagens.get(id) ?? null,
-    criarItem: async (secaoId, titulo, imagem) => (secaoId === 's1' ? { id: 'novo', secaoId, titulo, mime: imagem.mime } : null),
+    criarItem: async (secaoId, titulo, imagem, _autor, link = null) =>
+      (secaoId === 's1' ? { id: 'novo', secaoId, titulo, link, mime: imagem.mime } : null),
     alterarItem: async (id, alteracao) => (id === 'i1' ? { id, ...alteracao } : null),
     excluirItem: async (id) => imagens.delete(id),
     excluirSecao: async (id) => (id === 's1' ? 2 : null),
@@ -74,7 +79,7 @@ function montar({ falharNo = null } = {}) {
       return { id: `m${envios.length}` };
     },
   };
-  return { materiais: new MateriaisChat(repositorio, chat), envios };
+  return { materiais: new MateriaisChat(repositorio, chat, capas), envios };
 }
 
 const autor = { uid: 'u1', nome: 'Ana' };
@@ -128,4 +133,101 @@ test('edição: valida antes de gravar e responde 404 para o que não existe', a
   await assert.rejects(materiais.ordenarItens('s9', []), (e) => e.status === 404);
   await materiais.excluirItem('i3');
   await assert.rejects(materiais.excluirItem('i3'), (e) => e.status === 404);
+});
+
+test('link do material: opcional, só http(s) completo; vazio ou null remove', async () => {
+  const video = 'https://www.youtube.com/watch?v=zn_1NNeWpVg';
+  assert.equal(validarLinkMaterial(` ${video} `), video);
+  assert.equal(validarLinkMaterial('http://exemplo.com.br/a'), 'http://exemplo.com.br/a');
+  assert.equal(validarLinkMaterial(''), null);
+  assert.equal(validarLinkMaterial('   '), null);
+  assert.equal(validarLinkMaterial(null), null);
+  assert.equal(validarLinkMaterial(undefined), null);
+  for (const invalido of ['youtube.com/watch?v=1', 'javascript:alert(1)', 'ftp://x.com/a', 'https://x.com/a b', 42]) {
+    assert.throws(() => validarLinkMaterial(invalido), (e) => e.status === 400, String(invalido));
+  }
+  assert.throws(() => validarLinkMaterial(`https://x.com/${'a'.repeat(500)}`), /500 caracteres/);
+
+  const { materiais } = montar();
+  assert.equal((await materiais.adicionarImagem('s1', 'Drop', PNG.toString('base64'), 'Ana', video)).link, video);
+  assert.equal((await materiais.adicionarImagem('s1', 'Sem link', PNG.toString('base64'), 'Ana')).link, null);
+  await assert.rejects(materiais.adicionarImagem('s1', 'Drop', PNG.toString('base64'), 'Ana', 'sem-protocolo'), (e) => e.status === 400);
+  // Ausente não mexe no link; null ou vazio remove.
+  assert.deepEqual(await materiais.alterarItem('i1', { link: video }, 'Ana'), { id: 'i1', link: video });
+  assert.deepEqual(await materiais.alterarItem('i1', { link: '' }, 'Ana'), { id: 'i1', link: null });
+  assert.deepEqual(await materiais.alterarItem('i1', { titulo: 'X' }, 'Ana'), { id: 'i1', titulo: 'X' });
+});
+
+test('código do vídeo do YouTube: watch, youtu.be, shorts, embed e live; outros sites não', () => {
+  const id = 'zn_1NNeWpVg';
+  for (const link of [
+    `https://www.youtube.com/watch?v=${id}`,
+    `https://www.youtube.com/watch?v=${id}&feature=youtu.be`,
+    `https://youtube.com/watch?list=PL1&v=${id}`,
+    `https://m.youtube.com/watch?v=${id}`,
+    `https://youtu.be/${id}?si=abc`,
+    `https://www.youtube.com/shorts/${id}`,
+    `https://www.youtube.com/embed/${id}`,
+    `https://www.youtube.com/live/${id}`,
+  ]) {
+    assert.equal(idVideoYoutube(link), id, link);
+  }
+  for (const link of [
+    'https://vimeo.com/123456789',
+    `https://youtube.com.golpe.com/watch?v=${id}`,
+    'https://www.youtube.com/watch?v=curto',
+    'https://www.youtube.com/@canal',
+    'https://www.youtube.com/watch?v=../../etc/passwd',
+    'não é link',
+  ]) {
+    assert.equal(idVideoYoutube(link), null, link);
+  }
+  assert.deepEqual(enderecosCapaYoutube(id), [
+    `https://i.ytimg.com/vi/${id}/maxresdefault.jpg`,
+    `https://i.ytimg.com/vi/${id}/hqdefault.jpg`,
+  ]);
+  assert.deepEqual(enderecosCapaYoutube('../x'), []);
+});
+
+test('capa do YouTube: tenta a maior, cai para a padrão e só acessa i.ytimg.com', async () => {
+  const pedidos = [];
+  const resposta = (status, corpo = Buffer.alloc(0)) => new Response(status === 200 ? corpo : null, { status });
+  const capas = (respostas) => new CapaVideoYoutube(async (url, init) => {
+    pedidos.push(url);
+    assert.equal(init.redirect, 'error');
+    const r = respostas.shift();
+    if (r instanceof Error) throw r;
+    return r;
+  });
+
+  const capa = await capas([resposta(404), resposta(200, JPG)]).capa('https://youtu.be/zn_1NNeWpVg');
+  assert.equal(capa.mime, 'image/jpeg');
+  assert.deepEqual(pedidos, ['https://i.ytimg.com/vi/zn_1NNeWpVg/maxresdefault.jpg', 'https://i.ytimg.com/vi/zn_1NNeWpVg/hqdefault.jpg']);
+
+  pedidos.length = 0;
+  assert.equal(await capas([]).capa('https://vimeo.com/123'), null);
+  assert.deepEqual(pedidos, []);
+  await assert.rejects(capas([resposta(404), resposta(404)]).capa('https://youtu.be/zn_1NNeWpVg'), (e) => e.status === 400 && /capa deste vídeo/.test(e.message));
+  await assert.rejects(capas([new Error('rede')]).capa('https://youtu.be/zn_1NNeWpVg'), (e) => e.status === 503);
+  await assert.rejects(capas([resposta(500)]).capa('https://youtu.be/zn_1NNeWpVg'), (e) => e.status === 503);
+});
+
+test('Drop sem imagem usa a capa do vídeo; sem capa automática pede uma imagem', async () => {
+  const video = 'https://www.youtube.com/watch?v=zn_1NNeWpVg';
+  const capas = { capa: async (link) => (link.includes('youtube') ? { dados: JPG, mime: 'image/jpeg' } : null) };
+  const { materiais } = montar({ capas });
+  for (const semImagem of [undefined, null, '', '  ']) {
+    const item = await materiais.adicionarImagem('s1', 'Drop', semImagem, 'Ana', video);
+    assert.deepEqual([item.mime, item.link], ['image/jpeg', video]);
+  }
+  // Imagem enviada pela pessoa tem prioridade sobre a capa do vídeo.
+  assert.equal((await materiais.adicionarImagem('s1', 'Drop', PNG.toString('base64'), 'Ana', video)).mime, 'image/png');
+  await assert.rejects(materiais.adicionarImagem('s1', 'Drop', '', 'Ana', 'https://vimeo.com/1'), /só vídeos do YouTube/);
+  // Sem link continua exigindo a imagem; título e link são conferidos antes de buscar a capa.
+  await assert.rejects(materiais.adicionarImagem('s1', 'Imagem', '', 'Ana'), /Escolha uma imagem/);
+  let buscou = false;
+  const { materiais: outro } = montar({ capas: { capa: async () => { buscou = true; return null; } } });
+  await assert.rejects(outro.adicionarImagem('s1', '', '', 'Ana', video), (e) => e.status === 400);
+  await assert.rejects(outro.adicionarImagem('s1', 'Drop', '', 'Ana', 'sem-protocolo'), (e) => e.status === 400);
+  assert.equal(buscou, false);
 });

@@ -305,4 +305,11 @@ create table whatsapp_feriados (
 );
 `,
   },
+  {
+    versao: 14,
+    nome: 'link opcional nos materiais do chat (a imagem vira capa e o link vai para o campo de mensagem)',
+    sql: `
+alter table materiais_itens add column link text check (link is null or link <> '');
+`,
+  },
 ];

@@ -3160,6 +3160,107 @@ button.conversas-reacao:disabled {
   font-weight: 700;
 }
 
+/* Materiais com link (Drops): bloco próprio abaixo das imagens da seção. */
+.materiais-grupo + .materiais-grupo {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.materiais-grupo-titulo {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 10px;
+  color: #e2e8f0;
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+/* Capas dos Drops: quadradas (Universidade) ou 16:9 (thumbnail do YouTube); mostra a capa inteira. */
+.materiais-grupo-drops .materiais-miniatura {
+  aspect-ratio: 1 / 1;
+  object-fit: contain;
+  object-position: center;
+  background: #000000;
+}
+
+/* Formulário "Adicionar Drop" (modo Organizar). */
+.materiais-novo-drop {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding: 12px;
+  border: 1px solid rgba(59, 130, 246, 0.45);
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.6);
+}
+
+.materiais-novo-drop-campos {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.materiais-novo-drop-campos .conversas-modal-label {
+  margin: 0;
+}
+
+.materiais-novo-drop-capa {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.materiais-novo-drop-capa .conversas-modal-ajuda {
+  margin: 0;
+}
+
+.materiais-novo-drop-arquivo {
+  min-width: 0;
+  max-width: 260px;
+  overflow: hidden;
+  color: #e2e8f0;
+  font-size: 0.82rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.materiais-novo-drop-acoes {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+@media (max-width: 640px) {
+  .materiais-novo-drop-campos {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.materiais-grupo-ajuda {
+  color: #94a3b8;
+  font-size: 0.78rem;
+  font-weight: 400;
+}
+
+.materiais-card-url {
+  color: #93c5fd;
+  font-size: 0.74rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.materiais-card-url:hover {
+  text-decoration: underline;
+}
+
 .materiais-card-ampliar {
   position: absolute;
   top: 10px;

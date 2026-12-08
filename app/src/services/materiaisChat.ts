@@ -11,6 +11,7 @@ import { cabecalhosAutenticados } from "./whatsapp.ts";
 export const TAMANHO_MAXIMO_NOME_SECAO = 60;
 export const TAMANHO_MAXIMO_TITULO_MATERIAL = 120;
 export const TAMANHO_MAXIMO_IMAGEM_MATERIAL = 8 * 1024 * 1024;
+export const TAMANHO_MAXIMO_LINK_MATERIAL = 500;
 export const MAXIMO_MATERIAIS_POR_ENVIO = 10;
 export const TIPOS_IMAGEM_MATERIAL = ["image/jpeg", "image/png", "image/webp"];
 
@@ -18,6 +19,11 @@ export interface ItemMaterial {
   id: string;
   secaoId: string;
   titulo: string;
+  /**
+   * Com link (ex.: vídeo dos Drops), a imagem é só a capa na lista: escolher o material põe o
+   * link no campo de mensagem em vez de enviar a imagem. Registros antigos podem vir sem o campo.
+   */
+  link?: string | null;
   mime: string;
   tamanho: number;
   ordem: number;
@@ -72,16 +78,27 @@ export async function ordenarItensMaterial(secaoId: string, ids: string[]): Prom
   await requisitar(`${BASE}/secoes/${id(secaoId)}/ordem`, json("PUT", { ids }), "Não foi possível reordenar as imagens.");
 }
 
-/** `imagem` em base64, sem o prefixo `data:`. */
-export async function adicionarImagemMaterial(secaoId: string, titulo: string, imagem: string): Promise<ItemMaterial> {
+/**
+ * `imagem` em base64, sem o prefixo `data:`. Com `link` de vídeo do YouTube, a imagem pode ficar
+ * `null`: o servidor usa a capa (thumbnail) do vídeo.
+ */
+export async function adicionarImagemMaterial(
+  secaoId: string,
+  titulo: string,
+  imagem: string | null,
+  link?: string | null,
+): Promise<ItemMaterial> {
   return (await requisitar<{ item: ItemMaterial }>(
-    `${BASE}/itens`, json("POST", { secaoId, titulo, imagem }), "Não foi possível adicionar a imagem.",
+    `${BASE}/itens`,
+    json("POST", { secaoId, titulo, imagem, ...(link ? { link } : {}) }),
+    link ? "Não foi possível adicionar o Drop." : "Não foi possível adicionar a imagem.",
   )).item;
 }
 
 export async function alterarImagemMaterial(
   itemId: string,
-  alteracao: { titulo?: string; secaoId?: string; imagem?: string },
+  /** `link: null` (ou vazio) remove o link. */
+  alteracao: { titulo?: string; secaoId?: string; imagem?: string; link?: string | null },
 ): Promise<ItemMaterial> {
   return (await requisitar<{ item: ItemMaterial }>(
     `${BASE}/itens/${id(itemId)}`, json("PATCH", alteracao), "Não foi possível alterar a imagem.",

@@ -7,6 +7,7 @@ type LinhaItem = {
   id: string;
   secao_id: string;
   titulo: string;
+  link: string | null;
   mime: string;
   tamanho: number;
   ordem: number;
@@ -14,13 +15,14 @@ type LinhaItem = {
   atualizado_por_nome: string | null;
 };
 
-const COLUNAS_ITEM = 'id, secao_id, titulo, mime, tamanho, ordem, atualizado_em, atualizado_por_nome';
+const COLUNAS_ITEM = 'id, secao_id, titulo, link, mime, tamanho, ordem, atualizado_em, atualizado_por_nome';
 
 function item(linha: LinhaItem): ItemMaterial {
   return {
     id: linha.id,
     secaoId: linha.secao_id,
     titulo: linha.titulo,
+    link: linha.link ?? null,
     mime: linha.mime,
     tamanho: Number(linha.tamanho),
     ordem: Number(linha.ordem),
@@ -109,14 +111,20 @@ export class MateriaisRepository implements RepositorioMateriais {
     });
   }
 
-  async criarItem(secaoId: string, titulo: string, imagem: ImagemMaterial, autorNome: string | null): Promise<ItemMaterial | null> {
+  async criarItem(
+    secaoId: string,
+    titulo: string,
+    imagem: ImagemMaterial,
+    autorNome: string | null,
+    link: string | null = null,
+  ): Promise<ItemMaterial | null> {
     const { rows } = await this.pool.query<LinhaItem>(
-      `insert into materiais_itens (id, secao_id, titulo, mime, tamanho, dados, ordem, atualizado_por_nome)
+      `insert into materiais_itens (id, secao_id, titulo, mime, tamanho, dados, ordem, atualizado_por_nome, link)
        select $1, s.id, $3, $4, $5, $6,
-              coalesce((select max(ordem) + 1 from materiais_itens where secao_id = s.id), 0), $7
+              coalesce((select max(ordem) + 1 from materiais_itens where secao_id = s.id), 0), $7, $8
          from materiais_secoes s where s.id = $2
        returning ${COLUNAS_ITEM}`,
-      [randomUUID(), secaoId, titulo, imagem.mime, imagem.dados.length, imagem.dados, autorNome],
+      [randomUUID(), secaoId, titulo, imagem.mime, imagem.dados.length, imagem.dados, autorNome, link],
     );
     return rows[0] ? item(rows[0]) : null;
   }
@@ -139,6 +147,7 @@ export class MateriaisRepository implements RepositorioMateriais {
            mime = coalesce($4, mime),
            tamanho = coalesce($5, tamanho),
            dados = coalesce($6, dados),
+           link = case when $8::boolean then $9::text else link end,
            atualizado_em = now(),
            atualizado_por_nome = $7
          where id = $1
@@ -151,6 +160,8 @@ export class MateriaisRepository implements RepositorioMateriais {
           alteracao.imagem?.dados.length ?? null,
           alteracao.imagem?.dados ?? null,
           autorNome,
+          alteracao.link !== undefined,
+          alteracao.link ?? null,
         ],
       );
       return rows[0] ? item(rows[0]) : null;

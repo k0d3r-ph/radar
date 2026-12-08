@@ -375,6 +375,17 @@ test('materiais: seções e imagens na ordem, mover, reordenar e excluir em casc
   const trocada = await repo.alterarItem(i2.id, { imagem: { dados: jpg, mime: 'image/jpeg' } }, 'Bia');
   assert.deepEqual([trocada.mime, trocada.tamanho, trocada.titulo], ['image/jpeg', jpg.length, 'Dois']);
 
+  // Link: gravado na criação, mantido quando a alteração não fala dele, removido com null.
+  const video = 'https://www.youtube.com/watch?v=zn_1NNeWpVg';
+  assert.equal(i1.link, null);
+  const comLink = await repo.criarItem(a.id, 'Drop', img, 'Ana', video);
+  assert.equal(comLink.link, video);
+  assert.equal((await repo.alterarItem(comLink.id, { titulo: 'Drop novo' }, 'Ana')).link, video);
+  assert.equal((await repo.alterarItem(i2.id, { link: video }, 'Ana')).link, video);
+  assert.equal((await repo.alterarItem(i2.id, { link: null }, 'Ana')).link, null);
+  assert.equal((await repo.listar()).flatMap((s) => s.itens).find((i) => i.id === comLink.id).link, video);
+  assert.ok(await repo.excluirItem(comLink.id));
+
   assert.equal(await repo.renomearSecao('nao-existe', 'X'), null);
   assert.equal((await repo.renomearSecao(b.id, 'Relatórios gerais')).itens.length, 1);
   assert.equal(await repo.excluirSecao(b.id), 1);

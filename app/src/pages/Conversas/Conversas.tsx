@@ -1498,6 +1498,20 @@ export function Conversas() {
               return { ...atual, [materiaisPara]: { ...existente, itens: mesclarMensagens(existente.itens, enviadas) } };
             });
           }}
+          onInserirLinks={(links) => {
+            // Vai para o fim do rascunho, numa linha própria; a pessoa confere e envia.
+            const atual = (rascunhos[materiaisPara] ?? "").trimEnd();
+            const novo = atual ? `${atual}\n${links}` : links;
+            if (novo.length > 4096) return false;
+            setRascunhos((r) => ({ ...r, [materiaisPara]: novo }));
+            requestAnimationFrame(() => {
+              const campo = campoRef.current;
+              if (!campo || campo.disabled) return;
+              campo.focus();
+              campo.setSelectionRange(novo.length, novo.length);
+            });
+            return true;
+          }}
           onFechar={() => {
             setMateriaisPara(null);
           }}

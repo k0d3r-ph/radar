@@ -35,6 +35,7 @@
     "seed:validacao-parcial": "tsx scripts/seedValidacaoParcialEmulador.ts",
     "seed:indicador-validacao": "tsx scripts/seedIndicadorValidacaoParcial.ts",
     "seed:certificado": "tsx scripts/seedCertificadoEmulador.ts",
+    "seed:materiais": "tsx scripts/seedMateriaisEmulador.ts",
     "test:postgres": "npm run build && node --experimental-vm-modules --test tests/postgres.test.mjs tests/sincronizacao.test.mjs tests/dadosNavegador.test.mjs tests/integracaoNavegador.test.mjs"
   },
   "dependencies": {

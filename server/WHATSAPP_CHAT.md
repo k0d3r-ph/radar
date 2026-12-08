@@ -117,7 +117,11 @@ Em **Organizar**, master e treinador (os mesmos perfis do chat) podem:
 
 - criar, renomear, reordenar e excluir seções;
 - adicionar várias imagens de uma vez (o título vem do nome do arquivo, sem a numeração do início) ou colar um print;
-- renomear, reordenar, mover de seção, trocar a imagem e excluir.
+- renomear, reordenar, mover de seção, trocar a imagem e excluir;
+- dar um **link** a um material (botão de corrente), como os vídeos dos Drops do Conhecimento;
+- **Adicionar Drop**: título, link do vídeo e capa opcional (escolhida ou colada com Ctrl+V). Sem capa, um link do YouTube (watch, youtu.be, shorts, embed ou live) usa a thumbnail do vídeo, buscada pelo bot no momento do cadastro e guardada como a imagem do material. O bot só acessa `i.ytimg.com`, com o endereço montado a partir do código do vídeo, nunca o link digitado. Primeiro tenta a `maxresdefault` e, se ela não existir, a `hqdefault`. Para links de outros sites, a capa é obrigatória. Se o formulário falhar, ele continua aberto com o que foi digitado e mostra o erro.
+
+**Material com link:** a imagem é só a capa. Na seção, esses materiais aparecem num bloco próprio, "Drops", abaixo das imagens e separado por um divisor; as setas de ordenação movem cada material dentro do próprio bloco. Ao ser escolhido, o material não envia imagem: o link entra no fim do campo de mensagem da conversa, um por linha e na ordem escolhida, para a pessoa conferir e enviar. Numa seleção mista, as imagens são enviadas na hora e os links vão para o campo. Se o envio das imagens falhar, os links já estão no campo e saem da seleção, para não entrarem duas vezes. Se não couberem no campo (4096 caracteres), nada é inserido e a tela avisa. Link vazio remove o link, e o material volta a ser enviado como imagem. Só são aceitos endereços http(s) completos, de até 500 caracteres. O link fica em `materiais_itens.link` (migração 14), e registros antigos ficam sem link.
 
 Excluir uma seção apaga as imagens dela. Mensagens já enviadas aos clientes não mudam. São aceitas imagens JPG, PNG ou WEBP de até 8 MB, e o tipo é conferido pelos bytes do arquivo.
 
@@ -130,6 +134,13 @@ docker cp ./materiais <container-do-bot>:/tmp/materiais
 docker exec <container-do-bot> npx tsx scripts/importarMateriais.ts /tmp/materiais --dry-run
 docker exec <container-do-bot> npx tsx scripts/importarMateriais.ts /tmp/materiais
 docker exec <container-do-bot> rm -r /tmp/materiais
+```
+
+**Drops do Conhecimento:** `scripts/importarDrops.ts` cria os 18 Drops da página da Universidade (`/wiki/drops`), cada um com a capa e o link do vídeo no YouTube. Cada Drop entra na seção de imagens do mesmo assunto (Cadastro de veículo e rastreador, Comunicação do rastreador, Áreas, Regras e Relatórios), procurada pelo nome exato. Os Drops sem seção equivalente ficam em duas seções novas, Abastecimento e Cadastro de pessoas. A simulação mostra com "+ seção" toda seção que seria criada; um nome que não bate com o de produção aparece ali. As capas são baixadas da própria Universidade e conferidas antes da primeira gravação. Pode rodar de novo: o Drop que já tem o mesmo título na seção é pulado. Na VPS, com o bot já atualizado:
+
+```
+docker compose exec bot npx tsx scripts/importarDrops.ts --dry-run
+docker compose exec bot npx tsx scripts/importarDrops.ts
 ```
 
 ## Mensagens automáticas
@@ -189,8 +200,8 @@ As mensagens ficam no PostgreSQL (migração 12: `whatsapp_mensagens_automaticas
 | `DELETE /api/whatsapp/materiais/secoes/:id` | Exclui com as imagens: `{ imagensExcluidas }` |
 | `PUT /api/whatsapp/materiais/secoes/ordem` `{ ids }` | Nova ordem das seções (precisa ter todas; senão 409) |
 | `PUT /api/whatsapp/materiais/secoes/:id/ordem` `{ ids }` | Nova ordem das imagens da seção (idem) |
-| `POST /api/whatsapp/materiais/itens` `{ secaoId, titulo, imagem }` | Adiciona no fim da seção (`imagem` em base64) |
-| `PATCH /api/whatsapp/materiais/itens/:id` `{ titulo?, secaoId?, imagem? }` | Renomeia, move (vai para o fim da seção de destino) ou troca a imagem |
+| `POST /api/whatsapp/materiais/itens` `{ secaoId, titulo, imagem, link? }` | Adiciona no fim da seção (`imagem` em base64; com link do YouTube, `imagem` pode ir vazia ou `null` e a capa é a thumbnail do vídeo) |
+| `PATCH /api/whatsapp/materiais/itens/:id` `{ titulo?, secaoId?, imagem?, link? }` | Renomeia, move (vai para o fim da seção de destino), troca a imagem ou altera o link (`null` ou vazio remove) |
 | `DELETE /api/whatsapp/materiais/itens/:id` | Exclui a imagem |
 | `POST /api/whatsapp/conversas/:id/materiais` `{ itens: [ids], legenda }` | Envia até 10, na ordem; responde `{ enviadas, naoEnviadas, erro }` |
 | `GET /api/whatsapp/mensagens-automaticas` | Lista: `{ mensagens, envioBloqueado, hojeFeriado }` |
@@ -233,7 +244,7 @@ O socket do bot (já restrito a master e treinador) emite `whatsapp-chat` com `{
 
 ## Validação
 
-`npm run test:whatsapp-chat` (regras de telefone e tipos, gravação sem duplicar, não lidas, autor, paginação, recuperação, modo só clientes, bloqueio de envios, assinatura, arquivos recebidos e enviados, limites e guarda de 90 dias, tiques de entrega e autor na lista, download da recuperação, responder citando, editar, apagar e encaminhar com as regras de autor e prazo, reações, nova conversa, fotos de perfil, exclusão de conversa, transcrição de áudio sem chamadas repetidas e resumo com tabulação validada pelas listas, materiais: validação de imagem, ordem e envio em sequência) e `npm run test:postgres` (migrações e repositório dos materiais).
+`npm run test:whatsapp-chat` (regras de telefone e tipos, gravação sem duplicar, não lidas, autor, paginação, recuperação, modo só clientes, bloqueio de envios, assinatura, arquivos recebidos e enviados, limites e guarda de 90 dias, tiques de entrega e autor na lista, download da recuperação, responder citando, editar, apagar e encaminhar com as regras de autor e prazo, reações, nova conversa, fotos de perfil, exclusão de conversa, transcrição de áudio sem chamadas repetidas e resumo com tabulação validada pelas listas, materiais: validação de imagem e de link, capa automática do YouTube, ordem e envio em sequência) e `npm run test:postgres` (migrações e repositório dos materiais).
 
 ## Publicação
 

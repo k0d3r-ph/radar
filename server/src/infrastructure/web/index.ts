@@ -17,6 +17,7 @@ import { ChatWhatsAppController } from '../../adapters/controllers/ChatWhatsAppC
 import { MateriaisChat } from '../../application/use-cases/MateriaisChat.js';
 import { MateriaisController } from '../../adapters/controllers/MateriaisController.js';
 import { MateriaisRepository } from '../postgres/MateriaisRepository.js';
+import { CapaVideoYoutube } from '../whatsapp/CapaVideoYoutube.js';
 import { MensagensAutomaticasChat } from '../../application/use-cases/MensagensAutomaticasChat.js';
 import { MensagensAutomaticasController } from '../../adapters/controllers/MensagensAutomaticasController.js';
 import { MensagensAutomaticasRepository } from '../postgres/MensagensAutomaticasRepository.js';
@@ -88,8 +89,11 @@ async function bootstrap() {
         return typeof usuario?.role === 'string' ? usuario.role : null;
       },
     );
-    // Materiais do chat: imagens de apoio que a equipe envia pela tela Conversas.
-    materiaisController = new MateriaisController(new MateriaisChat(new MateriaisRepository(poolPostgres), chat), buscarNome);
+    // Materiais do chat: imagens de apoio e Drops (links de vídeo) que a equipe envia pela tela Conversas.
+    materiaisController = new MateriaisController(
+      new MateriaisChat(new MateriaisRepository(poolPostgres), chat, new CapaVideoYoutube()),
+      buscarNome,
+    );
     // Mensagens automáticas: respondem o contato que escreve fora do expediente, em feriados etc.
     // Com WHATSAPP_ENVIO_AUTOMATICO_BLOQUEADO, o cadastro funciona mas nada é enviado.
     // Os feriados (nacionais calculados + ajustes da equipe) valem para "fora do expediente".

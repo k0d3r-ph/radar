@@ -40,6 +40,7 @@ Todos exigem o banco local rodando e regravam só os próprios registros, com da
 - **Validação parcial do conhecimento** (`npm run seed:validacao-parcial`, depois do `seed:emulador`): cria `[Demo Validação] Concluída` e `[Demo Validação] Em andamento` pelo fluxo real. Entre como `treinador2@local.test`.
 - **Indicador de Validação do Conhecimento** (`npm run seed:indicador-validacao`, depois do `seed:emulador`): oito clientes `[Demo Indicador]` pelo fluxo real da API, cobrindo avaliações concluídas, prévias pela validação parcial (inclusive no limite de 80%) e uma tentativa abaixo do mínimo de perguntas marcadas. O script imprime o resultado pela regra antiga e pela nova. Abra Relatórios › Indicadores de Treinamento.
 - **Certificados de treinamento** (`npm run seed:certificado`, depois do `seed:emulador`): `[Demo Certificado] Central Exemplo`, com treinamentos com duração de agenda (inclui uma revisão e uma ausência, que não soma), dois contatos fictícios e uma validação aprovada com três participantes no CSAT. Entre como `treinador2@local.test`, abra Validação do conhecimento e use "Gerar certificados". O script imprime a carga horária e o período esperados.
+- **Materiais do chat** (`npm run seed:materiais`): as seções de produção dos Materiais (Conversas), com duas imagens `[Exemplo]` em cada uma e os 18 Drops do Conhecimento reais (capas baixadas da Universidade, com o link do vídeo), que aparecem no bloco "Drops", abaixo das imagens. O bot local (`npm run dev`) precisa usar o banco local para mostrar os materiais.
 
 ## O que não fica isolado
 

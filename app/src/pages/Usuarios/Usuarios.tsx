@@ -679,18 +679,19 @@ export const Usuarios: React.FC = () => {
                       <td className="nome-cell">{formatarNome(u.nome) || "—"}</td>
                       <td className="email-cell">{u.email}</td>
                       <td>
-                        <span className={`role-tag role-${u.role}`}>
-                          {ROLE_DISPLAY[u.role] || u.role}
-                        </span>
-                        {u.role !== "treinador" && atuaComoTreinador(u.role) && (
-                          <span
-                            className="role-tag role-treinador"
-                            style={{ fontSize: "11px", marginLeft: "6px" }}
-                            title="Este perfil também atua como treinador na esteira"
-                          >
-                            + Treinador
+                        <div className="tags-celula">
+                          <span className={`role-tag role-${u.role}`}>
+                            {ROLE_DISPLAY[u.role] || u.role}
                           </span>
-                        )}
+                          {u.role !== "treinador" && atuaComoTreinador(u.role) && (
+                            <span
+                              className="role-tag role-tag-extra role-treinador"
+                              title="Este perfil também atua como treinador na esteira"
+                            >
+                              + Treinador
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td>
                         {u.cargo ? (
@@ -713,39 +714,39 @@ export const Usuarios: React.FC = () => {
                           : "—"}
                       </td>
                       <td>
-                        <span
-                          className={`status-badge ${
-                            u.inativo
-                              ? "status-inativo"
+                        <div className="tags-celula">
+                          <span
+                            className={`status-badge ${
+                              u.inativo
+                                ? "status-inativo"
+                                : u.needsPasswordChange
+                                  ? "status-pending"
+                                  : "status-active"
+                            }`}
+                          >
+                            {u.inativo
+                              ? "Inativo"
                               : u.needsPasswordChange
-                                ? "status-pending"
-                                : "status-active"
-                          }`}
-                        >
-                          {u.inativo
-                            ? "Inativo"
-                            : u.needsPasswordChange
-                              ? "Primeiro Acesso Pendente"
-                              : "Ativo"}
-                        </span>
-                        {atuaComoTreinador(u.role) && !incluidoNaFilaDistribuicao(u) && (
-                          <span
-                            className="status-badge status-pending"
-                            style={{ marginLeft: "6px" }}
-                            title="Não incluído na fila de distribuição de Próximo cliente"
-                          >
-                            Fora da fila
+                                ? "Primeiro Acesso Pendente"
+                                : "Ativo"}
                           </span>
-                        )}
-                        {atuaComoTreinador(u.role) && incluidoNaFilaDistribuicao(u) && u.suspensoDistribuicao && (
-                          <span
-                            className="status-badge status-pending"
-                            style={{ marginLeft: "6px" }}
-                            title="Fora da fila de distribuição de Próximo cliente"
-                          >
-                            Suspenso da fila
-                          </span>
-                        )}
+                          {atuaComoTreinador(u.role) && !incluidoNaFilaDistribuicao(u) && (
+                            <span
+                              className="status-badge status-pending"
+                              title="Não incluído na fila de distribuição de Próximo cliente"
+                            >
+                              Fora da fila
+                            </span>
+                          )}
+                          {atuaComoTreinador(u.role) && incluidoNaFilaDistribuicao(u) && u.suspensoDistribuicao && (
+                            <span
+                              className="status-badge status-pending"
+                              title="Fora da fila de distribuição de Próximo cliente"
+                            >
+                              Suspenso da fila
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="action-col">
                         <div className="action-buttons-wrapper">

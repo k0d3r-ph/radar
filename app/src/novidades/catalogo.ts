@@ -28,6 +28,25 @@ const EQUIPE: PerfilNovidade[] = ["master", "treinador", "cs", "suporte"];
 
 export const NOVIDADES: Novidade[] = [
   {
+    id: "2026-12-08-03",
+    data: "2026-12-08",
+    area: "Usuários",
+    tipo: "correcao",
+    titulo: "Perfil e status da lista de usuários mais fáceis de ler",
+    descricao:
+      "Na lista de usuários, os selos de Perfil (como \"+ Treinador\") e de Status (como \"Fora da fila\") ficam lado a lado quando há espaço e, nas telas mais estreitas, um embaixo do outro, alinhados e sem quebrar o texto.",
+    perfis: GESTORES,
+  },
+  {
+    id: "2026-12-08-02",
+    data: "2026-12-08",
+    area: "Tarefas",
+    tipo: "melhoria",
+    titulo: "Botão das tarefas no lugar que você quiser",
+    descricao:
+      "Se o botão das tarefas estiver cobrindo algo, clique nele, segure e arraste para onde preferir. O Radar guarda esse lugar para as próximas vezes, e o painel abre para o lado em que houver espaço. Para voltar ao canto de sempre, abra as tarefas e use o botão de seta ao lado do X.",
+  },
+  {
     id: "2026-12-08-01",
     data: "2026-12-08",
     area: "Conversas",

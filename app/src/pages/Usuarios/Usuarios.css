@@ -197,6 +197,21 @@
   font-size: 12px;
   font-weight: 600;
   text-transform: capitalize;
+  white-space: nowrap;
+}
+
+/* Selos de uma célula (perfil e "+ Treinador"; status e "Fora da fila"): lado a lado quando
+   cabem; senão, um embaixo do outro, alinhados. */
+.tags-celula {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+}
+
+.role-tag-extra {
+  padding: 3px 8px;
+  font-size: 11px;
 }
 
 .role-treinador {
@@ -248,6 +263,7 @@
   border-radius: 6px;
   font-size: 12px;
   font-weight: 500;
+  white-space: nowrap;
 }
 
 .status-active {

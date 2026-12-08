@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
-import { Check, ListChecks, LoaderCircle, Plus, RefreshCw, Trash2, X } from 'lucide-react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { Check, CornerDownRight, ListChecks, LoaderCircle, Plus, RefreshCw, Trash2, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useConfirmacao } from '../hooks/useConfirmacao';
+import { usePosicaoArrastavel } from '../hooks/usePosicaoArrastavel';
 import { useTarefasNovas } from '../hooks/useTarefasNovas';
 import { listarTarefasChecklist, criarTarefaChecklist, atualizarTarefaChecklist, removerTarefaChecklist } from '../services/checklist';
 import { listarUsuarios, type UsuarioDocument } from '../services/auth';
@@ -12,6 +13,8 @@ import type { PrioridadeTarefa, TarefaChecklist } from '../types';
 import './ChecklistTarefas.css';
 
 type Aba = 'pendentes' | 'concluidas';
+/** Lado do botão flutuante (mesmo valor do CSS). */
+const TAMANHO_BOTAO = 52;
 export default function ChecklistTarefas() {
   const { user, role, userName } = useAuth();
   const { confirmar, modalConfirmacao } = useConfirmacao();
@@ -36,6 +39,8 @@ export default function ChecklistTarefas() {
   const ocupadoRef = useRef(false);
   const isMaster = role === 'master';
   const dono = isMaster && blocoAtivo ? blocoAtivo : user?.uid || '';
+  // O botão pode ser arrastado para não cobrir o que está embaixo; a posição fica por usuário.
+  const arraste = usePosicaoArrastavel(user?.uid ? `radar:tarefas:posicao:${user.uid}` : null, TAMANHO_BOTAO);
 
   useEffect(() => {
     if (!user?.uid) return;
@@ -110,9 +115,18 @@ export default function ChecklistTarefas() {
   const minhasAbertas = tarefas.filter(t => t.treinadorId === user.uid && !t.excluida && !t.pausada && !t.concluida).length;
   const nivelAlerta = nivelAtencaoMaisCritico(tarefas.filter(t => t.treinadorId === user.uid && !t.excluida), agora);
   const textoNovas = `${novas.size} ${novas.size === 1 ? 'nova tarefa' : 'novas tarefas'}`;
-  return <div className="checklist-flutuante" ref={raizRef}>
+  const { ancoragem } = arraste;
+  // Inline vence a posição padrão do CSS (inclusive a da tela Conversas); o lado sem âncora fica `auto`.
+  const estiloRaiz: CSSProperties | undefined = ancoragem ? {
+    top: ancoragem.estilo.top ?? 'auto', bottom: ancoragem.estilo.bottom ?? 'auto',
+    left: ancoragem.estilo.left ?? 'auto', right: ancoragem.estilo.right ?? 'auto',
+    ['--tarefas-altura-max' as string]: `${ancoragem.alturaPainel}px`,
+    ['--tarefas-largura-max' as string]: `${ancoragem.larguraPainel}px`,
+  } : undefined;
+  const classeRaiz = `checklist-flutuante${ancoragem?.vertical === 'abaixo' ? ' checklist-flutuante--abaixo' : ''}${ancoragem?.horizontal === 'direita' ? ' checklist-flutuante--direita' : ''}${arraste.arrastando ? ' checklist-flutuante--arrastando' : ''}`;
+  return <div className={classeRaiz} style={estiloRaiz} ref={raizRef}>
     {aberto && <section id="painel-tarefas" role="dialog" aria-modal="false" aria-labelledby="titulo-tarefas" tabIndex={-1} className="tarefas-painel" ref={painelRef}>
-      <header className="tarefas-cabecalho"><div className="tarefas-titulo"><span className="tarefas-icone"><ListChecks size={20} /></span><div><h2 id="titulo-tarefas">{dono === user.uid ? 'Minhas tarefas' : 'Tarefas da equipe'}</h2><p aria-live="polite">{abertas} para fazer{automaticas ? ` · ${automaticas} automáticas` : ''}</p></div></div><button type="button" className="tarefas-botao-icone" onClick={fechar} aria-label="Fechar tarefas"><X size={18} /></button></header>
+      <header className="tarefas-cabecalho"><div className="tarefas-titulo"><span className="tarefas-icone"><ListChecks size={20} /></span><div><h2 id="titulo-tarefas">{dono === user.uid ? 'Minhas tarefas' : 'Tarefas da equipe'}</h2><p aria-live="polite">{abertas} para fazer{automaticas ? ` · ${automaticas} automáticas` : ''}</p></div></div><div className="tarefas-cabecalho-acoes">{arraste.personalizada && <button type="button" className="tarefas-botao-icone" onClick={() => { arraste.restaurar(); botaoRef.current?.focus(); }} aria-label="Voltar o botão das tarefas para o canto da tela" title="Voltar o botão para o canto"><CornerDownRight size={18} /></button>}<button type="button" className="tarefas-botao-icone" onClick={fechar} aria-label="Fechar tarefas"><X size={18} /></button></div></header>
       {isMaster && <div className="tarefas-responsavel"><label htmlFor="tarefas-treinador">Responsável</label><SelectCustomizado id="tarefas-treinador" value={dono} disabled={operacao} ariaLabel="Filtrar tarefas por responsável" opcoes={[{ value: user.uid, label: `${userName} (você)` }, ...trainers.filter(t => t.uid !== user.uid).map(t => ({ value: t.uid, label: t.nome || t.email }))]} onChange={id => { setBlocoAtivo(id); setAba('pendentes'); }} /></div>}
       <div className="tarefas-abas" aria-label="Filtrar tarefas por situação">{([['pendentes', 'A fazer', ListChecks], ['concluidas', 'Concluídas', Check]] as const).map(([chave, label, Icone]) => <button type="button" key={chave} aria-pressed={aba === chave} onClick={() => setAba(chave)}><Icone size={14} />{label}<span>{grupos[chave].length}</span></button>)}</div>
       {aba === 'concluidas' && grupos.concluidas.length > 0 && <div className="tarefas-limpar"><button type="button" disabled={operacao} onClick={() => void limparConcluidas(grupos.concluidas)}><Trash2 size={13} />Limpar concluídas</button></div>}
@@ -142,10 +156,11 @@ export default function ChecklistTarefas() {
       </footer>
     </section>}
     {modalConfirmacao}
+    <span id="tarefas-dica-arrastar" className="tarefas-sr-only">Arraste o botão, ou use Alt e as setas, para mudar o lugar dele na tela. Alt e Home voltam ao canto.</span>
     <span className="tarefas-sr-only" role="status">{novas.size > 0 ? `Você tem ${textoNovas}.` : ''}</span>
     <div className="checklist-atalho">
       {!aberto && novas.size > 0 && <button className="checklist-novas" type="button" onClick={abrirNovas} aria-label={`Ver ${textoNovas}`}><span aria-hidden="true" />{textoNovas}</button>}
-      <button ref={botaoRef} type="button" className={`checklist-flutuante-botao${novas.size > 0 && !aberto ? ' checklist-flutuante-botao--novas' : ''}${nivelAlerta ? ` checklist-flutuante-botao--alerta-${nivelAlerta}` : ''}`} onClick={() => { if (!aberto && novas.size > 0) abrirNovas(); else { setAberto(!aberto); setAgora(Date.now()); } }} aria-label={`Minhas tarefas${minhasAbertas ? `, ${minhasAbertas} pendentes` : ''}${novas.size ? `, ${textoNovas}` : ''}${nivelAlerta === 'atrasada' ? ', há tarefas vencidas' : nivelAlerta ? ', há tarefas prestes a vencer' : ''}`} aria-expanded={aberto} aria-controls="painel-tarefas"><ListChecks size={23} />{minhasAbertas > 0 && <span className="checklist-flutuante-badge">{minhasAbertas}</span>}{nivelAlerta && <span className={`checklist-flutuante-alerta checklist-flutuante-alerta--${nivelAlerta}`} aria-hidden="true" />}</button>
+      <button ref={botaoRef} type="button" {...arraste.propsArraste} aria-describedby="tarefas-dica-arrastar" title="Minhas tarefas · arraste para mudar de lugar" className={`checklist-flutuante-botao${novas.size > 0 && !aberto ? ' checklist-flutuante-botao--novas' : ''}${nivelAlerta ? ` checklist-flutuante-botao--alerta-${nivelAlerta}` : ''}`} onClick={() => { if (arraste.ignorarClique()) return; if (!aberto && novas.size > 0) abrirNovas(); else { setAberto(!aberto); setAgora(Date.now()); } }} aria-label={`Minhas tarefas${minhasAbertas ? `, ${minhasAbertas} pendentes` : ''}${novas.size ? `, ${textoNovas}` : ''}${nivelAlerta === 'atrasada' ? ', há tarefas vencidas' : nivelAlerta ? ', há tarefas prestes a vencer' : ''}`} aria-expanded={aberto} aria-controls="painel-tarefas"><ListChecks size={23} />{minhasAbertas > 0 && <span className="checklist-flutuante-badge">{minhasAbertas}</span>}{nivelAlerta && <span className={`checklist-flutuante-alerta checklist-flutuante-alerta--${nivelAlerta}`} aria-hidden="true" />}</button>
     </div>
   </div>;
 }

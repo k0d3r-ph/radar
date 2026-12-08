@@ -119,3 +119,13 @@
 /* Na tela Conversas, o canto inferior é do campo de envio e da barra de seleção: o botão sobe para não cobrir Enviar, Encaminhar e Resumir. */
 body:has(.conversas-pagina) .checklist-flutuante { bottom: 104px; }
 @media (max-width: 520px) { body:has(.conversas-pagina) .checklist-flutuante { bottom: 96px; } }
+/* Botão arrastável: a posição escolhida vem inline (top/bottom/left/right) e vale em todas as telas.
+   O painel abre para o lado com mais espaço e não passa da borda da janela. */
+.checklist-flutuante-botao { touch-action: none; cursor: grab; }
+.checklist-flutuante--arrastando .checklist-flutuante-botao { cursor: grabbing; box-shadow: 0 12px 32px rgba(0,0,0,.35); }
+.checklist-flutuante--arrastando { user-select: none; }
+.checklist-flutuante--abaixo { flex-direction: column-reverse; }
+.checklist-flutuante--direita { align-items: flex-start; }
+.checklist-flutuante--direita .checklist-atalho { flex-direction: row-reverse; }
+.checklist-flutuante[style] .tarefas-painel { max-height: min(780px, var(--tarefas-altura-max, calc(100dvh - 104px))); max-width: min(calc(100vw - 16px), var(--tarefas-largura-max, calc(100vw - 80px))); }
+.tarefas-cabecalho-acoes { display: flex; align-items: center; gap: 4px; }

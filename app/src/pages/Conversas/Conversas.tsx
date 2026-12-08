@@ -62,6 +62,7 @@ import { usePlantao } from "./usePlantao";
 import { MidiaMensagem } from "./MidiaMensagem";
 import { NovaConversaModal } from "./NovaConversaModal";
 import { PreviaAnexo } from "./PreviaAnexo";
+import { useRascunhosChat } from "./useRascunhosChat";
 import { lerComoBase64 } from "./lerArquivo";
 import { MateriaisModal } from "./MateriaisModal";
 import { MensagensAutomaticasModal } from "./MensagensAutomaticasModal";
@@ -131,7 +132,6 @@ export function Conversas() {
   const [errosMensagens, setErrosMensagens] = useState<Record<string, string>>({});
   const [carregandoAnteriores, setCarregandoAnteriores] = useState(false);
 
-  const [rascunhos, setRascunhos] = useState<Record<string, string>>({});
   const [enviando, setEnviando] = useState(false);
   const [erroEnvio, setErroEnvio] = useState("");
   /** Arquivo escolhido para enviar, preso à conversa em que foi anexado. */
@@ -143,6 +143,8 @@ export function Conversas() {
   const [vinculando, setVinculando] = useState<ConversaChat | null>(null);
 
   const { user } = useAuth();
+  // Texto digitado e ainda não enviado, por conversa: fica no navegador ao sair da tela.
+  const [rascunhos, setRascunhos] = useRascunhosChat(user?.uid ?? null);
   const uid = user?.uid ?? null;
   /** Mensagem sendo respondida (citada), presa à conversa em que a resposta começou. */
   const [resposta, setResposta] = useState<MensagemChat | null>(null);
@@ -662,6 +664,11 @@ export function Conversas() {
   }
 
   async function enviar() {
+    // Sem conexão dá para escrever (o rascunho fica guardado), mas não enviar nem editar.
+    if (!whatsappConectado) {
+      setErroEnvio("WhatsApp desconectado: a mensagem fica no campo e pode ser enviada quando a conexão voltar.");
+      return;
+    }
     if (edicaoAtual) {
       await salvarEdicao();
       return;
@@ -846,6 +853,7 @@ export function Conversas() {
         {conversasVisiveis.map((conversa) => {
           const subtitulo = subtituloConversa(conversa);
           const ativa = conversa.id === selecionadaId;
+          const rascunhoDaConversa = ativa ? "" : (rascunhos[conversa.id] ?? "").trim();
           return (
             <li key={conversa.id}>
               <button
@@ -883,6 +891,12 @@ export function Conversas() {
                   </span>
                   <span className="conversas-item-rodape">
                     <span className="conversas-item-previa">
+                      {rascunhoDaConversa ? (
+                        <>
+                          <span className="conversas-item-rascunho">Rascunho:</span> {rascunhoDaConversa.replace(/\s+/g, " ")}
+                        </>
+                      ) : (
+                      <>
                       {conversa.ultimaMensagemDeMim && <StatusEntrega ack={conversa.ultimaMensagemAck} />}
                       {conversa.ultimaMensagemDeMim ? `${autorUltimaMensagem(conversa)}: ` : ""}
                       {semFormatacaoWhatsApp(
@@ -890,6 +904,8 @@ export function Conversas() {
                           ? removerAssinaturaPrevia(conversa.ultimaMensagemPrevia)
                           : conversa.ultimaMensagemPrevia) || "",
                       ) || "Sem mensagens"}
+                      </>
+                      )}
                     </span>
                     {conversa.naoLidas > 0 && (
                       <span className="conversas-item-badge">
@@ -1409,7 +1425,7 @@ export function Conversas() {
                   aria-label="Mensagem"
                   placeholder={
                     !whatsappConectado
-                      ? "Envio indisponível: WhatsApp desconectado"
+                      ? "WhatsApp desconectado: escreva agora e envie quando a conexão voltar"
                       : edicaoAtual
                         ? "Novo texto da mensagem (Enter salva, Esc cancela)"
                         : anexoEhVoz
@@ -1421,7 +1437,7 @@ export function Conversas() {
                   value={edicaoAtual ? edicaoAtual.texto : rascunho}
                   rows={1}
                   maxLength={4096}
-                  disabled={!whatsappConectado || !conversaSelecionada}
+                  disabled={!conversaSelecionada}
                   onChange={(e) => {
                     const valor = e.target.value;
                     if (edicaoAtual) setEdicao({ ...edicaoAtual, texto: valor });
@@ -1433,7 +1449,8 @@ export function Conversas() {
                     const arquivo = e.clipboardData.files?.[0];
                     if (arquivo && !edicaoAtual) {
                       e.preventDefault();
-                      escolherAnexo(arquivo);
+                      if (whatsappConectado) escolherAnexo(arquivo);
+                      else setErroEnvio("WhatsApp desconectado: anexe o arquivo quando a conexão voltar.");
                     }
                   }}
                   onKeyDown={(e) => {

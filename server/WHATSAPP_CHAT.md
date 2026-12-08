@@ -105,6 +105,10 @@ Contatos que não são de clientes (ex.: colaboradores da Systemsat que falam pe
 - Ordem do título: contato do cadastro do cliente, nome dado pela equipe, usuário do Radar com esse telefone, nome no WhatsApp, telefone. Se a conversa for vinculada depois, vale o nome do cadastro.
 - Até 60 caracteres; vazio volta ao nome do WhatsApp.
 
+## Rascunhos
+
+O texto digitado e ainda não enviado fica guardado no navegador, por usuário e por conversa (`localStorage`, chave `radar:conversas:rascunhos:<uid>`, ver `app/src/pages/Conversas/rascunhosChat.ts`). Ele volta ao campo quando a pessoa retorna à conversa, mesmo depois de trocar de menu, recarregar a página ou fechar o navegador. Na lista, a conversa com rascunho mostra "Rascunho:" na prévia, exceto a que está aberta. O rascunho sai ao enviar a mensagem, quando o campo é esvaziado ou depois de 14 dias sem alteração. São guardados no máximo os 200 mais recentes. Anexos e áudios gravados não ficam guardados, e nada vai para o servidor, então o rascunho não aparece em outro computador. Com o WhatsApp desconectado, o campo continua liberado para escrever (o rascunho é guardado do mesmo jeito). Enviar, editar e anexar ficam bloqueados, e o Enter mostra um aviso.
+
 ## Nova conversa
 
 O botão **Nova conversa** na lista abre um formulário para digitar o número (com DDD) ou buscar um contato de cliente cadastrado, e um nome opcional para a lista. Números de 10 dígitos, ou de 11 com o 9 do celular, ganham o 55; com `+` na frente o número vale como digitado (outros países). O bot confere o número no WhatsApp (`getNumberId`): sem WhatsApp, a tela avisa e mantém o que foi digitado. Se a conversa já existe (mesmo contato com ou sem o nono dígito), abre a mesma. No modo "só clientes", só números cadastrados em clientes são aceitos.

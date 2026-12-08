@@ -1170,6 +1170,9 @@ body.light-theme .conversas-selo-equipe {
 body.light-theme .conversas-item-previa {
     color: #475569
 }
+body.light-theme .conversas-item-rascunho {
+    color: #18823e
+}
 body.light-theme .conversas-item.nao-lida .conversas-item-previa {
     color: #0f172a
 }

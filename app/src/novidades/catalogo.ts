@@ -28,6 +28,16 @@ const EQUIPE: PerfilNovidade[] = ["master", "treinador", "cs", "suporte"];
 
 export const NOVIDADES: Novidade[] = [
   {
+    id: "2026-12-08-04",
+    data: "2026-12-08",
+    area: "Conversas",
+    tipo: "melhoria",
+    titulo: "Rascunho guardado nas conversas",
+    descricao:
+      "O texto que você começa a escrever numa conversa fica guardado: dá para ir a outro menu, recarregar a página ou fechar o navegador e continuar depois de onde parou. Na lista, as conversas com texto não enviado mostram \"Rascunho:\". O rascunho some ao enviar a mensagem ou depois de 14 dias sem mexer. Arquivos anexados e áudios gravados não ficam guardados. Com o WhatsApp desconectado, o campo continua liberado para escrever; o envio volta quando a conexão voltar.",
+    perfis: GESTORES,
+  },
+  {
     id: "2026-12-08-03",
     data: "2026-12-08",
     area: "Usuários",

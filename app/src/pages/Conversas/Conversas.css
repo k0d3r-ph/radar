@@ -212,6 +212,12 @@
   white-space: nowrap;
 }
 
+/* Texto ainda não enviado (rascunho guardado no navegador). */
+.conversas-item-rascunho {
+  color: #4ade80;
+  font-weight: 600;
+}
+
 .conversas-item.nao-lida .conversas-item-previa {
   color: #e2e8f0;
   font-weight: 600;

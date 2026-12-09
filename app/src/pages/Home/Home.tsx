@@ -3268,6 +3268,7 @@ export default function Home() {
                 onChangeHidden={colunasAtivasPrefs.setHidden}
                 onRestaurarPadrao={colunasAtivasPrefs.restaurarPadrao}
                 iconOnly
+                dataTour="home-colunas"
               />
             </div>
             {role === "master" && (

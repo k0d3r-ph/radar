@@ -992,7 +992,17 @@ body.light-theme .novidades-botao-secundario {
 body.light-theme .novidades-botao-secundario:hover {
     background: #f1f5f9
 }
+body.light-theme .novidade-card-tour {
+    border: 1px solid rgba(45, 212, 191, 0.45);
+    background: rgba(45, 212, 191, 0.1);
+    color: #11806e
+}
+body.light-theme .novidade-card-tour:hover {
+    border-color: #2dd4bf;
+    background: rgba(45, 212, 191, 0.18)
+}
 body.light-theme .novidades-filtro:focus-visible,
+body.light-theme .novidade-card-tour:focus-visible,
 body.light-theme .novidades-popup button:focus-visible,
 body.light-theme .novidades-vazio button:focus-visible {
     outline: 2px solid #5eead4
@@ -1035,6 +1045,96 @@ body.light-theme .novidades-popup-corpo::-webkit-scrollbar-thumb {
 }
 body.light-theme .novidades-popup-corpo::-webkit-scrollbar-thumb:hover {
     background-color: rgba(148, 163, 184, 0.7)
+}
+body.light-theme .tour-novidades {
+    color: #0f172a
+}
+body.light-theme .tour-novidades-balao {
+    border: 1px solid rgba(45, 212, 191, 0.35);
+    background: #f8fafc;
+    box-shadow: 0 24px 60px rgba(15, 23, 42, 0.1)
+}
+body.light-theme .tour-novidades-balao--abaixo::before,
+body.light-theme .tour-novidades-balao--acima::before {
+    border: 1px solid rgba(45, 212, 191, 0.35);
+    background: #f8fafc
+}
+body.light-theme .tour-novidades-selo {
+    background: rgba(45, 212, 191, 0.14);
+    color: #11806e
+}
+body.light-theme .tour-novidades-progresso {
+    color: #475569
+}
+body.light-theme .tour-novidades-fechar {
+    background: #f1f5f9;
+    color: #334155
+}
+body.light-theme .tour-novidades-fechar:hover {
+    background: #e2e8f0
+}
+body.light-theme .tour-novidades-titulo {
+    color: #0f172a
+}
+body.light-theme .tour-novidades-comparar {
+    border: 1px solid #d5dce5
+}
+body.light-theme .tour-novidades-comparar button {
+    color: #334155
+}
+body.light-theme .tour-novidades-comparar button:hover {
+    background: #f1f5f9
+}
+body.light-theme .tour-novidades-comparar button[aria-pressed="true"] {
+    background: #0d9488;
+    color: #ffffff
+}
+body.light-theme .tour-novidades-comparar button:last-child[aria-pressed="true"] {
+    background: #b45309
+}
+body.light-theme .tour-novidades-texto p {
+    color: #334155
+}
+body.light-theme .tour-novidades-antes {
+    border-left: 3px solid #f59e0b;
+    background: rgba(245, 158, 11, 0.08)
+}
+body.light-theme .tour-novidades-texto .tour-novidades-antes-rotulo {
+    color: #ab630e
+}
+body.light-theme .tour-novidades-antes img {
+    border: 1px solid #d5dce5
+}
+body.light-theme .tour-novidades-aviso {
+    color: #475569
+}
+body.light-theme .tour-novidades-aviso--ausente {
+    border: 1px solid rgba(251, 191, 36, 0.35);
+    color: #ac630e
+}
+body.light-theme .tour-novidades-pontos li {
+    background: rgba(148, 163, 184, 0.35)
+}
+body.light-theme .tour-novidades-pontos li.feito {
+    background: rgba(45, 212, 191, 0.5)
+}
+body.light-theme .tour-novidades-pontos li.atual {
+    background: #2dd4bf
+}
+body.light-theme .tour-novidades-encerrar {
+    color: #475569
+}
+body.light-theme .tour-novidades-encerrar:hover {
+    color: #0f172a
+}
+body.light-theme .tour-novidades button:focus-visible {
+    outline: 2px solid #5eead4
+}
+body.light-theme .tour-novidades-comparacao-imagem {
+    background: #f4f6fa
+}
+body.light-theme .tour-novidades-texto .tour-novidades-antes-dica {
+    color: #ac630e
 }
 
 /* ── pages/AlterarSenha/AlterarSenha.css ── */

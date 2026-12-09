@@ -6,6 +6,11 @@
  *   É a chave do "já vi": nunca reaproveite nem altere o id de uma entrada publicada.
  * - `perfis`: quem vê a novidade (omitido = todos). Use os mesmos perfis que acessam a tela.
  * - Texto para quem usa o sistema: o que mudou e como usar, sem termos técnicos.
+ * - `tour` (opcional): passos do "Ver onde mudou". Cada passo destaca o elemento marcado na tela
+ *   com `data-tour="<alvo>"` (acrescente o atributo no componente) e pode contar como era `antes`.
+ *   Prefira alvos que sempre aparecem para os perfis da novidade, sem depender de dados.
+ *   Para mostrar a tela antiga, capture a área com `npm run tour:captura` (ver o script) e
+ *   preencha `imagemAntes`, `imagemAntesClaro` e `alvoAntes`.
  */
 
 export type TipoNovidade = "novidade" | "melhoria" | "correcao";
@@ -21,12 +26,63 @@ export interface Novidade {
   titulo: string;
   descricao: string;
   perfis?: PerfilNovidade[];
+  /** Passos do tour guiado ("Ver onde mudou"), na ordem. */
+  tour?: PassoTour[];
+}
+
+export interface PassoTour {
+  /**
+   * Tela do passo, como no menu (ex.: "/conversas" ou "/relatorios?aba=score"). Omitida, vale a do
+   * passo anterior ou, no primeiro passo, a tela onde o tour começou.
+   */
+  rota?: string;
+  /** Valor de `data-tour` do elemento a destacar. Omitido: só o balão, no centro da tela. */
+  alvo?: string;
+  titulo: string;
+  texto: string;
+  /** Como era antes da mudança, mostrado em "Antes". */
+  antes?: string;
+  /**
+   * Captura da tela antiga (tema escuro), servida de `public/`. Em "Antes" ela aparece sobre a área
+   * `alvoAntes` da tela atual, com uma barra para comparar. Gere com `npm run tour:captura`.
+   */
+  imagemAntes?: string;
+  /** A mesma captura no tema claro; sem ela, o tema claro usa `imagemAntes`. */
+  imagemAntesClaro?: string;
+  /** `data-tour` da área que a captura cobre (ex.: o cabeçalho inteiro). Omitido: o próprio `alvo`. */
+  alvoAntes?: string;
+  /** Se o alvo não aparecer (ex.: menu recolhido no celular), o passo é pulado em vez de avisar. */
+  opcional?: boolean;
 }
 
 const GESTORES: PerfilNovidade[] = ["master", "treinador"];
 const EQUIPE: PerfilNovidade[] = ["master", "treinador", "cs", "suporte"];
 
 export const NOVIDADES: Novidade[] = [
+  {
+    id: "2026-12-09-05",
+    data: "2026-12-09",
+    area: "Novidades",
+    tipo: "novidade",
+    titulo: "Tour guiado: veja onde cada mudança aconteceu",
+    descricao:
+      "As novidades com o botão \"Ver onde mudou\" agora levam você até a tela certa e destacam o ponto exato da mudança, passo a passo. Quando houver, toque em \"Antes\": em algumas novidades a tela antiga aparece por cima da atual, com uma barra para arrastar e comparar como era e como ficou. Durante o tour o restante da tela fica bloqueado, para você não clicar em nada sem querer; use as setas do teclado para avançar e voltar, e Esc ou \"Encerrar\" para sair. No fim, você volta para onde estava.",
+    tour: [
+      {
+        alvo: "menu-novidades",
+        opcional: true,
+        titulo: "Novidades sempre à mão",
+        texto: "Por aqui você abre a lista completa do que mudou no Radar, filtrando por área e por tipo.",
+      },
+      {
+        rota: "/novidades",
+        alvo: "novidades-ver-tour",
+        titulo: "Botão \"Ver onde mudou\"",
+        texto: "Aparece nas novidades que têm tour. Clique para o Radar abrir a tela e mostrar a mudança no lugar em que ela está.",
+        antes: "A novidade era só um texto: era preciso procurar sozinho em que tela e em que botão a mudança tinha acontecido.",
+      },
+    ],
+  },
   {
     id: "2026-12-09-04",
     data: "2026-12-09",
@@ -95,6 +151,14 @@ export const NOVIDADES: Novidade[] = [
     titulo: "Botão das tarefas no lugar que você quiser",
     descricao:
       "Se o botão das tarefas estiver cobrindo algo, clique nele, segure e arraste para onde preferir. O Radar guarda esse lugar para as próximas vezes, e o painel abre para o lado em que houver espaço. Para voltar ao canto de sempre, abra as tarefas e use o botão de seta ao lado do X.",
+    tour: [
+      {
+        alvo: "tarefas-botao",
+        titulo: "Arraste o botão das tarefas",
+        texto: "Clique, segure e arraste este botão para onde ele não atrapalhe. O Radar guarda o lugar escolhido e o painel abre para o lado em que houver espaço.",
+        antes: "O botão ficava sempre fixo no canto inferior direito e podia cobrir botões ou informações que estavam atrás dele.",
+      },
+    ],
   },
   {
     id: "2026-12-08-01",
@@ -125,6 +189,24 @@ export const NOVIDADES: Novidade[] = [
     descricao:
       "O botão Automáticas, em Conversas, cadastra respostas que saem sozinhas quando o cliente escreve: fora do expediente ou em datas específicas. Cada contato recebe a mesma mensagem no máximo uma vez a cada 12 horas (dá para mudar), e nada é enviado se alguém da equipe respondeu nos últimos 30 minutos.",
     perfis: GESTORES,
+    tour: [
+      {
+        rota: "/conversas",
+        alvo: "menu-conversas",
+        opcional: true,
+        titulo: "Abra as Conversas",
+        texto: "As mensagens automáticas ficam na tela de Conversas.",
+      },
+      {
+        alvo: "conversas-automaticas",
+        titulo: "Botão Automáticas",
+        texto: "Aqui você cadastra respostas que saem sozinhas quando o cliente escreve fora do expediente ou em datas específicas.",
+        antes: "Não havia resposta automática: quem escrevia fora do expediente ficava sem retorno até alguém da equipe ver a mensagem.",
+        alvoAntes: "conversas-cabecalho",
+        imagemAntes: "/novidades/2026-12-07-05-antes.png",
+        imagemAntesClaro: "/novidades/2026-12-07-05-antes-claro.png",
+      },
+    ],
   },
   {
     id: "2026-12-07-04",
@@ -135,6 +217,15 @@ export const NOVIDADES: Novidade[] = [
     descricao:
       "Na mensagem de fora do expediente, marque \"Feriados contam como dia sem atendimento\" para ela sair o dia todo nos feriados. Os feriados nacionais já vêm no calendário, inclusive Carnaval e Corpus Christi. Em Automáticas > Feriados, dá para incluir feriados próprios (estaduais, municipais, recessos), mudar a data de um nacional ou excluí-lo e restaurá-lo depois.",
     perfis: GESTORES,
+    tour: [
+      {
+        rota: "/conversas",
+        alvo: "conversas-automaticas",
+        titulo: "Feriados ficam em Automáticas",
+        texto: "Abra Automáticas e use a parte de Feriados para conferir os nacionais e incluir feriados próprios, como estaduais, municipais e recessos.",
+        antes: "Os feriados não eram considerados: a mensagem de fora do expediente seguia só os dias da semana e os horários.",
+      },
+    ],
   },
   {
     id: "2026-12-07-03",
@@ -184,6 +275,20 @@ export const NOVIDADES: Novidade[] = [
     titulo: "Novidades do Radar",
     descricao:
       "Ao entrar, este aviso mostra o que mudou desde o seu último acesso. O histórico completo fica em Novidades, no menu lateral, com filtros por área e tipo.",
+    tour: [
+      {
+        alvo: "menu-novidades",
+        opcional: true,
+        titulo: "Novidades no menu",
+        texto: "O histórico completo do que mudou no Radar fica aqui, no menu lateral.",
+      },
+      {
+        rota: "/novidades",
+        alvo: "novidades-filtros",
+        titulo: "Filtre por área e tipo",
+        texto: "Use os filtros para ver só o que mudou numa área, como Conversas ou Histórico, ou só as novidades, melhorias ou correções.",
+      },
+    ],
   },
   {
     id: "2026-12-04-06",
@@ -233,6 +338,15 @@ export const NOVIDADES: Novidade[] = [
     titulo: "Filtro \"Sem vínculo\" sem a equipe Systemsat",
     descricao: "O filtro \"Sem vínculo\" mostrava usuários do Radar. Agora lista só contatos que ainda não têm cliente vinculado.",
     perfis: GESTORES,
+    tour: [
+      {
+        rota: "/conversas",
+        alvo: "conversas-filtro-sem-vinculo",
+        titulo: "Filtro \"Sem vínculo\"",
+        texto: "Mostra só os contatos que ainda não têm cliente vinculado, para você vincular ou dar nome a eles.",
+        antes: "O filtro também mostrava usuários do Radar, misturando a equipe Systemsat com os contatos de clientes.",
+      },
+    ],
   },
   {
     id: "2026-12-03-02",
@@ -263,6 +377,18 @@ export const NOVIDADES: Novidade[] = [
     descricao:
       "Em Plantão, escolha quem recebe o aviso de mensagem nova. Quem está de plantão vê um pop-up com som em qualquer tela do Radar. Também dá para excluir uma conversa só do Radar e dar nome a contatos sem cliente vinculado.",
     perfis: GESTORES,
+    tour: [
+      {
+        rota: "/conversas",
+        alvo: "conversas-plantao",
+        titulo: "Plantão",
+        texto: "Escolha aqui quem recebe o aviso de mensagem nova. Quem está de plantão vê um pop-up com som em qualquer tela do Radar.",
+        antes: "Não havia Plantão: ninguém era escolhido para receber o aviso de mensagem nova.",
+        alvoAntes: "conversas-cabecalho",
+        imagemAntes: "/novidades/2026-12-02-04-antes.png",
+        imagemAntesClaro: "/novidades/2026-12-02-04-antes-claro.png",
+      },
+    ],
   },
   {
     id: "2026-12-02-03",
@@ -273,6 +399,18 @@ export const NOVIDADES: Novidade[] = [
     descricao:
       "Reaja às mensagens como no WhatsApp e use o seletor de emojis com busca em português. O botão Nova conversa inicia um atendimento pelo número ou pelo contato de um cliente. A foto do contato aparece na lista.",
     perfis: GESTORES,
+    tour: [
+      {
+        rota: "/conversas",
+        alvo: "conversas-nova-conversa",
+        titulo: "Nova conversa",
+        texto: "Inicie um atendimento pelo número de telefone ou pelo contato de um cliente.",
+        antes: "Não havia como iniciar uma conversa pelo Radar: o cabeçalho tinha só o botão de atualizar.",
+        alvoAntes: "conversas-cabecalho",
+        imagemAntes: "/novidades/2026-12-02-03-antes.png",
+        imagemAntesClaro: "/novidades/2026-12-02-03-antes-claro.png",
+      },
+    ],
   },
   {
     id: "2026-12-02-02",
@@ -292,6 +430,15 @@ export const NOVIDADES: Novidade[] = [
     titulo: "PDF da aplicação só com clientes em implantação",
     descricao: "A escolha de clientes do PDF da aplicação dos temas deixou de listar clientes Ongoing e cancelados.",
     perfis: EQUIPE,
+    tour: [
+      {
+        rota: "/esteira",
+        alvo: "esteira-pdf-aplicacao",
+        titulo: "Só clientes em implantação",
+        texto: "Ao abrir o PDF da aplicação, a lista de clientes mostra apenas quem está em implantação.",
+        antes: "A lista também trazia clientes Ongoing e cancelados.",
+      },
+    ],
   },
   {
     id: "2026-12-01-02",
@@ -311,6 +458,14 @@ export const NOVIDADES: Novidade[] = [
     titulo: "Coluna ID Central",
     descricao: "As esteiras da Home ganharam a coluna ID Central. Ela vem oculta: ative em Colunas. Ela também sai na exportação para Excel.",
     perfis: EQUIPE,
+    tour: [
+      {
+        rota: "/home",
+        alvo: "home-colunas",
+        titulo: "Ative a coluna ID Central",
+        texto: "A coluna vem oculta. Clique em Colunas e marque ID Central; ela também sai na exportação para Excel.",
+      },
+    ],
   },
   {
     id: "2026-11-30-03",
@@ -331,6 +486,18 @@ export const NOVIDADES: Novidade[] = [
     descricao:
       "Gere um PDF da aplicação dos temas para um ou vários clientes, com o resumo, a tabela D-0 a D-30 e o gráfico. Com vários clientes, o PDF traz também um quadro comparativo.",
     perfis: EQUIPE,
+    tour: [
+      {
+        rota: "/esteira",
+        alvo: "esteira-pdf-aplicacao",
+        titulo: "PDF da aplicação",
+        texto: "Escolha um ou vários clientes para gerar o PDF com o resumo, a tabela D-0 a D-30 e o gráfico. Com vários clientes, vem também um quadro comparativo.",
+        antes: "Na Esteira, só dava para salvar a empresa e baixar a imagem; o PDF da aplicação dos temas não existia.",
+        alvoAntes: "esteira-download",
+        imagemAntes: "/novidades/2026-11-30-02-antes.png",
+        imagemAntesClaro: "/novidades/2026-11-30-02-antes-claro.png",
+      },
+    ],
   },
   {
     id: "2026-11-30-01",
@@ -350,6 +517,20 @@ export const NOVIDADES: Novidade[] = [
     descricao:
       "A tela Conversas mostra as conversas do número do WhatsApp conectado, ligadas ao cliente pelo telefone do cadastro. Dá para ler e responder pelo Radar, em tempo real.",
     perfis: GESTORES,
+    tour: [
+      {
+        rota: "/conversas",
+        alvo: "menu-conversas",
+        opcional: true,
+        titulo: "Conversas no menu",
+        texto: "As conversas do WhatsApp conectado ficam nesta tela.",
+      },
+      {
+        alvo: "conversas-lista",
+        titulo: "Lista de conversas",
+        texto: "Cada conversa aparece ligada ao cliente pelo telefone do cadastro. Abra uma para ler e responder pelo Radar, em tempo real.",
+      },
+    ],
   },
   {
     id: "2026-11-27-01",

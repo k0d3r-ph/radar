@@ -121,10 +121,12 @@ function converterRegra(rule) {
 }
 
 /**
- * Elementos que precisam ficar iguais nos dois temas: prévia exportada como imagem na Esteira
- * e a imagem ampliada do chat (fundo escuro, como todo visualizador de fotos).
+ * Elementos que precisam ficar iguais nos dois temas: prévia exportada como imagem na Esteira,
+ * a imagem ampliada do chat (fundo escuro, como todo visualizador de fotos) e o véu do tour das
+ * novidades (a sombra que escurece a tela em volta do destaque não pode virar sombra clarinha)
+ * e a barra de comparação "Antes/Agora", que fica sobre a captura.
  */
-const SELETOR_SEM_TEMA = /\.preview(?![\w-])|\.conversas-visualizador/;
+const SELETOR_SEM_TEMA = /\.preview(?![\w-])|\.conversas-visualizador|\.tour-novidades-veu|\.tour-novidades-comparacao-(divisor|alca|rotulo)/;
 
 function prefixarSeletor(sel) {
   const s = sel.trim();

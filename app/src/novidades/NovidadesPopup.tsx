@@ -4,16 +4,18 @@ import { Sparkles, X } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { NOVIDADES } from "./catalogo";
 import { ListaNovidades } from "./NovidadeCard";
+import { useTourNovidades } from "./contextoTour";
 import { idMaisRecente, novidadesDoPerfil, novidadesNaoVistas } from "./regras";
 
 /**
  * Aviso ao entrar com o que mudou desde o último acesso (só o que o perfil enxerga).
- * Fechar de qualquer jeito (Entendi, Ver todas, X ou Esc) marca tudo como visto.
+ * Fechar de qualquer jeito (Entendi, Ver todas, Ver onde mudou, X ou Esc) marca tudo como visto.
  */
 export function NovidadesPopup() {
   const { role, novidadesVistasAte, marcarNovidadesVistas } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
+  const tour = useTourNovidades();
   // Calculado uma vez por marca: a lista não muda enquanto o aviso está aberto.
   const pendentes = useMemo(
     () => (novidadesVistasAte === undefined || !role ? [] : novidadesNaoVistas(novidadesDoPerfil(NOVIDADES, role), novidadesVistasAte, new Date())),
@@ -29,11 +31,20 @@ export function NovidadesPopup() {
     if (avancarSemAviso && ultima) void marcarNovidadesVistas(ultima);
   }, [avancarSemAviso, ultima, marcarNovidadesVistas]);
 
-  if (pendentes.length === 0 || naTelaDeNovidades || !ultima) return null;
+  // Durante o tour o aviso espera: ele é modal e disputaria a tela com o destaque.
+  if (pendentes.length === 0 || naTelaDeNovidades || !ultima || tour.ativo) return null;
   return (
     <DialogoNovidades
       total={pendentes.length}
-      conteudo={<ListaNovidades novidades={pendentes} />}
+      conteudo={
+        <ListaNovidades
+          novidades={pendentes}
+          onVerTour={(novidade) => {
+            void marcarNovidadesVistas(ultima);
+            tour.iniciar(novidade);
+          }}
+        />
+      }
       onEntendi={() => void marcarNovidadesVistas(ultima)}
       onVerTodas={() => {
         void marcarNovidadesVistas(ultima);

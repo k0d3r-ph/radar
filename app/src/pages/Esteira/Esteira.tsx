@@ -710,7 +710,7 @@ function Esteira() {
           </div>
         )}
 
-        <div className="download-row">
+        <div className="download-row" data-tour="esteira-download">
           {isTreinador && (
             <button
               className="btn-primary"
@@ -1010,6 +1010,7 @@ function Esteira() {
             className="btn-secondary"
             onClick={() => setPdfAberto(true)}
             title="Escolha um ou mais clientes para o PDF da aplicação dos temas"
+            data-tour="esteira-pdf-aplicacao"
           >
             PDF da aplicação
           </button>

@@ -3,6 +3,7 @@ import { Sparkles } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { NOVIDADES, type TipoNovidade } from "../../novidades/catalogo";
 import { ListaNovidades } from "../../novidades/NovidadeCard";
+import { useTourNovidades } from "../../novidades/contextoTour";
 import { ROTULO_TIPO_NOVIDADE, novidadesDoPerfil } from "../../novidades/regras";
 
 const TIPOS = Object.keys(ROTULO_TIPO_NOVIDADE) as TipoNovidade[];
@@ -10,6 +11,7 @@ const TIPOS = Object.keys(ROTULO_TIPO_NOVIDADE) as TipoNovidade[];
 /** Histórico de atualizações do Radar, filtrável por área e tipo. */
 export default function Novidades() {
   const { role } = useAuth();
+  const { iniciar } = useTourNovidades();
   const [area, setArea] = useState<string | null>(null);
   const [tipo, setTipo] = useState<TipoNovidade | null>(null);
 
@@ -23,10 +25,10 @@ export default function Novidades() {
         <h1 className="novidades-pagina-titulo">
           <Sparkles size={26} aria-hidden="true" /> Novidades
         </h1>
-        <p className="novidades-pagina-subtitulo">O que mudou no Radar a cada publicação, das mais recentes para as mais antigas.</p>
+        <p className="novidades-pagina-subtitulo">O que mudou no Radar a cada publicação, das mais recentes para as mais antigas. Use "Ver onde mudou" para o Radar mostrar a mudança na própria tela.</p>
       </header>
 
-      <div className="novidades-filtros" role="group" aria-label="Filtrar por área">
+      <div className="novidades-filtros" role="group" aria-label="Filtrar por área" data-tour="novidades-filtros">
         <button type="button" className="novidades-filtro" aria-pressed={area === null} onClick={() => setArea(null)}>
           Todas as áreas
         </button>
@@ -65,7 +67,7 @@ export default function Novidades() {
           </button>
         </div>
       ) : (
-        <ListaNovidades novidades={visiveis} />
+        <ListaNovidades novidades={visiveis} onVerTour={iniciar} />
       )}
     </div>
   );

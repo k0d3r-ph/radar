@@ -38,6 +38,7 @@ import { Conversas } from "./pages/Conversas/Conversas";
 import { TiposOcorrencia } from "./pages/TiposOcorrencia/TiposOcorrencia";
 import Novidades from "./pages/Novidades/Novidades";
 import { NovidadesPopup } from "./novidades/NovidadesPopup";
+import { TourNovidadesProvider } from "./novidades/TourNovidades";
 import ChecklistTarefas from "./components/ChecklistTarefas";
 import { NotificacoesWhatsApp } from "./components/NotificacoesWhatsApp";
 import { useVerificaVersao } from "./utils/useVerificaVersao";
@@ -307,6 +308,7 @@ function AppRoutes() {
                 onClick={fecharMenu}
                 aria-label="Conversas"
                 title="Conversas"
+                data-tour="menu-conversas"
               >
                 <MessagesSquare className="nav-link-icon" size={18} aria-hidden="true" />
                 <span className="nav-link-label">Conversas</span>
@@ -390,6 +392,7 @@ function AppRoutes() {
             onClick={fecharMenu}
             aria-label="Novidades"
             title="Novidades"
+            data-tour="menu-novidades"
           >
             <Sparkles className="nav-link-icon" size={18} aria-hidden="true" />
             <span className="nav-link-label">Novidades</span>
@@ -513,10 +516,12 @@ function App() {
 
   return (
     <AuthProvider>
-      <Routes>
-        <Route path="/csat/:token" element={<Csat />} />
-        <Route path="*" element={<AppRoutes />} />
-      </Routes>
+      <TourNovidadesProvider>
+        <Routes>
+          <Route path="/csat/:token" element={<Csat />} />
+          <Route path="*" element={<AppRoutes />} />
+        </Routes>
+      </TourNovidadesProvider>
     </AuthProvider>
   );
 }

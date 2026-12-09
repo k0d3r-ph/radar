@@ -28,6 +28,8 @@ interface ColumnSelectorProps {
   ariaLabel?: string;
   /** Quando true, o botão mostra apenas o ícone (estilo SSX), sem texto. */
   iconOnly?: boolean;
+  /** Marca o botão como alvo do tour das novidades (`data-tour`). */
+  dataTour?: string;
 }
 
 const LARGURA_PAINEL = 280;
@@ -46,6 +48,7 @@ export function ColumnSelector({
   painelDica = "Inclua ou oculte colunas de qualquer esteira. Arraste para reordenar.",
   ariaLabel = "Escolher colunas desta esteira",
   iconOnly = false,
+  dataTour,
 }: ColumnSelectorProps) {
   const [aberto, setAberto] = useState(false);
   const [arrastandoIndex, setArrastandoIndex] = useState<number | null>(null);
@@ -143,6 +146,7 @@ export function ColumnSelector({
         title={triggerTitulo}
         aria-label={iconOnly ? triggerTitulo : undefined}
         aria-expanded={aberto}
+        data-tour={dataTour}
         aria-controls={aberto ? painelId : undefined}
       >
         {iconOnly ? <Columns3 size={16} aria-hidden="true" /> : label}

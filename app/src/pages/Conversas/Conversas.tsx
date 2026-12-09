@@ -1067,12 +1067,13 @@ export function Conversas() {
 
   return (
     <div className={`conversas-pagina${selecionadaId ? " com-conversa" : ""}`}>
-      <aside className="conversas-painel-lista" aria-label="Lista de conversas">
-        <div className="conversas-cabecalho">
+      <aside className="conversas-painel-lista" aria-label="Lista de conversas" data-tour="conversas-lista">
+        <div className="conversas-cabecalho" data-tour="conversas-cabecalho">
           <h1 className="conversas-titulo">Conversas</h1>
           <button
             type="button"
             className="conversas-botao-secundario conversas-botao-nova"
+            data-tour="conversas-nova-conversa"
             onClick={() => setNovaConversa(true)}
             title="Iniciar conversa com um número"
           >
@@ -1084,6 +1085,7 @@ export function Conversas() {
             onClick={() => setPlantaoAberto((aberto) => !aberto)}
             aria-expanded={plantaoAberto}
             aria-controls="conversas-plantao"
+            data-tour="conversas-plantao"
             title={euDePlantao ? "Você está de plantão: recebe aviso de mensagem nova" : "Escolher quem recebe aviso de mensagem nova"}
           >
             <BellRing size={15} aria-hidden="true" /> <span className="conversas-rotulo-compacto">Plantão</span>
@@ -1092,6 +1094,7 @@ export function Conversas() {
           <button
             type="button"
             className="conversas-botao-secundario conversas-botao-automaticas"
+            data-tour="conversas-automaticas"
             onClick={() => setAutomaticasAbertas(true)}
             aria-haspopup="dialog"
             title="Respostas automáticas: fora do expediente, feriados e outras datas"
@@ -1151,6 +1154,7 @@ export function Conversas() {
               type="button"
               className={`conversas-filtro${filtro === valor ? " ativo" : ""}`}
               aria-pressed={filtro === valor}
+              data-tour={valor === "semVinculo" ? "conversas-filtro-sem-vinculo" : undefined}
               onClick={() => setFiltro(valor)}
             >
               {rotulo}

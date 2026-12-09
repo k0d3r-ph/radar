@@ -170,6 +170,14 @@
   cursor: pointer;
 }
 
+.novidades-botao-primario,
+.novidades-botao-secundario {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
 .novidades-botao-primario {
   border: 1px solid #0d9488;
   background: #0d9488;
@@ -191,7 +199,29 @@
   background: rgba(255, 255, 255, 0.06);
 }
 
+.novidade-card-tour {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 12px 0 0;
+  padding: 6px 12px;
+  border: 1px solid rgba(45, 212, 191, 0.45);
+  border-radius: 999px;
+  background: rgba(45, 212, 191, 0.1);
+  color: #5eead4;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.novidade-card-tour:hover {
+  border-color: #2dd4bf;
+  background: rgba(45, 212, 191, 0.18);
+}
+
 .novidades-filtro:focus-visible,
+.novidade-card-tour:focus-visible,
 .novidades-popup button:focus-visible,
 .novidades-vazio button:focus-visible {
   outline: 2px solid #5eead4;
@@ -341,5 +371,422 @@
 
   .novidades-filtro {
     flex-shrink: 0;
+  }
+}
+
+/* ── Tour guiado ("Ver onde mudou") ──
+   Diálogo modal em tela cheia: o resto da página fica inerte. O véu é a sombra gigante de uma
+   caixa posicionada sobre o alvo, o que deixa o "furo" iluminado e anima entre os passos. */
+
+.tour-novidades {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: #e2e8f0;
+  overflow: hidden;
+  cursor: default;
+}
+
+.tour-novidades::backdrop {
+  background: transparent;
+}
+
+.tour-novidades-veu {
+  position: absolute;
+  border-radius: 12px;
+  box-shadow: 0 0 0 200vmax rgba(2, 6, 23, 0.72);
+  pointer-events: none;
+  transition: top 0.35s ease, left 0.35s ease, width 0.35s ease, height 0.35s ease;
+}
+
+.tour-novidades-veu--destacado {
+  outline: 2px solid #2dd4bf;
+  outline-offset: 0;
+  animation: tour-novidades-pulso 1.8s ease-out infinite;
+}
+
+@keyframes tour-novidades-pulso {
+  0% {
+    box-shadow: 0 0 0 200vmax rgba(2, 6, 23, 0.72), 0 0 0 0 rgba(45, 212, 191, 0.55);
+  }
+  70%,
+  100% {
+    box-shadow: 0 0 0 200vmax rgba(2, 6, 23, 0.72), 0 0 0 12px rgba(45, 212, 191, 0);
+  }
+}
+
+.tour-novidades-balao {
+  position: absolute;
+  width: min(380px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  box-sizing: border-box;
+  padding: 16px 16px 14px;
+  border: 1px solid rgba(45, 212, 191, 0.35);
+  border-radius: 16px;
+  background: #0f172a;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+  transition: top 0.35s ease, left 0.35s ease;
+}
+
+/* Seta apontando para o destaque. */
+.tour-novidades-balao--abaixo::before,
+.tour-novidades-balao--acima::before {
+  content: "";
+  position: absolute;
+  left: calc(50% - 7px);
+  width: 12px;
+  height: 12px;
+  border: 1px solid rgba(45, 212, 191, 0.35);
+  background: #0f172a;
+  transform: rotate(45deg);
+}
+
+.tour-novidades-balao--abaixo::before {
+  top: -7px;
+  border-right: none;
+  border-bottom: none;
+}
+
+.tour-novidades-balao--acima::before {
+  bottom: -7px;
+  border-top: none;
+  border-left: none;
+}
+
+.tour-novidades-cabecalho {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.tour-novidades-selo {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(45, 212, 191, 0.14);
+  color: #5eead4;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tour-novidades-progresso {
+  margin-left: auto;
+  color: #94a3b8;
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.tour-novidades-fechar {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #cbd5e1;
+  cursor: pointer;
+}
+
+.tour-novidades-fechar:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.tour-novidades-titulo {
+  margin: 0 0 10px;
+  color: #f1f5f9;
+  font-size: 1.05rem;
+  line-height: 1.35;
+}
+
+.tour-novidades-comparar {
+  display: inline-flex;
+  gap: 2px;
+  margin-bottom: 10px;
+  padding: 3px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 999px;
+}
+
+.tour-novidades-comparar button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0;
+  padding: 4px 12px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: #cbd5e1;
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.tour-novidades-comparar button:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.tour-novidades-comparar button[aria-pressed="true"] {
+  background: #0d9488;
+  color: #ffffff;
+}
+
+.tour-novidades-comparar button:last-child[aria-pressed="true"] {
+  background: #b45309;
+}
+
+.tour-novidades-texto p {
+  margin: 0;
+  color: #cbd5e1;
+  font-size: 0.9rem;
+  line-height: 1.55;
+}
+
+.tour-novidades-antes {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-left: 3px solid #f59e0b;
+  border-radius: 8px;
+  background: rgba(245, 158, 11, 0.08);
+}
+
+.tour-novidades-texto .tour-novidades-antes-rotulo {
+  color: #fbbf24;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.tour-novidades-antes img {
+  display: block;
+  max-width: 100%;
+  max-height: 220px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+  object-fit: contain;
+  filter: grayscale(0.35);
+}
+
+.tour-novidades-aviso {
+  margin: 10px 0 0;
+  color: #94a3b8;
+  font-size: 0.8rem;
+}
+
+.tour-novidades-aviso--ausente {
+  padding: 8px 10px;
+  border: 1px solid rgba(251, 191, 36, 0.35);
+  border-radius: 8px;
+  color: #fcd34d;
+}
+
+.tour-novidades-pontos {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tour-novidades-pontos li {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.35);
+  transition: width 0.25s ease, background-color 0.25s ease;
+}
+
+.tour-novidades-pontos li.feito {
+  background: rgba(45, 212, 191, 0.5);
+}
+
+.tour-novidades-pontos li.atual {
+  width: 20px;
+  background: #2dd4bf;
+}
+
+.tour-novidades-acoes {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.tour-novidades-acoes .novidades-botao-primario,
+.tour-novidades-acoes .novidades-botao-secundario {
+  min-height: 38px;
+  padding: 6px 14px;
+  font-size: 0.78rem;
+}
+
+.tour-novidades-encerrar {
+  margin: 0 auto 0 0;
+  padding: 6px 4px;
+  border: none;
+  background: transparent;
+  color: #94a3b8;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.tour-novidades-encerrar:hover {
+  color: #e2e8f0;
+}
+
+.tour-novidades button:focus-visible {
+  outline: 2px solid #5eead4;
+  outline-offset: 2px;
+}
+
+/* Comparação sobre a tela: a captura antiga cobre a área até a barra; à direita, a tela de hoje. */
+.tour-novidades-comparacao {
+  position: absolute;
+  transition: top 0.35s ease, left 0.35s ease, width 0.35s ease, height 0.35s ease;
+}
+
+.tour-novidades-comparacao-recorte {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 12px;
+}
+
+/* A captura cabe inteira (a área de hoje pode ter outro tamanho), sobre o fundo da página. */
+.tour-novidades-comparacao-imagem {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  background: #0b0f19;
+  object-fit: contain;
+  object-position: left center;
+  pointer-events: none;
+  user-select: none;
+}
+
+.tour-novidades-comparacao-divisor {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: #fbbf24;
+  box-shadow: 0 0 0 1px rgba(2, 6, 23, 0.45);
+  pointer-events: none;
+}
+
+.tour-novidades-comparacao-alca {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  width: 30px;
+  height: 30px;
+  border: 2px solid #ffffff;
+  border-radius: 999px;
+  background: #b45309;
+  color: #ffffff;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+  transform: translate(-50%, -50%);
+}
+
+/* Rótulos fora da área, para não cobrir o conteúdo comparado. */
+.tour-novidades-comparacao-rotulo {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  padding: 2px 8px;
+  border-radius: 999px;
+  color: #ffffff;
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+
+.tour-novidades-comparacao--rotulos-abaixo .tour-novidades-comparacao-rotulo {
+  top: calc(100% + 6px);
+  bottom: auto;
+}
+
+.tour-novidades-comparacao-rotulo--antes {
+  transform: translateX(calc(-100% - 4px));
+  background: #b45309;
+}
+
+.tour-novidades-comparacao-rotulo--agora {
+  transform: translateX(4px);
+  background: #0d9488;
+}
+
+/* O controle real é um range invisível sobre a área: arrastar em qualquer ponto move a barra. */
+.tour-novidades-comparacao-controle {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: ew-resize;
+}
+
+.tour-novidades-comparacao:has(.tour-novidades-comparacao-controle:focus-visible) .tour-novidades-comparacao-alca {
+  outline: 3px solid #5eead4;
+  outline-offset: 2px;
+}
+
+.tour-novidades-texto .tour-novidades-antes-dica {
+  color: #fcd34d;
+  font-size: 0.8rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tour-novidades-comparacao,
+  .tour-novidades-veu,
+  .tour-novidades-balao,
+  .tour-novidades-pontos li {
+    transition: none;
+  }
+
+  .tour-novidades-veu--destacado {
+    animation: none;
   }
 }

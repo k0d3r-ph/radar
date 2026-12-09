@@ -83,6 +83,15 @@ test('índice liga o telefone ao contato do cliente, priorizando contatos com no
   assert.deepEqual(indice.vinculos(null), []);
 });
 
+test('vínculo de cliente em Ongoing vem marcado; os demais não levam o campo', () => {
+  const indice = new IndiceTelefonesClientes([
+    { id: 'e1', nomeEmpresa: 'Gama', isOngoing: true, contatos: [{ nome: 'João', telefone: '86981020204' }] },
+    { id: 'e2', nomeEmpresa: 'Delta', isOngoing: false, contatos: [{ nome: 'Ana', telefone: '1133334444' }] },
+  ]);
+  assert.deepEqual(indice.vinculos('5586981020204'), [{ empresaId: 'e1', nomeEmpresa: 'Gama', contatoNome: 'João', ongoing: true }]);
+  assert.deepEqual(indice.vinculos('551133334444'), [{ empresaId: 'e2', nomeEmpresa: 'Delta', contatoNome: 'Ana' }]);
+});
+
 test('texto vazio ou longo demais é recusado antes de chegar ao WhatsApp', () => {
   assert.throws(() => validarTextoEnvio('   '), /Digite a mensagem/);
   assert.throws(() => validarTextoEnvio(undefined), /Digite a mensagem/);

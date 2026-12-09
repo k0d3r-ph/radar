@@ -196,6 +196,8 @@ export interface VinculoClienteChat {
   empresaId: string;
   nomeEmpresa: string;
   contatoNome: string | null;
+  /** Cliente em Ongoing, para a tela de Conversas identificar. Ausente quando não é. */
+  ongoing?: boolean;
 }
 
 /** Usuário do Radar dono do telefone da conversa (ex.: colaborador no número do Treinamento). */
@@ -286,6 +288,7 @@ export function chaveTelefone(bruto: string | null | undefined): string | null {
 interface EmpresaComTelefones {
   id: string;
   nomeEmpresa?: string;
+  isOngoing?: boolean;
   telefone?: string;
   contatos?: { nome?: string; telefone?: string; telefones?: string[] }[];
 }
@@ -316,12 +319,13 @@ export class IndiceTelefonesClientes {
     }
     for (const empresa of empresas) {
       const nomeEmpresa = (empresa.nomeEmpresa || '').trim() || 'Cliente sem nome';
+      const ongoing = empresa.isOngoing === true ? { ongoing: true } : {};
       const adicionar = (telefone: string | undefined, contatoNome: string | null) => {
         const chave = chaveTelefone(telefone);
         if (!chave) return;
         const lista = this.mapa.get(chave) ?? [];
         if (lista.some((v) => v.empresaId === empresa.id && v.contatoNome === contatoNome)) return;
-        lista.push({ empresaId: empresa.id, nomeEmpresa, contatoNome });
+        lista.push({ empresaId: empresa.id, nomeEmpresa, contatoNome, ...ongoing });
         this.mapa.set(chave, lista);
       };
       for (const contato of empresa.contatos ?? []) {

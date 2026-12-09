@@ -79,6 +79,15 @@ export function identificarConteudoAvaliacao(empresa: { temaText?: string }, oco
   const secoes: Secao[] = ['Temas iniciais', ...avancados, ...niveisManutencao];
   return { secoes, manutencaoIndefinida };
 }
+/**
+ * Seções que o formulário cobre de fato, na ordem de {@link SECOES}. O treinador pode trocar ou
+ * acrescentar perguntas de qualquer seção (ex.: o cliente trocou Gestão de Multas por
+ * Videotelemetria); sem perguntas, mantém as seções definidas na montagem.
+ */
+export function secoesDasQuestoes(questoes: Pick<QuestaoValidacao, 'secao'>[], padrao: Secao[]): Secao[] {
+  const presentes = new Set(questoes.map(q => q.secao));
+  return presentes.size ? SECOES.filter(s => presentes.has(s)) : padrao;
+}
 export function montarQuestoes(banco: PerguntaConhecimento[], secoes: Secao[], anteriores: TentativaValidacao[] = [], aleatorio = Math.random) {
   const corretas = new Set(anteriores.flatMap(t => t.questoes.filter(q => q.resposta === 'correto').map(q => q.id)));
   const textosCorretos = new Set(anteriores.flatMap(t => t.questoes.filter(q => q.resposta === 'correto').map(q => normalizarConhecimento(q.texto))));

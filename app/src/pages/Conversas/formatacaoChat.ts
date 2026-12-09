@@ -130,10 +130,11 @@ export function ehSemVinculoDeCliente(conversa: ConversaChat): boolean {
 
 /**
  * Linha secundária: empresa vinculada (com "+N" se o telefone estiver em mais de um cliente)
- * ou "Systemsat" quando o telefone é de um usuário do Radar.
+ * ou "Systemsat" quando o telefone é de um usuário do Radar. Cliente em Ongoing leva
+ * "(Ongoing)" ao lado do nome.
  */
 export function subtituloConversa(conversa: ConversaChat): string | null {
-  const empresas = Array.from(new Set(conversa.vinculos.map((v) => v.nomeEmpresa)));
+  const empresas = Array.from(new Set(conversa.vinculos.map((v) => (v.ongoing ? `${v.nomeEmpresa} (Ongoing)` : v.nomeEmpresa))));
   if (empresas.length === 0) return conversa.usuarioRadar ? NOME_EQUIPE : null;
   return empresas.length === 1 ? empresas[0] : `${empresas[0]} +${empresas.length - 1}`;
 }

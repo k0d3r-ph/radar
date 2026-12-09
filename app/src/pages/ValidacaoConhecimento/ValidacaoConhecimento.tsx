@@ -15,7 +15,7 @@ import { linkCsat, requisicaoCsat } from '../../services/csat';
 import type { ReservaCsat } from '../../services/csat';
 import { copiarTexto } from '../../utils/clipboard';
 import { analisarDesempenhoConhecimento, assumirTentativaConhecimento, cancelarTentativaConhecimento, concluirTentativaConhecimento, iniciarTentativaConhecimento, listarPerguntasConhecimento, listarTentativasConhecimento, salvarTentativaConhecimento } from '../../services/validacaoConhecimento';
-import { calcularResultadoValidacao, identificarConteudoAvaliacao, isSolicitanteTreinamento, normalizarConhecimento, SOLICITANTES_TREINAMENTO } from '../../../../server/src/domain/validacaoConhecimento';
+import { calcularResultadoValidacao, identificarConteudoAvaliacao, isSolicitanteTreinamento, normalizarConhecimento, secoesDasQuestoes, SOLICITANTES_TREINAMENTO } from '../../../../server/src/domain/validacaoConhecimento';
 import { duracaoAgendaValida } from '../../../../server/src/domain/duracaoAgenda';
 import { converterDuracaoAgendaParaMs, formatarDuracaoCronometro, formatarTempoCronometro } from '../../utils/cronometroAgenda';
 import { BancoPerguntas } from './BancoPerguntas';
@@ -303,12 +303,15 @@ export function ValidacaoConhecimento() {
     item.scrollIntoView({ block: 'center', behavior: 'smooth' });
     item.querySelector<HTMLInputElement>('input[type=radio]:not(:disabled)')?.focus({ preventScroll: true });
   }
-  // Perguntas do banco que podem entrar nesta avaliação: ativas, das seções dela, fora do
-  // formulário e não respondidas corretamente antes (mesmas regras de adicionar()).
+  // Perguntas do banco que podem entrar nesta avaliação: ativas, de qualquer seção (o cliente
+  // pode ter trocado de módulo depois da montagem), fora do formulário e não respondidas
+  // corretamente antes (mesmas regras de adicionar()). As seções do formulário vêm primeiro.
   const textosCorretos = new Set(tentativas.filter(t => t.status === 'concluida').flatMap(t => t.questoes.filter(q => q.resposta === 'correto').map(q => normalizarConhecimento(q.texto))));
-  const elegiveis = banco.filter(q => q.ativa !== false && (!atual || atual.secoes.includes(q.secao)) && !corretas.has(q.id) && !textosCorretos.has(normalizarConhecimento(q.texto))
+  const secoesAvaliacao = atual ? secoesDasQuestoes(atual.questoes, atual.secoes) : [];
+  const daAvaliacao = (q: PerguntaConhecimento) => Number(secoesAvaliacao.includes(q.secao));
+  const elegiveis = banco.filter(q => q.ativa !== false && !corretas.has(q.id) && !textosCorretos.has(normalizarConhecimento(q.texto))
     && !atual?.questoes.some(item => item.id === q.id || normalizarConhecimento(item.texto) === normalizarConhecimento(q.texto)))
-    .sort((a, b) => Number(b.preferida) - Number(a.preferida) || a.secao.localeCompare(b.secao, 'pt-BR'));
+    .sort((a, b) => daAvaliacao(b) - daAvaliacao(a) || Number(b.preferida) - Number(a.preferida) || a.secao.localeCompare(b.secao, 'pt-BR'));
   const disponiveis = elegiveis.filter(q => normalizarConhecimento(`${q.secao} ${q.texto}`).includes(normalizarConhecimento(busca)));
   const motivoBloqueioParcial = atual?.status === 'pausada'
     ? (atual.treinadorId === user?.uid || role === 'master' ? 'Avaliação pausada. Use “Retomar avaliação” para marcar.' : `Avaliação pausada por ${atual.treinadorNome}. Para continuar, use “Assumir avaliação”.`)
@@ -345,7 +348,7 @@ export function ValidacaoConhecimento() {
       {atual && <>
         <section className="validacao-card">
           <div className="validacao-sessao-cabecalho"><div><span className="validacao-eyebrow">Tentativa {atual.numero}</span><h2>{atual.empresa}</h2><p>Conduzida por {atual.treinadorNome}{atual.assumidaDeNome ? ` (assumida de ${atual.assumidaDeNome})` : ''}{alterada ? ' · Alterações não salvas' : ' · Salva'}</p></div><span className={`validacao-status validacao-status--${atual.status}`}>{rotuloStatus[atual.status]}</span></div>
-          <p>Seções da avaliação: {atual.secoes.join(', ')}.</p>
+          <p>Seções da avaliação: {secoesAvaliacao.join(', ')}.</p>
           {atual.status === 'concluida' && <div><h3>Respostas do CSAT</h3>{atual.csatRespostas?.length ? atual.csatRespostas.map((r, i) => <p key={i}>{r.nome}: <AvaliacaoCsat nota={r.nota} experiencia={r.experiencia} />{r.opiniao ? ` — ${r.opiniao}` : ''}</p>) : <p>Aguardando respostas do cliente.</p>}<button type="button" disabled={ocupado} onClick={() => executar(async () => { const lista = await listarTentativasConhecimento(empresaId); setTentativas(lista); const t = lista.find(item => item.id === atual.id); if (t) guardar(t); })}>Atualizar respostas do CSAT</button></div>}
           <div className="validacao-resumo" aria-live="polite">
             <div><span>Andamento</span><strong>{respondidas}<small> / {atual.questoes.length} respostas</small></strong><progress value={respondidas} max={atual.questoes.length || 1} aria-label="Perguntas respondidas" />

@@ -28,6 +28,26 @@ const EQUIPE: PerfilNovidade[] = ["master", "treinador", "cs", "suporte"];
 
 export const NOVIDADES: Novidade[] = [
   {
+    id: "2026-12-09-04",
+    data: "2026-12-09",
+    area: "Validação do conhecimento",
+    tipo: "melhoria",
+    titulo: "Perguntas de qualquer tema na validação",
+    descricao:
+      "Ao substituir ou adicionar perguntas numa avaliação, agora dá para escolher perguntas de qualquer tema, não só dos temas usados para montar o formulário. Isso ajuda quando o cliente troca de módulo, por exemplo deixando Gestão de Multas para aprender Videotelemetria. As perguntas dos temas que já estão na avaliação aparecem primeiro, e as \"Seções da avaliação\" mostram os temas das perguntas que ficaram no formulário.",
+    perfis: GESTORES,
+  },
+  {
+    id: "2026-12-09-03",
+    data: "2026-12-09",
+    area: "Conversas",
+    tipo: "melhoria",
+    titulo: "Clientes em Ongoing identificados nas conversas",
+    descricao:
+      "Quando o contato é de um cliente em Ongoing, o nome da empresa nas Conversas aparece com \"(Ongoing)\" ao lado, na lista, no topo da conversa aberta e nos avisos de mensagem nova.",
+    perfis: GESTORES,
+  },
+  {
     id: "2026-12-09-02",
     data: "2026-12-09",
     area: "Histórico",

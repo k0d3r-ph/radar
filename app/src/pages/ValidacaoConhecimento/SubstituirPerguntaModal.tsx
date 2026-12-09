@@ -5,7 +5,7 @@ import type { PerguntaConhecimento, QuestaoValidacao, Secao } from '../../../../
 interface Props {
   questao: QuestaoValidacao;
   posicao: number;
-  /** Perguntas do banco elegíveis para esta avaliação (já sem as do formulário e sem acertos anteriores). */
+  /** Perguntas do banco elegíveis, de qualquer seção (já sem as do formulário e sem acertos anteriores). */
   opcoes: PerguntaConhecimento[];
   onCancelar: () => void;
   onSelecionar: (nova: PerguntaConhecimento) => void;
@@ -64,7 +64,7 @@ export function SubstituirPerguntaModal({ questao, posicao, opcoes, onCancelar, 
       </ul>
       {!filtradas.length && <p>{opcoes.length
         ? 'Nenhuma pergunta encontrada com esta busca. Tente outra seção ou outro termo.'
-        : 'Não há perguntas elegíveis no banco para as seções desta avaliação. Solicite ao Master novas perguntas.'}</p>}
+        : 'Não há perguntas elegíveis no banco. Solicite ao Master novas perguntas.'}</p>}
       <div className="validacao-impressao-acoes"><button type="button" onClick={onCancelar}>Cancelar</button></div>
     </div>
   </dialog>;

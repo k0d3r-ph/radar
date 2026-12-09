@@ -22,6 +22,8 @@ export interface VinculoClienteChat {
   empresaId: string;
   nomeEmpresa: string;
   contatoNome: string | null;
+  /** Cliente em Ongoing. Ausente quando não é (e em respostas de versões antigas da API). */
+  ongoing?: boolean;
 }
 
 /**

@@ -1,7 +1,7 @@
 import type { BancoDocumentos } from '../../domain/interfaces/BancoDocumentos.js';
 import { createHash, randomBytes } from 'node:crypto';
 import { PERGUNTAS_INICIAIS } from '../../domain/perguntasConhecimento.js';
-import { calcularIndicadoresValidacao, calcularResultadoValidacao, identificarConteudoAvaliacao, isSolicitanteTreinamento, montarQuestoes, normalizarConhecimento, SECOES, TEMA_CERTIFICADO, TEMA_VALIDACAO } from '../../domain/validacaoConhecimento.js';
+import { calcularIndicadoresValidacao, calcularResultadoValidacao, identificarConteudoAvaliacao, isSolicitanteTreinamento, montarQuestoes, normalizarConhecimento, SECOES, secoesDasQuestoes, TEMA_CERTIFICADO, TEMA_VALIDACAO } from '../../domain/validacaoConhecimento.js';
 import type { PerguntaConhecimento, QuestaoValidacao, Secao, TentativaValidacao } from '../../domain/validacaoConhecimento.js';
 import { CsatError, prepararReservaCsat } from '../../infrastructure/web/csat.js';
 import { timestampBrasilia } from '../../domain/acompanhamentoEsteira.js';
@@ -17,14 +17,15 @@ export function validarIdConhecimento(id: unknown): string {
   return id;
 }
 const diaBrasilia = (agora: number) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(agora);
-export function validarQuestoes(dados: unknown, secoes: Secao[]): QuestaoValidacao[] {
+/** Qualquer seção do banco é aceita: o formulário pode receber perguntas de módulos fora da montagem. */
+export function validarQuestoes(dados: unknown): QuestaoValidacao[] {
   if (!Array.isArray(dados) || dados.length > 100) throw new CsatError(400, 'Use uma lista de até 100 perguntas.');
   const ids = new Set<string>(), textos = new Set<string>();
   return dados.map((item: unknown) => {
     if (!item || typeof item !== 'object') throw new CsatError(400, 'Pergunta inválida.');
     const q = item as Record<string, unknown>;
     const id = validarIdConhecimento(q.id);
-    if (typeof q.texto !== 'string' || !q.texto.trim() || q.texto.length > 2000 || !secoes.includes(q.secao as Secao)
+    if (typeof q.texto !== 'string' || !q.texto.trim() || q.texto.length > 2000 || !SECOES.includes(q.secao as Secao)
       || ![null, 'correto', 'parcial', 'incorreto'].includes(q.resposta as string | null)
       || ![undefined, null, 'correto', 'parcial', 'incorreto'].includes(q.respostaParcial as string | null | undefined) || !['banco', 'mantida', 'manual'].includes(String(q.origem))) throw new CsatError(400, 'Preencha a pergunta, a seção elegível e uma resposta válida.');
     const texto = q.texto.trim(), normalizado = normalizarConhecimento(texto);
@@ -164,7 +165,7 @@ export class GerenciarValidacaoConhecimento {
       if (t!.status === 'concluida' || t!.status === 'cancelada') throw new CsatError(409, 'Esta tentativa está concluída ou cancelada e não pode ser alterada.');
       if (body.revisao !== t!.revisao) throw new CsatError(409, 'A avaliação mudou em outra aba. Recarregue antes de salvar.');
       if (!['andamento', 'pausada'].includes(String(body.status))) throw new CsatError(400, 'Status inválido.');
-      const questoes = validarQuestoes(body.questoes, t!.secoes);
+      const questoes = validarQuestoes(body.questoes);
       // IDs de perguntas do banco e perguntas mantidas não podem ser trocados para contornar o histórico.
       const historico = await tx.get(this.db.collection('validacao_tentativas').where('empresaId', '==', t!.empresaId));
       const corretas = new Set(historico.docs.filter(d => d.data().status === 'concluida').flatMap(d => (d.data() as TentativaValidacao).questoes.filter(q => q.resposta === 'correto').map(q => q.id)));
@@ -184,7 +185,7 @@ export class GerenciarValidacaoConhecimento {
       const parciaisAntes = new Map(t!.questoes.map(q => [q.id, q.respostaParcial ?? null]));
       const parcialMudou = questoes.some(q => (q.respostaParcial ?? null) !== (parciaisAntes.get(q.id) ?? null))
         || t!.questoes.some(q => q.respostaParcial && !questoes.some(n => n.id === q.id));
-      const atualizada = { ...t!, ...metadados, questoes, status: body.status as 'andamento' | 'pausada', revisao: t!.revisao + 1, updatedAt: agora,
+      const atualizada = { ...t!, ...metadados, questoes, secoes: secoesDasQuestoes(questoes, t!.secoes), status: body.status as 'andamento' | 'pausada', revisao: t!.revisao + 1, updatedAt: agora,
         ...(parcialMudou ? { parcialAtualizadaEm: agora } : {}) };
       tx.update(ref, atualizada);
       return atualizada;
@@ -219,7 +220,7 @@ export class GerenciarValidacaoConhecimento {
     const t = (await this.db.collection('validacao_tentativas').doc(validarIdConhecimento(id)).get()).data() as TentativaValidacao | undefined;
     this.autorizar(t, user);
     if (t!.status !== 'andamento') throw new CsatError(409, 'A análise é gerada para avaliações em andamento, antes da conclusão.');
-    const questoes = validarQuestoes(body.questoes, t!.secoes);
+    const questoes = validarQuestoes(body.questoes);
     if (!questoes.length || questoes.some(q => !q.resposta)) throw new CsatError(400, 'Responda todas as perguntas antes de gerar a análise.');
     let texto: string;
     try { texto = await gerarTexto(montarPromptAnaliseValidacao({ empresa: t!.empresa, numero: t!.numero, questoes })); } catch (error) {

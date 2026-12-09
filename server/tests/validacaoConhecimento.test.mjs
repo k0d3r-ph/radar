@@ -179,6 +179,21 @@ test('início concorrente não duplica; pausa/retomada preserva respostas e revi
   const reconstruida = await repo.salvar(t.id, { ...vazia, questoes: retomada.questoes, status: 'andamento' }, usuario);
   assert.equal(reconstruida.questoes[0].resposta, 'parcial');
 });
+test('substituir por pergunta de seção fora da montagem é aceito e atualiza as seções da avaliação', async () => {
+  const { repo } = setup();
+  const t = await repo.iniciar({ empresaId: 'e1', manutencao: 'basica' }, usuario);
+  assert.deepEqual(t.secoes, ['Temas iniciais']);
+  const video = PERGUNTAS_INICIAIS.find(q => q.secao === 'Videotelemetria');
+  assert.ok(video, 'o banco inicial precisa ter uma pergunta de Videotelemetria');
+  const questoes = t.questoes.map((q, i) => i === 0 ? { ...video, resposta: null, origem: 'banco' } : q);
+  const salva = await repo.salvar(t.id, { ...t, questoes }, usuario);
+  assert.equal(salva.questoes[0].secao, 'Videotelemetria');
+  assert.deepEqual(salva.secoes, ['Temas iniciais', 'Videotelemetria']);
+  // Formulário vazio mantém as seções anteriores; seção inexistente continua recusada.
+  const vazia = await repo.salvar(t.id, { ...salva, questoes: [], status: 'pausada' }, usuario);
+  assert.deepEqual(vazia.secoes, ['Temas iniciais', 'Videotelemetria']);
+  await assert.rejects(repo.salvar(t.id, { ...vazia, questoes: [{ ...video, secao: 'Inexistente', resposta: null, origem: 'banco' }] }, usuario), /seção elegível/);
+});
 test('reprovação não avança; nova tentativa mantém erros/parciais e exclui acertos de todo o histórico', async () => {
   const { repo, data } = setup();
   const inicial = await repo.iniciar({ empresaId: 'e1', manutencao: 'basica' }, usuario);

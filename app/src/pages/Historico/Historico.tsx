@@ -2053,15 +2053,16 @@ export function Historico() {
     const origemTreinamento = reservaEditando ? null : ocorrenciaOriginal;
     const concluirUnilateralmente =
       !reservaEditando &&
-      (role === "master" || role === "cs") &&
+      (role === "master" || role === "treinador" || role === "cs") &&
       form.tipo === "Informativa" &&
       form.conclusaoUnilateralCapacitacao === true &&
       ocorrenciaOriginal?.conclusaoUnilateralCapacitacao !== true;
     // Cancelar o cliente pela Informativa (antes era o checkbox do cadastro na Home).
-    // Mesmos perfis que editavam o cadastro. O cancelamento é definitivo: não há
-    // reativação (ver também server/src/domain/regrasAcessoDados.ts e salvarEmpresas).
+    // Master, Treinador e CS. O cancelamento é definitivo: não há reativação
+    // (ver também server/src/domain/regrasAcessoDados.ts e salvarEmpresas).
     const podeCancelarCliente =
-      !reservaEditando && (role === "master" || role === "treinador");
+      !reservaEditando &&
+      (role === "master" || role === "treinador" || role === "cs");
     const podeAlterarCancelamento =
       podeCancelarCliente && form.tipo === "Informativa";
     const cancelarClienteAgora =
@@ -2373,7 +2374,7 @@ export function Historico() {
       isRevisao:
         form.tipo === "Treinamento" ? treinamento.isRevisao : undefined,
       conclusaoUnilateralCapacitacao:
-        role === "master" || role === "cs"
+        role === "master" || role === "treinador" || role === "cs"
           ? form.tipo === "Informativa" &&
             form.conclusaoUnilateralCapacitacao === true
           : ocorrenciaOriginal?.conclusaoUnilateralCapacitacao || undefined,
@@ -2768,7 +2769,7 @@ Score atual: ${novoScore !== null ? novoScore : "Neutro"}${linhaAjustePercepcao}
     let cancelamentoAplicado = false;
     const reverterConclusaoUnilateralmente =
       !!editandoId &&
-      (role === "master" || role === "cs") &&
+      (role === "master" || role === "treinador" || role === "cs") &&
       ocorrenciaOriginal?.conclusaoUnilateralCapacitacao === true &&
       base.conclusaoUnilateralCapacitacao !== true;
     try {
@@ -7243,7 +7244,7 @@ Score atual: ${novoScore !== null ? novoScore : "Neutro"}${linhaAjustePercepcao}
 
             {!reservaEditando &&
               form.tipo === "Informativa" &&
-              (role === "master" || role === "cs") &&
+              (role === "master" || role === "treinador" || role === "cs") &&
               (() => {
                 const empresaConclusao = empresasList.find(
                   (empresa) =>
@@ -7289,7 +7290,7 @@ Score atual: ${novoScore !== null ? novoScore : "Neutro"}${linhaAjustePercepcao}
 
             {!reservaEditando &&
               form.tipo === "Informativa" &&
-              (role === "master" || role === "treinador") &&
+              (role === "master" || role === "treinador" || role === "cs") &&
               (() => {
                 const empresaCancelamento = empresasList.find(
                   (empresa) =>

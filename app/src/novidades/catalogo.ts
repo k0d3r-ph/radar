@@ -28,6 +28,26 @@ const EQUIPE: PerfilNovidade[] = ["master", "treinador", "cs", "suporte"];
 
 export const NOVIDADES: Novidade[] = [
   {
+    id: "2026-12-09-02",
+    data: "2026-12-09",
+    area: "Histórico",
+    tipo: "melhoria",
+    titulo: "Treinador também pode concluir a capacitação unilateralmente",
+    descricao:
+      "Ao registrar uma ocorrência Informativa no Histórico, o Treinador agora também vê a opção \"Concluir capacitação unilateralmente\". Ao marcar e salvar, o cliente sai da esteira como concluído. Para desfazer, edite a mesma ocorrência e desmarque a opção.",
+    perfis: ["treinador"],
+  },
+  {
+    id: "2026-12-09-01",
+    data: "2026-12-09",
+    area: "Histórico",
+    tipo: "melhoria",
+    titulo: "CS também pode marcar cliente cancelado",
+    descricao:
+      "Ao registrar uma ocorrência Informativa no Histórico, o CS agora também vê a opção \"Cliente cancelado\". Ao marcar e salvar, o cliente vai para os Cancelados e a gestão é avisada, como já acontecia. O cancelamento é definitivo e não pode ser desfeito, então confira o cliente antes de salvar.",
+    perfis: ["cs"],
+  },
+  {
     id: "2026-12-08-04",
     data: "2026-12-08",
     area: "Conversas",

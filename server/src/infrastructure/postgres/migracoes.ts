@@ -312,4 +312,32 @@ create table whatsapp_feriados (
 alter table materiais_itens add column link text check (link is null or link <> '');
 `,
   },
+  {
+    versao: 15,
+    nome: 'notificações push no celular e no navegador (aparelhos inscritos e chaves VAPID)',
+    // Cada aparelho (navegador ou app instalado) inscrito tem um endpoint único do serviço de
+    // push. Trocar de usuário no mesmo aparelho reaproveita o endpoint com o novo uid.
+    // As chaves VAPID ficam numa linha só, geradas pelo primeiro processo que precisar delas,
+    // quando não vierem das variáveis de ambiente (ver server/NOTIFICACOES_PUSH.md).
+    sql: `
+create table push_inscricoes (
+  endpoint text primary key check (endpoint <> ''),
+  uid text not null check (uid <> ''),
+  p256dh text not null check (p256dh <> ''),
+  auth text not null check (auth <> ''),
+  aparelho text,
+  criada_em timestamptz not null default now(),
+  atualizada_em timestamptz not null default now(),
+  ultimo_envio_em timestamptz
+);
+create index push_inscricoes_uid on push_inscricoes (uid);
+
+create table push_chaves_vapid (
+  id smallint primary key check (id = 1),
+  chave_publica text not null,
+  chave_privada text not null,
+  criada_em timestamptz not null default now()
+);
+`,
+  },
 ];

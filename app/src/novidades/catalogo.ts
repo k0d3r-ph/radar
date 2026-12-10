@@ -60,6 +60,24 @@ const EQUIPE: PerfilNovidade[] = ["master", "treinador", "cs", "suporte"];
 
 export const NOVIDADES: Novidade[] = [
   {
+    id: "2026-12-10-01",
+    data: "2026-12-10",
+    area: "Aplicativo",
+    tipo: "novidade",
+    titulo: "Radar no celular, com notificações",
+    descricao:
+      "Agora dá para instalar o Radar como aplicativo no celular ou no computador e receber notificações mesmo com ele fechado. Abra o menu e toque em \"App e notificações\": ali você instala o Radar e ativa os avisos neste aparelho. Você recebe um aviso quando alguém cria ou repassa uma tarefa para você e, se estiver no Plantão, quando um cliente manda mensagem no WhatsApp. Tocar no aviso abre direto a tarefa ou a conversa. No iPhone, primeiro adicione o Radar à Tela de Início pelo Safari (Compartilhar → Adicionar à Tela de Início) e abra pelo ícone.",
+    perfis: EQUIPE,
+    tour: [
+      {
+        alvo: "menu-app-celular",
+        opcional: true,
+        titulo: "App e notificações",
+        texto: "Por aqui você instala o Radar neste aparelho e liga as notificações de tarefas e do Plantão.",
+      },
+    ],
+  },
+  {
     id: "2026-12-09-05",
     data: "2026-12-09",
     area: "Novidades",

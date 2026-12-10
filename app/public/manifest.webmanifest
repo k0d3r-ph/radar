@@ -1,0 +1,25 @@
+{
+  "id": "/",
+  "name": "Radar CRM",
+  "short_name": "Radar",
+  "description": "Esteira de implantação, ocorrências, conversas e relatórios do Radar.",
+  "lang": "pt-BR",
+  "dir": "ltr",
+  "start_url": "/?origem=app",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0a1628",
+  "theme_color": "#0a1628",
+  "categories": ["business", "productivity"],
+  "icons": [
+    { "src": "/icones/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icones/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icones/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Home", "url": "/home", "icons": [{ "src": "/icones/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Conversas", "url": "/conversas", "icons": [{ "src": "/icones/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Minhas tarefas", "url": "/home?tarefas=abrir", "icons": [{ "src": "/icones/icon-192.png", "sizes": "192x192" }] }
+  ]
+}

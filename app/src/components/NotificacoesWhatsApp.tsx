@@ -5,6 +5,7 @@ import { conectarSocketWhatsApp, type NotificacaoChat } from "../services/conver
 import { subtituloConversa, tituloConversa } from "../pages/Conversas/formatacaoChat";
 import { prepararSomNotificacao, tocarSomNotificacao } from "../utils/somNotificacao";
 import { CartaoNotificacaoWhatsApp } from "./CartaoNotificacaoWhatsApp";
+import { pushAtivoNesteAparelho } from "../services/push";
 
 const TAMANHO_PREVIA = 160;
 const DURACAO_MS = 12000;
@@ -56,7 +57,9 @@ export function NotificacoesWhatsApp() {
         navigateRef.current(`/conversas?conversa=${encodeURIComponent(conversa.id)}`);
       };
 
-      if (!visivel && typeof Notification !== "undefined" && Notification.permission === "granted") {
+      // Com as notificações push ativas neste aparelho, o aviso do sistema já chega pelo push
+      // (service worker); criar outro aqui duplicaria.
+      if (!visivel && !pushAtivoNesteAparelho() && typeof Notification !== "undefined" && Notification.permission === "granted") {
         try {
           const aviso = new Notification(`Nova mensagem de ${nome}`, {
             body: empresa ? `${empresa}\n${texto}` : texto,

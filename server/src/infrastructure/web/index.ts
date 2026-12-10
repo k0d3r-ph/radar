@@ -29,6 +29,8 @@ import { ArmazenamentoMidiaDisco } from '../whatsapp/ArmazenamentoMidiaDisco.js'
 import { IaChatGemini } from '../ia/IaChatGemini.js';
 import { ConversorAudioFfmpeg } from '../whatsapp/ConversorAudioFfmpeg.js';
 import { banco as bancoDocumentos, poolPostgres } from '../postgres/bancoDados.js';
+import { criarNotificacoesPush } from '../push/criarNotificacoesPush.js';
+import { avisoMensagemChat } from '../../domain/notificacoesPush.js';
 
 /**
  * Processo do bot do WhatsApp. CSAT, ocorrências, sincronização, IA,
@@ -123,8 +125,12 @@ async function bootstrap() {
   // O socket só aceita master e treinador, os mesmos perfis das rotas do chat.
   chat?.aoMudar((evento) => io.emit('whatsapp-chat', evento));
   // Mensagem nova de contato: só as telas de quem está de plantão recebem o pop-up.
+  // O mesmo aviso vai por push para os aparelhos inscritos de quem está de plantão (celular
+  // com o Radar fechado); o service worker não mostra se o Radar estiver aberto e visível.
+  const notificacoesPush = criarNotificacoesPush(poolPostgres);
   chat?.aoNotificar(({ uids, conversa, mensagem }) => {
     io.to(uids.map((uid) => `usuario:${uid}`)).emit('whatsapp-notificacao', { conversa, mensagem });
+    notificacoesPush?.disparar([avisoMensagemChat(uids, conversa, mensagem)]);
   });
 
   // 6. Inicia o servidor HTTP

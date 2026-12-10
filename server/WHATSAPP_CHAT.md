@@ -95,6 +95,7 @@ Botão **Plantão** no cabeçalho da lista: caixas de seleção com os masters e
 - O socket põe cada pessoa na sala `usuario:<uid>` e o aviso `whatsapp-notificacao` (`{ conversa, mensagem }`) vai só para as salas de quem está de plantão.
 - O pop-up é um cartão próprio (foto, nome, empresa, prévia de 2 linhas, "Abrir conversa") e toca um som curto gerado pelo navegador (Web Audio, sem arquivo). Mensagens seguidas da mesma conversa atualizam o mesmo cartão com a contagem, e o som toca no máximo uma vez a cada 1,5 s. O navegador só libera o som depois do primeiro clique ou tecla na página. Cada pessoa liga, desliga ou testa o som no painel do plantão; a preferência fica no navegador (`localStorage`).
 - Não aparece pop-up da conversa que já está aberta e visível. Com o Radar em outra aba, se a pessoa ativou as notificações do navegador no painel, aparece também a notificação do sistema (uma por conversa; o clique abre a conversa).
+- **No celular, com o Radar fechado:** quem ativou as notificações em "App e notificações" recebe a mesma mensagem por push em cada aparelho inscrito (ver `server/NOTIFICACOES_PUSH.md`). Nesse aparelho, a notificação da página deixa de ser criada para não duplicar, e o push não aparece se o Radar estiver aberto e visível.
 
 ## Nome de contato sem vínculo
 

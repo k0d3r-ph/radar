@@ -21,6 +21,7 @@ import {
   MessageCircle,
   MessagesSquare,
   Moon,
+  Smartphone,
   Sparkles,
   Sun,
   Tags,
@@ -45,6 +46,8 @@ import { useVerificaVersao } from "./utils/useVerificaVersao";
 import { ValidacaoConhecimento } from "./pages/ValidacaoConhecimento/ValidacaoConhecimento";
 import { RelatorioIndicadoresTreinamento } from "./pages/RelatorioIndicadoresTreinamento/RelatorioIndicadoresTreinamento";
 import { PerfilUsuarioModal } from "./components/PerfilUsuarioModal";
+import { AppCelularModal } from "./components/AppCelularModal";
+import { encerrarPushAoSair, sincronizarPush } from "./services/push";
 import { obterFotoPerfil } from "./services/profilePhotos";
 import { toast } from "sonner";
 import { obterAbasRelatorio } from "./utils/relatoriosAbas";
@@ -55,6 +58,7 @@ function AppRoutes() {
   const navigate = useNavigate();
   const location = useLocation();
   const [modalPerfilAberto, setModalPerfilAberto] = useState(false);
+  const [modalAppAberto, setModalAppAberto] = useState(false);
   const [menuAberto, setMenuAberto] = useState(false);
   const [menuRecolhido, setMenuRecolhido] = useState(false);
   const [relatoriosSubmenuAberto, setRelatoriosSubmenuAberto] = useState(false);
@@ -140,8 +144,31 @@ function AppRoutes() {
     return () => { ativo = false; };
   }, [user?.uid]);
 
+  // Aparelho que já recebe notificações: confirma a inscrição para quem acabou de entrar.
+  useEffect(() => {
+    if (!user?.uid || needsPasswordChange) return;
+    sincronizarPush().catch((erro) => console.warn("[Push] Não foi possível confirmar as notificações:", erro));
+  }, [user?.uid, needsPasswordChange]);
+
+  // Toque numa notificação com o Radar já aberto: o service worker pede para navegar aqui,
+  // sem recarregar a página.
+  useEffect(() => {
+    if (!("serviceWorker" in navigator)) return;
+    const aoReceber = (evento: MessageEvent) => {
+      const dados = evento.data as { tipo?: string; url?: string } | null;
+      if (dados?.tipo !== "radar-abrir" || typeof dados.url !== "string") return;
+      const destino = new URL(dados.url, window.location.origin);
+      if (destino.origin !== window.location.origin) return;
+      navigate(`${destino.pathname}${destino.search}`);
+    };
+    navigator.serviceWorker.addEventListener("message", aoReceber);
+    return () => navigator.serviceWorker.removeEventListener("message", aoReceber);
+  }, [navigate]);
+
   const handleLogout = async () => {
     try {
+      // Antes de sair (ainda com o token): este aparelho para de receber os avisos de quem saiu.
+      await encerrarPushAoSair();
       await logout();
       navigate("/login");
     } catch (error) {
@@ -408,6 +435,18 @@ function AppRoutes() {
             <span>Minha foto</span>
           </button>
           <button
+            className="nav-profile-btn"
+            onClick={() => {
+              fecharMenu();
+              setModalAppAberto(true);
+            }}
+            title="Instalar o Radar e ativar as notificações neste aparelho"
+            data-tour="menu-app-celular"
+          >
+            <Smartphone size={16} />
+            <span>App e notificações</span>
+          </button>
+          <button
             className="theme-toggle-btn"
             onClick={toggleTheme}
             title={theme === "light" ? "Alternar para Tema Escuro" : "Alternar para Tema Claro"}
@@ -507,6 +546,7 @@ function AppRoutes() {
           onFechar={() => setModalPerfilAberto(false)}
         />
       )}
+      {modalAppAberto && <AppCelularModal role={role} onFechar={() => setModalAppAberto(false)} />}
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Check, CornerDownRight, ListChecks, LoaderCircle, Plus, RefreshCw, Trash2, X } from 'lucide-react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useConfirmacao } from '../hooks/useConfirmacao';
 import { usePosicaoArrastavel } from '../hooks/usePosicaoArrastavel';
@@ -40,6 +41,8 @@ export default function ChecklistTarefas() {
   const isMaster = role === 'master';
   const dono = isMaster && blocoAtivo ? blocoAtivo : user?.uid || '';
   // O botão pode ser arrastado para não cobrir o que está embaixo; a posição fica por usuário.
+  const location = useLocation();
+  const navigate = useNavigate();
   const arraste = usePosicaoArrastavel(user?.uid ? `radar:tarefas:posicao:${user.uid}` : null, TAMANHO_BOTAO);
 
   useEffect(() => {
@@ -79,6 +82,20 @@ export default function ChecklistTarefas() {
   }
   function fechar() { setAberto(false); botaoRef.current?.focus(); }
   function abrirNovas() { setBlocoAtivo(''); setAba('pendentes'); setAberto(true); setAgora(Date.now()); }
+
+  // Notificação de tarefa nova (push) abre o Radar com ?tarefas=abrir: abre o painel com a
+  // lista atualizada na hora e tira o parâmetro do endereço.
+  const abrirPeloLink = new URLSearchParams(location.search).get('tarefas') === 'abrir';
+  useEffect(() => {
+    if (!abrirPeloLink || !user?.uid) return;
+    const params = new URLSearchParams(location.search);
+    params.delete('tarefas');
+    navigate({ pathname: location.pathname, search: params.toString() ? `?${params}` : '' }, { replace: true });
+    listarTarefasChecklist(true)
+      .then(lista => { if (!ocupadoRef.current) setTarefas(lista); })
+      .catch(() => undefined)
+      .finally(abrirNovas);
+  }, [abrirPeloLink, user?.uid, location.pathname, location.search, navigate]);
   async function atualizar(t: TarefaChecklist, updates: Partial<TarefaChecklist>) {
     if (!t.id) return false;
     return executar(async () => { await atualizarTarefaChecklist(t.id!, updates); setTarefas(lista => lista.map(item => item.id === t.id ? { ...item, ...updates } : item)); });

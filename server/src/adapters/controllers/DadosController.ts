@@ -2,7 +2,7 @@ import type { Request, Response } from 'express';
 import type { Auth } from 'firebase-admin/auth';
 import type { BancoDocumentos } from '../../domain/interfaces/BancoDocumentos.js';
 import type { ContextoAcesso } from '../../domain/regrasAcessoDados.js';
-import { AcessarDadosNavegador, ErroAcessoDados } from '../../application/use-cases/AcessarDadosNavegador.js';
+import { AcessarDadosNavegador, ErroAcessoDados, type ObservadorGravacao } from '../../application/use-cases/AcessarDadosNavegador.js';
 import { extrairToken } from '../middlewares/autenticacaoRadar.js';
 
 /**
@@ -13,8 +13,12 @@ import { extrairToken } from '../middlewares/autenticacaoRadar.js';
 export class DadosController {
   private readonly dados: AcessarDadosNavegador | null;
 
-  constructor(private readonly db: BancoDocumentos | null, private readonly auth: Auth | null) {
-    this.dados = db ? new AcessarDadosNavegador(db) : null;
+  constructor(
+    private readonly db: BancoDocumentos | null,
+    private readonly auth: Auth | null,
+    aoGravar: ObservadorGravacao | null = null,
+  ) {
+    this.dados = db ? new AcessarDadosNavegador(db, aoGravar) : null;
   }
 
   /** Valida o acesso e devolve o caso de uso junto com o contexto (antes de qualquer uso de `this.dados`). */

@@ -36,6 +36,7 @@
     "seed:indicador-validacao": "tsx scripts/seedIndicadorValidacaoParcial.ts",
     "seed:certificado": "tsx scripts/seedCertificadoEmulador.ts",
     "seed:materiais": "tsx scripts/seedMateriaisEmulador.ts",
+    "test:push": "npm run build && node --test tests/notificacoesPush.test.mjs",
     "test:postgres": "npm run build && node --experimental-vm-modules --test tests/postgres.test.mjs tests/sincronizacao.test.mjs tests/dadosNavegador.test.mjs tests/integracaoNavegador.test.mjs"
   },
   "dependencies": {
@@ -47,6 +48,7 @@
     "pg": "^8.23.1",
     "qrcode": "^1.5.4",
     "socket.io": "^4.8.1",
+    "web-push": "^3.6.7",
     "whatsapp-web.js": "github:pedroslopez/whatsapp-web.js#38eb45b27594"
   },
   "devDependencies": {
@@ -55,6 +57,7 @@
     "@types/node": "^20.11.24",
     "@types/pg": "^8.23.1",
     "@types/qrcode": "^1.5.5",
+    "@types/web-push": "^3.6.4",
     "embedded-postgres": "^18.6.0-beta.19",
     "firebase-tools": "^13.35.1",
     "ts-node-dev": "^2.0.0",

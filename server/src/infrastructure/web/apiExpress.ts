@@ -21,6 +21,9 @@ import { UsuariosController } from '../../adapters/controllers/UsuariosControlle
 import { GerenciarUsuarios } from '../../application/use-cases/GerenciarUsuarios.js';
 import { AutenticadorRadar, PERFIS_GESTORES, PERFIS_RADAR } from '../../adapters/middlewares/autenticacaoRadar.js';
 import { config } from '../config/env.js';
+import { PushController } from '../../adapters/controllers/PushController.js';
+import { criarNotificacoesPush } from '../push/criarNotificacoesPush.js';
+import { avisosDeTarefas } from '../../domain/notificacoesPush.js';
 
 const profilePhotoParser = express.raw({
   type: ['image/jpeg', 'image/png', 'image/webp'],
@@ -148,8 +151,23 @@ export function createApiApp({ tarefasAutomaticas = false }: { tarefasAutomatica
   app.get('/api/sincronizacao/:colecao', (req, res) => sincronizacaoController.listar(req, res));
   app.post('/api/sincronizacao/:colecao/documentos', (req, res) => sincronizacaoController.documentos(req, res));
 
+  // Notificações push (celular e navegador): inscrição do aparelho e aviso de teste.
+  // Ver server/NOTIFICACOES_PUSH.md.
+  const notificacoesPush = criarNotificacoesPush(poolPostgres);
+  const pushController = new PushController(notificacoesPush);
+  app.get('/api/push/configuracao', autenticador.exigir(PERFIS_RADAR), (req, res) => pushController.configuracao(req, res));
+  app.post('/api/push/inscricoes', autenticador.exigir(PERFIS_RADAR), (req, res) => pushController.inscrever(req, res));
+  app.post('/api/push/inscricoes/remover', autenticador.exigir(PERFIS_RADAR), (req, res) => pushController.cancelar(req, res));
+  app.post('/api/push/teste', autenticador.exigir(PERFIS_RADAR), (req, res) => pushController.testar(req, res));
+
   // Leitura e gravação dos dados das telas (antes feitas direto no Firestore pelo navegador).
-  const dadosController = new DadosController(banco, adminAuth);
+  // Tarefa criada ou repassada para outra pessoa gera aviso push para ela.
+  const dadosController = new DadosController(banco, adminAuth, notificacoesPush
+    ? (ctx, alteracoes) => {
+      const nome = typeof ctx.cadastro?.nome === 'string' ? ctx.cadastro.nome.trim() || null : null;
+      notificacoesPush.disparar(avisosDeTarefas(alteracoes, ctx.uid, nome));
+    }
+    : null);
   app.post('/api/dados/gravar', (req, res) => dadosController.gravar(req, res));
   app.post('/api/dados/:colecao/consultar', (req, res) => dadosController.consultar(req, res));
   app.get('/api/dados/:colecao/:id', (req, res) => dadosController.ler(req, res));

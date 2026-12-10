@@ -43,4 +43,12 @@ export const config = {
   whatsappChatSomenteClientes: process.env.WHATSAPP_CHAT_SOMENTE_CLIENTES === 'true',
   /** Pasta dos arquivos do chat (imagens, áudios, documentos), apagados após 90 dias. */
   whatsappMidiaDir: process.env.WHATSAPP_MIDIA_DIR || path.resolve(process.cwd(), 'data/whatsapp-midia'),
+  /**
+   * Chaves VAPID das notificações push. Opcionais: sem elas, o primeiro processo gera um par e
+   * guarda no banco (push_chaves_vapid). Trocar as chaves invalida as inscrições existentes.
+   */
+  vapidChavePublica: process.env.VAPID_PUBLIC_KEY?.trim() || '',
+  vapidChavePrivada: process.env.VAPID_PRIVATE_KEY?.trim() || '',
+  /** Contato exigido pelos serviços de push (mailto: ou https:). */
+  vapidContato: process.env.VAPID_SUBJECT?.trim() || 'https://radar.ssatx.com.br',
 };

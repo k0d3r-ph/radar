@@ -98,8 +98,19 @@ function converterErroBanco(erro: unknown): never {
  * Acesso do navegador aos dados: as mesmas operações que o SDK do Firestore oferecia, com as
  * permissões de regrasAcessoDados conferidas no servidor sobre o documento resultante.
  */
+/** Documento alterado por uma gravação já confirmada no banco. */
+export interface AlteracaoGravada {
+  colecao: ColecaoNavegador;
+  id: string;
+  antes: Objeto | undefined;
+  depois: Objeto | undefined;
+}
+
+/** Chamado após cada gravação confirmada (ex.: avisos push de tarefas). Erros são ignorados. */
+export type ObservadorGravacao = (ctx: ContextoAcesso, alteracoes: AlteracaoGravada[]) => void;
+
 export class AcessarDadosNavegador {
-  constructor(private readonly db: BancoDocumentos) {}
+  constructor(private readonly db: BancoDocumentos, private readonly aoGravar: ObservadorGravacao | null = null) {}
 
   async ler(ctx: ContextoAcesso, caminho: string): Promise<DocumentoLido> {
     const { colecao, id } = separarCaminho(caminho);
@@ -166,6 +177,8 @@ export class AcessarDadosNavegador {
     });
 
     const caminhos = [...new Set([...leituras.map(l => l.caminho), ...preparadas.map(e => e.caminho)])];
+    const destinos = new Map(preparadas.map(e => [e.caminho, { colecao: e.colecao, id: e.id }]));
+    let alteracoes: AlteracaoGravada[] = [];
     try {
       await this.db.runTransaction(async tx => {
         const instantaneos = await Promise.all(caminhos.map(c => tx.get(this.db.doc(c))));
@@ -192,15 +205,23 @@ export class AcessarDadosNavegador {
           estado.set(escrita.caminho, depois);
           alterados.add(escrita.caminho);
         }
+        // Recalculada a cada tentativa da transação; só vale a da tentativa confirmada.
+        alteracoes = [];
         for (const caminho of alterados) {
           const final = estado.get(caminho);
           if (final === undefined) tx.delete(this.db.doc(caminho));
           else tx.set(this.db.doc(caminho), final);
+          alteracoes.push({ ...destinos.get(caminho)!, antes: atuais.get(caminho)!.data(), depois: final });
         }
       });
     } catch (erro) {
       if (erro instanceof ErroAcessoDados) throw erro;
       return converterErroBanco(erro);
+    }
+    if (this.aoGravar && alteracoes.length) {
+      try { this.aoGravar(ctx, alteracoes); } catch (erro) {
+        console.warn('[Dados] Falha ao avisar sobre a gravação:', erro instanceof Error ? erro.message : 'erro desconhecido');
+      }
     }
   }
 }

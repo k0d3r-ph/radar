@@ -169,6 +169,82 @@ body.light-theme .ajuste-percepcao-resumo-acao:focus-visible {
     outline: 2px solid #60a5fa
 }
 
+/* ── components/AppCelularModal.css ── */
+body.light-theme .app-celular-dialog {
+    border: 1px solid #cbd5e1;
+    background: #f8fafc;
+    box-shadow: 0 24px 80px rgba(15, 23, 42, 0.099);
+    color: #0f172a
+}
+body.light-theme .app-celular-dialog::-webkit-scrollbar-thumb {
+    background: rgba(148, 163, 184, 0.3)
+}
+body.light-theme .app-celular-dialog::-webkit-scrollbar-thumb:hover {
+    background: rgba(148, 163, 184, 0.55)
+}
+body.light-theme .app-celular-dialog::backdrop {
+    background: rgba(15, 23, 42, 0.4)
+}
+body.light-theme .app-celular-header p {
+    color: #475569
+}
+body.light-theme .app-celular-dialog button {
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #0f172a
+}
+body.light-theme .app-celular-dialog button:focus-visible {
+    outline: 2px solid #60a5fa
+}
+body.light-theme .app-celular-dialog .app-celular-primario {
+    background: #2563eb;
+    border-color: #2563eb;
+    color: #ffffff
+}
+body.light-theme .app-celular-secao {
+    border-top: 1px solid #e2e8f0
+}
+body.light-theme .app-celular-secao h3 {
+    color: #0f172a
+}
+body.light-theme .app-celular-secao p {
+    color: #334155
+}
+body.light-theme .app-celular-ok {
+    color: #16875a !important
+}
+body.light-theme .app-celular-passos {
+    color: #334155
+}
+body.light-theme .app-celular-situacao {
+    color: #0f172a !important
+}
+body.light-theme .app-celular-indicador {
+    background: #cbd5e1
+}
+body.light-theme .app-celular-indicador--ativado {
+    background: #10b981;
+    box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.09)
+}
+body.light-theme .app-celular-indicador--bloqueado {
+    background: #ef4444
+}
+body.light-theme .app-celular-indicador--requer-instalacao {
+    background: #f59e0b
+}
+body.light-theme .app-celular-ajuda {
+    color: #475569 !important
+}
+body.light-theme .app-celular-lista-titulo {
+    color: #475569 !important
+}
+body.light-theme .app-celular-lista {
+    color: #334155
+}
+body.light-theme .app-celular-erro {
+    color: #eb1313 !important
+}
+
 /* ── components/AvatarUsuario.css ── */
 body.light-theme .avatar-usuario {
     border: 1px solid #cbd5e1;

@@ -60,6 +60,16 @@ const EQUIPE: PerfilNovidade[] = ["master", "treinador", "cs", "suporte"];
 
 export const NOVIDADES: Novidade[] = [
   {
+    id: "2026-12-10-02",
+    data: "2026-12-10",
+    area: "Histórico",
+    tipo: "novidade",
+    titulo: "Transferir ocorrência para outra pessoa",
+    descricao:
+      "Quando alguém registra uma ocorrência no lugar de outra pessoa (por exemplo, gerou o CSAT de um treinamento porque o treinador estava sem acesso), agora dá para corrigir o responsável. Abra a ocorrência no Histórico e toque em \"Transferir\", ao lado do nome do responsável. Os pontos de gamificação daquela ocorrência vão junto para o novo responsável, com o mesmo valor, e a troca fica registrada nas atualizações.",
+    perfis: ["master"],
+  },
+  {
     id: "2026-12-09-05",
     data: "2026-12-09",
     area: "Novidades",

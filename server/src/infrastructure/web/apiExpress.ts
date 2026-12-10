@@ -104,6 +104,7 @@ export function createApiApp({ tarefasAutomaticas = false }: { tarefasAutomatica
   app.patch('/api/ocorrencias/:id/favorito', (req, res) => ocorrenciasController.definirFavorita(req, res));
   app.post('/api/ocorrencias/:id/atualizacoes', (req, res) => ocorrenciasController.adicionarAtualizacaoValidacao(req, res));
   app.patch('/api/ocorrencias/:id/validacao', (req, res) => ocorrenciasController.editarOcorrenciaValidacao(req, res));
+  app.patch('/api/ocorrencias/:id/responsavel', (req, res) => ocorrenciasController.transferir(req, res));
   const indice = poolPostgres ? new IndiceSincronizacao(poolPostgres) : null;
   if (tarefasAutomaticas && banco && indice) {
     const tarefas = new SincronizarTarefasAutomaticas(banco, indice);

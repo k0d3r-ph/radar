@@ -20,6 +20,7 @@ O cadastro fica em cache por 60 segundos por processo, então inativar ou trocar
 | API | `POST /api/usuarios/:uid/redefinir-senha` | treinador, master. Só master altera master |
 | API | `DELETE /api/usuarios/:uid` | treinador, master. Só master exclui master |
 | API | `POST /api/ia/resumir` | qualquer perfil do Radar |
+| API | `PATCH /api/ocorrencias/:id/responsavel` | master. Transfere a ocorrência e o ponto vinculado (ver [GAMIFICACAO.md](GAMIFICACAO.md)) |
 
 As rotas antigas `POST /api/whatsapp/users/:uid/reset-password` e `DELETE /api/whatsapp/users/:uid` deixaram de existir no bot e passaram para `/api/usuarios`. As demais rotas da API já validavam o token nos próprios controllers.
 

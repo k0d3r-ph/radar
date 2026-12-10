@@ -4,6 +4,7 @@ import type { BancoDocumentos } from '../../domain/interfaces/BancoDocumentos.js
 import { FavoritoError, SetOcorrenciaFavorita } from '../../application/use-cases/SetOcorrenciaFavorita.js';
 import { AdicionarAtualizacaoValidacao, AtualizacaoValidacaoError } from '../../application/use-cases/AdicionarAtualizacaoValidacao.js';
 import { EditarOcorrenciaValidacao, lerPedidoEdicaoOcorrenciaValidacao } from '../../application/use-cases/EditarOcorrenciaValidacao.js';
+import { lerPedidoTransferencia, TransferenciaOcorrenciaError, TransferirOcorrencia } from '../../application/use-cases/TransferirOcorrencia.js';
 import type { IUsuariosRepository } from '../../domain/interfaces/IUsuariosRepository.js';
 
 export class OcorrenciasController {
@@ -88,6 +89,30 @@ export class OcorrenciasController {
     } catch (error) {
       if (error instanceof AtualizacaoValidacaoError) res.status(error.status).json({ error: error.message });
       else { console.error('[Ocorrências] Falha ao editar ocorrência da validação.'); res.status(500).json({ error: 'Não foi possível salvar a ocorrência. Tente novamente.' }); }
+    }
+  }
+
+  /** Master transfere a ocorrência (e os pontos vinculados) para outro usuário. */
+  async transferir(req: Request, res: Response): Promise<void> {
+    res.set('Cache-Control', 'no-store');
+    if (!this.db || !this.auth || !this.usuariosRepo) { res.status(503).json({ error: 'Serviço de ocorrências indisponível.' }); return; }
+    const token = req.headers.authorization?.match(/^Bearer (.+)$/i)?.[1];
+    if (!token) { res.status(401).json({ error: 'Entre no Radar para transferir a ocorrência.' }); return; }
+    let uid: string;
+    try { uid = (await this.auth.verifyIdToken(token, true)).uid; }
+    catch { res.status(401).json({ error: 'Sessão expirada. Entre novamente no Radar.' }); return; }
+    try {
+      const usuario = await this.usuariosRepo.buscarPorUid(uid);
+      const role = usuario && !usuario.inativo && !usuario.needsPasswordChange ? usuario.role : '';
+      const pedido = lerPedidoTransferencia(req.body);
+      const resultado = await new TransferirOcorrencia(this.db).execute(
+        req.params.id, pedido, role,
+        typeof usuario?.nome === 'string' && usuario.nome.trim() ? usuario.nome.trim() : uid,
+      );
+      res.status(200).json(resultado);
+    } catch (error) {
+      if (error instanceof TransferenciaOcorrenciaError) res.status(error.status).json({ error: error.message });
+      else { console.error('[Ocorrências] Falha ao transferir ocorrência.'); res.status(500).json({ error: 'Não foi possível transferir a ocorrência. Tente novamente.' }); }
     }
   }
 }

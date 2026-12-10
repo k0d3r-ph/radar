@@ -791,6 +791,54 @@ export async function adicionarAtualizacaoValidacao(
   return resultado;
 }
 
+/**
+ * Master transfere a ocorrência para outro usuário. A API troca o responsável e, na mesma
+ * transação, o dono do lançamento de pontos vinculado (ex.: "Treinamento realizado").
+ */
+export async function transferirOcorrencia(
+  id: string,
+  destinoUid: string,
+  updatedAtEsperado?: number,
+): Promise<Pick<Ocorrencia, "responsavel" | "atualizacoes" | "updatedAt"> & { pontosTransferidos: boolean }> {
+  if (!auth.currentUser) throw new Error("Entre no Radar para transferir a ocorrência.");
+  const token = await auth.currentUser.getIdToken();
+  let response: Response;
+  try {
+    response = await fetch(`${RADAR_API_URL}/api/ocorrencias/${encodeURIComponent(id)}/responsavel`, {
+      method: "PATCH",
+      headers: { Authorization: ["Bearer", token].join(" "), "Content-Type": "application/json" },
+      body: JSON.stringify({ destinoUid, ...(updatedAtEsperado !== undefined ? { updatedAtEsperado } : {}) }),
+      signal: AbortSignal.timeout(20_000),
+    });
+  } catch {
+    throw new Error("Não foi possível conectar à API para transferir a ocorrência. Tente novamente.");
+  }
+  const resposta: unknown = await response.json().catch(() => null);
+  if (!response.ok) {
+    const mensagem = resposta && typeof resposta === "object" && "error" in resposta && typeof resposta.error === "string"
+      ? resposta.error
+      : "Não foi possível transferir a ocorrência.";
+    throw new Error(mensagem);
+  }
+  if (!resposta || typeof resposta !== "object"
+    || !("responsavel" in resposta) || typeof resposta.responsavel !== "string"
+    || !("atualizacoes" in resposta) || !Array.isArray(resposta.atualizacoes)
+    || !("updatedAt" in resposta) || typeof resposta.updatedAt !== "number") {
+    throw new Error("A API retornou uma resposta inválida. Confira se o backend está atualizado.");
+  }
+  const resultado = {
+    responsavel: resposta.responsavel,
+    atualizacoes: resposta.atualizacoes as NonNullable<Ocorrencia["atualizacoes"]>,
+    updatedAt: resposta.updatedAt,
+  };
+  if (cachedOcorrencias) {
+    cachedOcorrencias = cachedOcorrencias.map(o => o.id === id ? { ...o, ...resultado } : o);
+  }
+  const pontosTransferidos = "pontosTransferidos" in resposta && resposta.pontosTransferidos === true;
+  if (pontosTransferidos) invalidarCacheGamificacao();
+  return { ...resultado, pontosTransferidos };
+}
+
 /** Campos de uma ocorrência da Validação do conhecimento que o Master edita pela API. */
 export type EdicaoOcorrenciaValidacao = {
   descricao: string;

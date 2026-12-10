@@ -21,6 +21,7 @@ import { montarTemplateTreinamento } from "../../utils/templateTreinamento";
 import type { ReservaCsat } from "../../services/csat";
 import { GerarCsatModal } from "./GerarCsatModal";
 import { AssuntoOcorrenciaCampo } from "./AssuntoOcorrenciaCampo";
+import { TransferirOcorrenciaModal } from "./TransferirOcorrenciaModal";
 import * as XLSX from "xlsx";
 import {
   salvarOcorrencia,
@@ -29,6 +30,7 @@ import {
   definirOcorrenciaFavorita,
   adicionarAtualizacaoValidacao,
   editarOcorrenciaValidacao,
+  transferirOcorrencia,
   validarClienteParaNovoTreinamento,
   type AcaoLancamentoPonto,
 } from "../../services/ocorrencias";
@@ -1036,6 +1038,41 @@ export function Historico() {
   const [currentPage, setCurrentPage] = useState(1);
   const ITEMS_PER_PAGE = 50;
   const podeFavoritar = role === "treinador" || role === "master";
+  const [transferindoOcorrenciaId, setTransferindoOcorrenciaId] = useState<string | null>(null);
+  const [salvandoTransferencia, setSalvandoTransferencia] = useState(false);
+
+  async function confirmarTransferencia(destinoUid: string) {
+    if (!selecionada?.id || role !== "master" || salvandoTransferencia) return;
+    const id = selecionada.id;
+    setSalvandoTransferencia(true);
+    try {
+      const { pontosTransferidos, ...dados } = await transferirOcorrencia(
+        id,
+        destinoUid,
+        selecionada.updatedAt,
+      );
+      setOcorrencias((lista) =>
+        lista.map((o) => (o.id === id ? { ...o, ...dados } : o)),
+      );
+      setSelecionada((atual) =>
+        atual?.id === id ? { ...atual, ...dados } : atual,
+      );
+      setTransferindoOcorrenciaId(null);
+      toast.success(
+        pontosTransferidos
+          ? `Ocorrência e pontos transferidos para ${dados.responsavel}.`
+          : `Ocorrência transferida para ${dados.responsavel}.`,
+      );
+    } catch (error) {
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Não foi possível transferir a ocorrência.",
+      );
+    } finally {
+      setSalvandoTransferencia(false);
+    }
+  }
 
   async function alternarFavorita() {
     if (!selecionada?.id || !podeFavoritar || salvandoFavorita) return;
@@ -5037,6 +5074,17 @@ Score atual: ${novoScore !== null ? novoScore : "Neutro"}${linhaAjustePercepcao}
           )}
         </div>
 
+        {selecionada?.id && transferindoOcorrenciaId === selecionada.id && role === "master" && (
+          <TransferirOcorrenciaModal
+            responsavelAtual={selecionada.responsavel}
+            temPontos={!!selecionada.gamificacaoPontoId}
+            usuarios={usuariosList}
+            salvando={salvandoTransferencia}
+            onConfirmar={(uid) => void confirmarTransferencia(uid)}
+            onCancelar={() => setTransferindoOcorrenciaId(null)}
+          />
+        )}
+
         {selecionada && (
           <div className="hist-detail-overlay">
             <div className="hist-detail-card">
@@ -5315,9 +5363,21 @@ Score atual: ${novoScore !== null ? novoScore : "Neutro"}${linhaAjustePercepcao}
 
                 <div>
                   <span>Responsável</span>
-                  <strong>
-                    {formatarNome(selecionada.responsavel) || "—"}
-                  </strong>
+                  <div className="hist-detail-responsavel">
+                    <strong>
+                      {formatarNome(selecionada.responsavel) || "—"}
+                    </strong>
+                    {role === "master" && selecionada.id && (
+                      <button
+                        type="button"
+                        className="hist-detail-transferir"
+                        onClick={() => setTransferindoOcorrenciaId(selecionada.id ?? null)}
+                        aria-label={`Transferir ocorrência de ${formatarNome(selecionada.responsavel) || "responsável não informado"} para outra pessoa`}
+                      >
+                        Transferir
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 <div>

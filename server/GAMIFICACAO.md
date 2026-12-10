@@ -14,6 +14,15 @@ A configuração fica em `configuracoes/pontuacaoGamificacao` (gravação só do
 
 O "Treinamento realizado" configurado é usado pelo Histórico, pela tela de Gamificação e pela conclusão da Validação do conhecimento (`GerenciarValidacaoConhecimento`). O desconto por contato do Suporte (`desconto_suporte`) segue a regra própria do SSX Desk e não é configurado aqui.
 
+## Transferir ocorrência (Master)
+
+No detalhe da ocorrência, no Histórico, o Master usa **Transferir** ao lado do responsável (ex.: um treinador sem acesso ao Radar e o Master gerou o CSAT por ele). A rota `PATCH /api/ocorrencias/:id/responsavel` (`TransferirOcorrencia`), numa só transação:
+
+- troca o `responsavel` da ocorrência pelo nome do usuário escolhido e registra a troca nas atualizações da ocorrência;
+- se houver lançamento vinculado (`gamificacaoPontoId`, ex.: Treinamento realizado, inclusive da Validação do conhecimento), passa `treinadorId`/`treinadorNome` para o novo responsável, mantendo pontos e data. Nesse caso o destino precisa ser Treinador ou Master; sem pontos, também CS ou Suporte.
+
+Não muda: o desconto por contato do Suporte (`gamificacaoDescontoPontoId`, que é do treinador do cliente), o Gol (do treinador do cliente) nem o `validacao_aprovada` (de quem aplicou a tentativa). A reserva CSAT continua com quem a criou.
+
 ## Lançamentos automáticos
 
 `LancarPontosAutomaticos` roda no processo da API a cada 5 minutos (junto das tarefas automáticas) e lê empresas, ocorrências e tentativas de validação do índice de sincronização.

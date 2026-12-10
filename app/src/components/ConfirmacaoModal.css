@@ -14,3 +14,10 @@ body .confirmacao-modal p { margin: 0; color: #cbd5e1; font-size: 14px; line-hei
 .confirmacao-modal-acoes .confirmacao-modal-confirmar--perigo:hover { background: #991b1b; border-color: #991b1b; }
 .confirmacao-modal button:focus-visible { outline: 3px solid #60a5fa; outline-offset: 3px; }
 @media (max-width: 480px) { .confirmacao-modal { padding: 24px 20px; } .confirmacao-modal-acoes { flex-direction: column; } .confirmacao-modal-acoes button { width: 100%; } }
+
+/* Transferir ocorrência (Histórico): o menu do seletor precisa sair dos limites do modal. */
+.transferir-ocorrencia-modal { overflow: visible; }
+.transferir-ocorrencia-campo { display: flex; flex-direction: column; gap: 8px; margin-top: 20px; }
+.transferir-ocorrencia-campo label { color: #e2e8f0; font-size: 13px; font-weight: 600; }
+.transferir-ocorrencia-campo small { color: #94a3b8; font-size: 12px; line-height: 1.5; }
+.confirmacao-modal-acoes button:disabled { opacity: .55; cursor: not-allowed; }

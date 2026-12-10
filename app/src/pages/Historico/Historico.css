@@ -3325,3 +3325,9 @@ body.dark-theme .hist-campo-rotulo {
 .training-notes-list--estrelas .training-note-item {
   flex-wrap: wrap;
 }
+
+/* Responsável + ação de transferir (só Master). */
+.hist-detail-grid .hist-detail-responsavel { flex-direction: row; align-items: center; flex-wrap: wrap; gap: 10px; }
+.hist-detail-transferir { padding: 4px 10px; border: 1px solid #475569; border-radius: 8px; background: transparent; color: #93c5fd; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.hist-detail-transferir:hover { background: rgba(59, 130, 246, 0.12); }
+.hist-detail-transferir:focus-visible { outline: 2px solid #60a5fa; outline-offset: 2px; }

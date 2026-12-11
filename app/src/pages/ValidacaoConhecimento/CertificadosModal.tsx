@@ -89,7 +89,6 @@ export function CertificadosModal({ tentativa, cliente, ocorrencias, onFechar }:
       cargaHoraria,
       inicio,
       fim,
-      aproveitamento: automaticos.aproveitamento,
       dataGeracao,
     };
   }
@@ -114,7 +113,6 @@ export function CertificadosModal({ tentativa, cliente, ocorrencias, onFechar }:
         cargaHoraria,
         inicio,
         fim,
-        aproveitamento: automaticos.aproveitamento,
         dataGeracao,
       })
         .then((url) => {
@@ -131,7 +129,7 @@ export function CertificadosModal({ tentativa, cliente, ocorrencias, onFechar }:
       cancelado = true;
       window.clearTimeout(espera);
     };
-  }, [tipo, nomePrevia, cargaHoraria, inicio, fim, dataGeracao, automaticos.aproveitamento]);
+  }, [tipo, nomePrevia, cargaHoraria, inicio, fim, dataGeracao]);
 
   function fechar() {
     if (ocupado) return;
@@ -319,11 +317,6 @@ export function CertificadosModal({ tentativa, cliente, ocorrencias, onFechar }:
                   <small className={mostrarErro("cargaHoraria") ? "validacao-erro-campo" : ""}>{mostrarErro("cargaHoraria") || resumoCarga}</small>
                 </label>
                 <label>
-                  Aproveitamento
-                  <input value={automaticos.aproveitamento} readOnly aria-readonly="true" />
-                  <small>Resultado desta validação.</small>
-                </label>
-                <label>
                   Início do período
                   <input inputMode="numeric" placeholder="DD/MM/AAAA" value={inicio} onChange={(e) => setInicio(mascararDataCertificado(e.target.value))} aria-invalid={!!mostrarErro("inicio")} />
                   <small className={mostrarErro("inicio") ? "validacao-erro-campo" : ""}>{mostrarErro("inicio") || "Primeiro treinamento realizado."}</small>
@@ -334,9 +327,9 @@ export function CertificadosModal({ tentativa, cliente, ocorrencias, onFechar }:
                   <small className={mostrarErro("fim") ? "validacao-erro-campo" : ""}>{mostrarErro("fim") || "Data da validação do conhecimento."}</small>
                 </label>
                 <label>
-                  Data de geração
+                  Data de emissão
                   <input inputMode="numeric" placeholder="DD/MM/AAAA" value={dataGeracao} onChange={(e) => setDataGeracao(mascararDataCertificado(e.target.value))} aria-invalid={!!mostrarErro("dataGeracao")} />
-                  <small className={mostrarErro("dataGeracao") ? "validacao-erro-campo" : ""}>{mostrarErro("dataGeracao") || "Aparece no campo “Data”."}</small>
+                  <small className={mostrarErro("dataGeracao") ? "validacao-erro-campo" : ""}>{mostrarErro("dataGeracao") || "Aparece sobre a linha “Data de emissão”."}</small>
                 </label>
               </fieldset>
             </>

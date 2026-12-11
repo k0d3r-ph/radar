@@ -1,19 +1,18 @@
 import modelo from "../assets/certificado/modelo.jpg";
-import fonteNome from "../assets/certificado/great-vibes-latin.woff2";
 import fonteTexto from "../assets/certificado/open-sans-latin.woff2";
-import { montarTextoCertificado } from "./certificadoTreinamento";
+import { especialidadeCertificado, montarPeriodoCertificado, rotuloTipoCertificado } from "./certificadoTreinamento";
 import type { ConteudoCertificado } from "./certificadoTreinamento";
 
 /*
- * O modelo é a arte original do certificado com nome, texto e data apagados
- * (logo, selo e assinatura preservados). As medidas abaixo são do modelo,
- * 1280 × 904 px, e reproduzem as posições da arte original.
+ * O modelo é a arte do certificado (Systemsat · Infinity) com nome, faixa,
+ * valores e data apagados; rótulos, logos e assinatura ficam na imagem.
+ * As medidas abaixo são do modelo, 2480 × 1753 px.
  */
-const LARGURA = 1280;
-const ALTURA = 904;
-const FAMILIA_NOME = "RadarCertificadoNome";
-const FAMILIA_TEXTO = "RadarCertificadoTexto";
-const COR_TEXTO = "#0f2c35";
+const LARGURA = 2480;
+const ALTURA = 1753;
+const CENTRO = LARGURA / 2;
+const FAMILIA = "RadarCertificadoTexto";
+const COR_TEXTO = "#0a2444";
 
 let recursos: Promise<HTMLImageElement> | null = null;
 
@@ -27,21 +26,18 @@ function carregarImagem(src: string): Promise<HTMLImageElement> {
 }
 
 async function carregarRecursos(): Promise<HTMLImageElement> {
-  const fontes = [
-    new FontFace(FAMILIA_NOME, `url(${fonteNome})`),
-    new FontFace(FAMILIA_TEXTO, `url(${fonteTexto})`, { weight: "400" }),
-  ];
+  // Open Sans variável (400–700): o certificado usa o peso 700.
+  const fonte = new FontFace(FAMILIA, `url(${fonteTexto})`, { weight: "400 700" });
   const [imagem] = await Promise.all([
     carregarImagem(modelo),
-    ...fontes.map(async (fonte) => {
-      await fonte.load();
-      document.fonts.add(fonte);
+    fonte.load().then((f) => {
+      document.fonts.add(f);
     }),
   ]);
   return imagem;
 }
 
-/** Carrega modelo e fontes uma única vez por sessão; uma falha permite nova tentativa. */
+/** Carrega modelo e fonte uma única vez por sessão; uma falha permite nova tentativa. */
 function obterRecursos(): Promise<HTMLImageElement> {
   if (!recursos) {
     recursos = carregarRecursos().catch((erro) => {
@@ -52,23 +48,28 @@ function obterRecursos(): Promise<HTMLImageElement> {
   return recursos;
 }
 
-function quebrarLinhas(ctx: CanvasRenderingContext2D, texto: string, larguraMax: number): string[] {
-  const linhas: string[] = [];
-  let atual = "";
-  for (const palavra of texto.split(/\s+/).filter(Boolean)) {
-    const teste = atual ? `${atual} ${palavra}` : palavra;
-    if (atual && ctx.measureText(teste).width > larguraMax) {
-      linhas.push(atual);
-      atual = palavra;
-    } else {
-      atual = teste;
-    }
+/** Escreve centralizado em `x`, reduzindo a fonte até caber em `larguraMax`. */
+function escreverCentralizado(
+  ctx: CanvasRenderingContext2D,
+  texto: string,
+  x: number,
+  linhaBase: number,
+  tamanho: number,
+  larguraMax: number,
+  cor: string,
+) {
+  let atual = tamanho;
+  ctx.font = `700 ${atual}px "${FAMILIA}", "Open Sans", sans-serif`;
+  const minimo = Math.round(tamanho * 0.5);
+  while (atual > minimo && ctx.measureText(texto).width > larguraMax) {
+    atual -= 2;
+    ctx.font = `700 ${atual}px "${FAMILIA}", "Open Sans", sans-serif`;
   }
-  if (atual) linhas.push(atual);
-  return linhas;
+  ctx.fillStyle = cor;
+  ctx.fillText(texto, x, linhaBase, larguraMax);
 }
 
-/** Desenha o certificado e devolve o canvas (1280 × 904). */
+/** Desenha o certificado e devolve o canvas (2480 × 1753). */
 export async function desenharCertificado(conteudo: ConteudoCertificado): Promise<HTMLCanvasElement> {
   const imagem = await obterRecursos();
   const canvas = document.createElement("canvas");
@@ -79,31 +80,19 @@ export async function desenharCertificado(conteudo: ConteudoCertificado): Promis
 
   ctx.drawImage(imagem, 0, 0, LARGURA, ALTURA);
   ctx.textBaseline = "alphabetic";
-
-  // Nome do participante, manuscrito; reduz a fonte para nomes longos não
-  // invadirem o selo.
-  const nome = conteudo.participante.replace(/\s+/g, " ").trim();
-  let tamanhoNome = 124;
-  ctx.font = `${tamanhoNome}px "${FAMILIA_NOME}", cursive`;
-  while (tamanhoNome > 56 && ctx.measureText(nome).width > 800) {
-    tamanhoNome -= 4;
-    ctx.font = `${tamanhoNome}px "${FAMILIA_NOME}", cursive`;
-  }
-  ctx.fillStyle = "#272b2c";
-  ctx.textAlign = "left";
-  ctx.fillText(nome, 74, 400);
-
-  // Texto de conclusão.
-  ctx.font = `24px "${FAMILIA_TEXTO}", "Open Sans", sans-serif`;
-  ctx.fillStyle = COR_TEXTO;
-  const linhas = quebrarLinhas(ctx, montarTextoCertificado(conteudo), 712);
-  linhas.forEach((linha, i) => ctx.fillText(linha, 92, 541 + i * 33.5));
-
-  // Data de geração, sobre a linha "Data".
-  ctx.font = `28px "${FAMILIA_TEXTO}", "Open Sans", sans-serif`;
-  ctx.fillStyle = "#f0fdfe";
   ctx.textAlign = "center";
-  ctx.fillText(conteudo.dataGeracao.trim(), 237, 790);
+
+  const nome = conteudo.participante.replace(/\s+/g, " ").trim();
+  escreverCentralizado(ctx, nome, CENTRO, 742, 168, 1800, COR_TEXTO);
+  escreverCentralizado(ctx, especialidadeCertificado(conteudo.tipo), CENTRO, 874, 54, 1300, "#ffffff");
+
+  // Ênfase · Carga horária · Período, alinhados aos rótulos da arte.
+  escreverCentralizado(ctx, rotuloTipoCertificado(conteudo.tipo), 560, 1257, 58, 600, COR_TEXTO);
+  escreverCentralizado(ctx, conteudo.cargaHoraria.trim(), 1195, 1257, 58, 480, COR_TEXTO);
+  escreverCentralizado(ctx, montarPeriodoCertificado(conteudo.inicio, conteudo.fim), 1872, 1257, 58, 760, COR_TEXTO);
+
+  // Data de emissão, sobre a linha.
+  escreverCentralizado(ctx, conteudo.dataGeracao.trim(), 558, 1456, 54, 560, COR_TEXTO);
 
   return canvas;
 }
@@ -111,5 +100,5 @@ export async function desenharCertificado(conteudo: ConteudoCertificado): Promis
 /** Certificado em JPEG (data URL), pronto para pré-visualizar, baixar ou enviar. */
 export async function gerarCertificadoImagem(conteudo: ConteudoCertificado): Promise<string> {
   const canvas = await desenharCertificado(conteudo);
-  return canvas.toDataURL("image/jpeg", 0.92);
+  return canvas.toDataURL("image/jpeg", 0.9);
 }

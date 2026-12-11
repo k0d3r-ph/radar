@@ -28,7 +28,9 @@ const {
   dataCertificadoValida,
   formatarCargaHoraria,
   mascararDataCertificado,
-  montarTextoCertificado,
+  especialidadeCertificado,
+  montarPeriodoCertificado,
+  rotuloTipoCertificado,
   nomeArquivoCertificado,
   participantesSugeridos,
 } = modulo.namespace;
@@ -94,13 +96,12 @@ test("sem treinamentos anteriores, o período começa e termina na validação",
   assert.equal(dados.fim, "11/03/2024");
 });
 
-test("texto das duas versões do certificado", () => {
-  const base = { cargaHoraria: "7h40min", inicio: "05/02/2024", fim: "11/03/2024", aproveitamento: "89%" };
-  assert.equal(
-    montarTextoCertificado({ ...base, tipo: "roubo_furto" }),
-    "Concluiu o treinamento da plataforma SSX, com ênfase em Roubo e Furto com carga horária de 7h40min, no período de 05/02/2024 a 11/03/2024. Obteve 89% de aproveitamento.",
-  );
-  assert.match(montarTextoCertificado({ ...base, tipo: "gestao_frotas" }), /ênfase em Gestão de Frotas com carga/);
+test("textos das duas versões do certificado", () => {
+  assert.equal(rotuloTipoCertificado("seguranca"), "Segurança");
+  assert.equal(especialidadeCertificado("seguranca"), "Especialista em Segurança");
+  assert.equal(rotuloTipoCertificado("gestao_frotas"), "Gestão de Frotas");
+  assert.equal(especialidadeCertificado("gestao_frotas"), "Especialista em Gestão");
+  assert.equal(montarPeriodoCertificado(" 05/02/2024", "11/03/2024 "), "05/02/2024 a 11/03/2024");
 });
 
 test("datas, nomes sugeridos e nome do arquivo", () => {

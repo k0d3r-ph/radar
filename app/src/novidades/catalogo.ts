@@ -60,6 +60,16 @@ const EQUIPE: PerfilNovidade[] = ["master", "treinador", "cs", "suporte"];
 
 export const NOVIDADES: Novidade[] = [
   {
+    id: "2026-12-11-01",
+    data: "2026-12-11",
+    area: "Validação do conhecimento",
+    tipo: "melhoria",
+    titulo: "Novo visual do certificado de treinamento",
+    descricao:
+      "Os certificados ganharam a nova arte Systemsat · Infinity, com o nome do participante em destaque e os campos Ênfase, Carga horária, Período e Data de emissão. O tipo \"Roubo e Furto\" passou a se chamar \"Segurança\".",
+    perfis: GESTORES,
+  },
+  {
     id: "2026-12-10-02",
     data: "2026-12-10",
     area: "Histórico",

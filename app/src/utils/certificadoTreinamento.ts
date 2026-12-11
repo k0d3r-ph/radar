@@ -4,11 +4,12 @@ import { instanteRealizacaoTreinamento, isTreinamentoRealizado } from "./temasTr
 /** Aproveitamento mínimo para emitir certificado (mesmo corte da aprovação). */
 export const APROVEITAMENTO_MINIMO_CERTIFICADO = 80;
 
-export type TipoCertificado = "roubo_furto" | "gestao_frotas";
+export type TipoCertificado = "seguranca" | "gestao_frotas";
 
-export const TIPOS_CERTIFICADO: { valor: TipoCertificado; rotulo: string }[] = [
-  { valor: "roubo_furto", rotulo: "Roubo e Furto" },
-  { valor: "gestao_frotas", rotulo: "Gestão de Frotas" },
+/** `rotulo` vai no campo "Ênfase"; `especialidade`, na faixa abaixo do nome. */
+export const TIPOS_CERTIFICADO: { valor: TipoCertificado; rotulo: string; especialidade: string }[] = [
+  { valor: "seguranca", rotulo: "Segurança", especialidade: "Especialista em Segurança" },
+  { valor: "gestao_frotas", rotulo: "Gestão de Frotas", especialidade: "Especialista em Gestão" },
 ];
 
 /** Arredondamento da carga horária exibida no certificado. */
@@ -128,7 +129,6 @@ export type ConteudoCertificado = {
   cargaHoraria: string;
   inicio: string;
   fim: string;
-  aproveitamento: string;
   dataGeracao: string;
 };
 
@@ -136,8 +136,13 @@ export function rotuloTipoCertificado(tipo: TipoCertificado): string {
   return TIPOS_CERTIFICADO.find((t) => t.valor === tipo)?.rotulo ?? "";
 }
 
-export function montarTextoCertificado(c: Omit<ConteudoCertificado, "participante" | "dataGeracao">): string {
-  return `Concluiu o treinamento da plataforma SSX, com ênfase em ${rotuloTipoCertificado(c.tipo)} com carga horária de ${c.cargaHoraria.trim()}, no período de ${c.inicio.trim()} a ${c.fim.trim()}. Obteve ${c.aproveitamento.trim()} de aproveitamento.`;
+export function especialidadeCertificado(tipo: TipoCertificado): string {
+  return TIPOS_CERTIFICADO.find((t) => t.valor === tipo)?.especialidade ?? "";
+}
+
+/** "05/02/2024 a 11/03/2024", como sai no campo "Período". */
+export function montarPeriodoCertificado(inicio: string, fim: string): string {
+  return `${inicio.trim()} a ${fim.trim()}`;
 }
 
 /** Valida DD/MM/AAAA de verdade (sem 31/02). */

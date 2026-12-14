@@ -21,6 +21,7 @@ import { UsuariosController } from '../../adapters/controllers/UsuariosControlle
 import { GerenciarUsuarios } from '../../application/use-cases/GerenciarUsuarios.js';
 import { AutenticadorRadar, PERFIS_GESTORES, PERFIS_RADAR } from '../../adapters/middlewares/autenticacaoRadar.js';
 import { config } from '../config/env.js';
+import { registrarIntegracoes } from './integracoes.js';
 
 const profilePhotoParser = express.raw({
   type: ['image/jpeg', 'image/png', 'image/webp'],
@@ -157,6 +158,13 @@ export function createApiApp({ tarefasAutomaticas = false }: { tarefasAutomatica
 
   const iaController = new IaController();
   app.post('/api/ia/resumir', autenticador.exigir(PERFIS_RADAR), (req, res) => iaController.resumir(req, res));
+
+  // API de integrações (sistema do CS): chaves, eventos de webhook e atualizações externas.
+  const encerrarIntegracoes = registrarIntegracoes(app, {
+    banco, pool: poolPostgres, indice, usuarios: usuariosRepo, autenticador, tarefasAutomaticas,
+  });
+  const encerrarTarefas = app.locals.encerrarTarefasAutomaticas as (() => void) | undefined;
+  app.locals.encerrarTarefasAutomaticas = () => { encerrarIntegracoes(); encerrarTarefas?.(); };
 
   const centraisController = new CentraisController(usuariosRepo, adminAuth);
   app.get('/api/centrais/id-central', (req, res) => centraisController.buscarIdCentral(req, res));

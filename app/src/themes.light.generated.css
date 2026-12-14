@@ -176,6 +176,50 @@ body.light-theme .avatar-usuario {
     color: #e2e8f0
 }
 
+/* ── components/AvisosIntegracao.css ── */
+body.light-theme .aviso-integracao {
+    border: 1px solid #cbd5e1;
+    background: #f8fafc;
+    box-shadow: 0 12px 32px rgba(15, 23, 42, 0.099), 0 2px 6px rgba(15, 23, 42, 0.066);
+    color: #0f172a
+}
+body.light-theme .aviso-integracao::before {
+    background: #818cf8
+}
+body.light-theme .aviso-integracao-origem {
+    color: #4b67f0
+}
+body.light-theme .aviso-integracao-fechar {
+    color: #475569
+}
+body.light-theme .aviso-integracao-fechar:hover {
+    background: rgba(148, 163, 184, 0.14);
+    color: #0f172a
+}
+body.light-theme .aviso-integracao-titulo {
+    color: #0f172a
+}
+body.light-theme .aviso-integracao-empresa {
+    color: #475569
+}
+body.light-theme .aviso-integracao-texto {
+    color: #334155
+}
+body.light-theme .aviso-integracao-rodape {
+    color: #475569
+}
+body.light-theme .aviso-integracao-abrir {
+    background: #4f46e5;
+    color: #ffffff
+}
+body.light-theme .aviso-integracao-abrir:hover {
+    background: #4338ca
+}
+body.light-theme .aviso-integracao-fechar:focus-visible,
+body.light-theme .aviso-integracao-abrir:focus-visible {
+    outline: 2px solid #60a5fa
+}
+
 /* ── components/ChecklistTarefas.css ── */
 body.light-theme .checklist-novas {
     border: 1px solid #3b82f6;
@@ -3755,6 +3799,10 @@ body.light-theme .hist-atualizacao-item {
 body.light-theme .hist-atualizacao-meta {
     color: #64748b
 }
+body.light-theme .hist-atualizacao-integracao {
+    background: rgba(99, 102, 241, 0.14);
+    color: #4f46e5
+}
 body.light-theme .hist-atualizacao-item p {
     color: #334155
 }
@@ -5154,6 +5202,186 @@ body.light-theme .home-score-deducao-remover:hover {
 }
 body.light-theme .cliente-pendencias {
     border: 1px solid #f59e0b
+}
+
+/* ── pages/Integracoes/Integracoes.css ── */
+body.light-theme .integracoes-page {
+    color: #0f172a
+}
+body.light-theme .integracoes-header h1 {
+    color: #0f172a
+}
+body.light-theme .integracoes-header p {
+    color: #475569
+}
+body.light-theme .integracoes-card {
+    border: 1px solid #e2e8f0;
+    background: #ffffff;
+    box-shadow: 0 10px 30px rgba(15, 23, 42, 0.055)
+}
+body.light-theme .integracoes-card--master {
+    border-color: rgba(52, 211, 153, 0.25)
+}
+body.light-theme .integracoes-card h2 {
+    color: #0f172a
+}
+body.light-theme .integracoes-icone {
+    color: #1d845f
+}
+body.light-theme .integracoes-selo {
+    background: rgba(52, 211, 153, 0.14);
+    color: #16875a
+}
+body.light-theme .integracoes-subtitulo {
+    color: #0f172a
+}
+body.light-theme .integracoes-texto {
+    color: #334155
+}
+body.light-theme .integracoes-vazio {
+    color: #475569
+}
+body.light-theme .integracoes-erro {
+    color: #eb1313
+}
+body.light-theme .integracoes-meta {
+    color: #475569
+}
+body.light-theme .integracoes-card code {
+    background: rgba(148, 163, 184, 0.12);
+    color: #0f172a
+}
+body.light-theme .integracoes-dl dt {
+    color: #475569
+}
+body.light-theme .integracoes-dl dd {
+    color: #0f172a
+}
+body.light-theme .integracoes-btn-primario {
+    background: linear-gradient(135deg, #10b981, #059669);
+    color: #ffffff
+}
+body.light-theme .integracoes-btn-secundario {
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #0f172a
+}
+body.light-theme .integracoes-btn-perigo {
+    border: 1px solid rgba(248, 113, 113, 0.4);
+    background: rgba(127, 29, 29, 0.25);
+    color: #eb1313
+}
+body.light-theme .integracoes-btn-copiar {
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #334155
+}
+body.light-theme .integracoes-btn-primario:focus-visible,
+body.light-theme .integracoes-btn-secundario:focus-visible,
+body.light-theme .integracoes-btn-perigo:focus-visible,
+body.light-theme .integracoes-btn-copiar:focus-visible,
+body.light-theme .integracoes-endpoint summary:focus-visible,
+body.light-theme .integracoes-codigo pre:focus-visible {
+    outline: 2px solid #60a5fa
+}
+body.light-theme .integracoes-tabela th {
+    border-bottom: 1px solid #e2e8f0;
+    color: #475569
+}
+body.light-theme .integracoes-tabela td {
+    border-bottom: 1px solid #e8edf3;
+    color: #0f172a
+}
+body.light-theme .integracoes-nome {
+    color: #0f172a
+}
+body.light-theme .integracoes-linha-revogada td {
+    color: #475569
+}
+body.light-theme .integracoes-linha-entregas > td {
+    background: #ffffff
+}
+body.light-theme .integracoes-escopo {
+    background: rgba(99, 102, 241, 0.16);
+    color: #4668f0
+}
+body.light-theme .integracoes-status--entregue {
+    background: rgba(16, 185, 129, 0.15);
+    color: #16875a
+}
+body.light-theme .integracoes-status--pendente {
+    background: rgba(245, 158, 11, 0.15);
+    color: #ac630e
+}
+body.light-theme .integracoes-status--falhou {
+    background: rgba(239, 68, 68, 0.15);
+    color: #eb1313
+}
+body.light-theme .integracoes-endpoint {
+    border: 1px solid #cbd5e1;
+    background: #ffffff
+}
+body.light-theme .integracoes-endpoint-seta {
+    color: #475569
+}
+body.light-theme .integracoes-endpoint-corpo > p {
+    color: #334155
+}
+body.light-theme .integracoes-metodo--get {
+    background: rgba(59, 130, 246, 0.18);
+    color: #1271db
+}
+body.light-theme .integracoes-metodo--post {
+    background: rgba(16, 185, 129, 0.18);
+    color: #16875a
+}
+body.light-theme .integracoes-card .integracoes-caminho {
+    color: #0f172a
+}
+body.light-theme .integracoes-codigo {
+    border: 1px solid #cbd5e1
+}
+body.light-theme .integracoes-codigo-topo {
+    border-bottom: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #475569
+}
+body.light-theme .integracoes-codigo pre {
+    background: #f8fafc;
+    color: #0f172a
+}
+body.light-theme .integracoes-campo > label,
+body.light-theme .integracoes-campo legend {
+    color: #334155
+}
+body.light-theme .integracoes-campo input[type="url"],
+body.light-theme .integracoes-campo input:not([type]) {
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #0f172a
+}
+body.light-theme .integracoes-campo input:focus-visible {
+    outline: 2px solid #60a5fa
+}
+body.light-theme .integracoes-campo small {
+    color: #475569
+}
+body.light-theme .integracoes-check {
+    color: #0f172a
+}
+body.light-theme .integracoes-eventos {
+    border: 1px solid #cbd5e1
+}
+body.light-theme .integracoes-chave-criada {
+    border: 1px solid rgba(245, 158, 11, 0.45);
+    background: rgba(120, 53, 15, 0.22);
+    color: #ad640e
+}
+body.light-theme .integracoes-segredo span {
+    color: #ac630e
+}
+body.light-theme .integracoes-card .integracoes-segredo code {
+    background: #ffffff
 }
 
 /* ── pages/Login/Login.css ── */

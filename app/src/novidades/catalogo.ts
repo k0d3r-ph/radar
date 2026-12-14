@@ -60,6 +60,41 @@ const EQUIPE: PerfilNovidade[] = ["master", "treinador", "cs", "suporte"];
 
 export const NOVIDADES: Novidade[] = [
   {
+    id: "2026-12-14-02",
+    data: "2026-12-14",
+    area: "Integrações",
+    tipo: "novidade",
+    titulo: "Chaves de acesso para sistemas parceiros",
+    descricao:
+      "Na tela Integrações, o Master cria uma chave para cada sistema que vai se conectar ao Radar (por exemplo, o sistema do CS), escolhe o que ele pode fazer e, se quiser, o endereço que recebe os avisos da esteira. A chave aparece uma única vez, para copiar e entregar ao responsável pelo sistema. Na mesma lista dá para editar as permissões e o endereço dos avisos de uma chave sem trocá-la, testar o envio, ver o que foi entregue e revogar uma chave quando o acesso não for mais necessário.",
+    perfis: ["master"],
+    tour: [
+      {
+        rota: "/integracoes",
+        alvo: "integracoes-chaves",
+        titulo: "Chaves de API",
+        texto: "Crie, edite, teste e revogue aqui as chaves dos sistemas parceiros. Só o Master vê esta parte.",
+      },
+    ],
+  },
+  {
+    id: "2026-12-14-01",
+    data: "2026-12-14",
+    area: "Integrações",
+    tipo: "novidade",
+    titulo: "Radar conectado ao sistema do CS",
+    descricao:
+      "O menu ganhou a tela Integrações, com tudo o que o sistema do CS precisa para se conectar ao Radar: consultar as ocorrências de um cliente pelo IdCentral, receber avisos quando um cliente é suspenso, entra em risco de churn ou é cancelado, e registrar atualizações nas ocorrências. Quando o sistema do CS registrar uma atualização, aparece um aviso no canto da tela com o resumo e o botão \"Abrir ocorrência\"; no Histórico, essas atualizações aparecem marcadas com o nome do sistema.",
+    tour: [
+      {
+        alvo: "menu-integracoes",
+        opcional: true,
+        titulo: "Nova tela Integrações",
+        texto: "Por aqui você vê como o sistema do CS se conecta ao Radar e quais avisos ele recebe.",
+      },
+    ],
+  },
+  {
     id: "2026-12-11-01",
     data: "2026-12-11",
     area: "Validação do conhecimento",

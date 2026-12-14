@@ -312,4 +312,74 @@ create table whatsapp_feriados (
 alter table materiais_itens add column link text check (link is null or link <> '');
 `,
   },
+  {
+    versao: 15,
+    nome: 'integrações externas (chaves de API, eventos de webhook e atualizações recebidas)',
+    // Tabelas relacionais, fora de /api/dados: só a API de integrações as lê e grava (ver
+    // server/INTEGRACOES.md). A chave fica só como hash SHA-256; o segredo do webhook precisa
+    // ficar legível para assinar as entregas. integracao_estado_clientes guarda a última
+    // situação vista de cada cliente para detectar mudanças (suspensão, churn...).
+    sql: `
+create table integracao_chaves (
+  id text primary key check (id <> ''),
+  nome text not null check (nome <> ''),
+  prefixo text not null,
+  hash text not null unique,
+  escopos text[] not null default '{}',
+  webhook_url text check (webhook_url is null or webhook_url <> ''),
+  webhook_segredo text,
+  webhook_eventos text[] not null default '{}',
+  criada_em timestamptz not null default now(),
+  criada_por_uid text,
+  criada_por_nome text,
+  revogada_em timestamptz,
+  revogada_por_nome text,
+  ultimo_uso_em timestamptz
+);
+
+create table integracao_eventos (
+  id bigserial primary key,
+  tipo text not null,
+  empresa_id text,
+  id_central text,
+  dados jsonb not null check (jsonb_typeof(dados) = 'object'),
+  criado_em timestamptz not null default now()
+);
+create index integracao_eventos_criado_em on integracao_eventos (criado_em);
+
+create table integracao_entregas (
+  evento_id bigint not null references integracao_eventos (id) on delete cascade,
+  chave_id text not null references integracao_chaves (id) on delete cascade,
+  status text not null default 'pendente' check (status in ('pendente', 'entregue', 'falhou')),
+  tentativas integer not null default 0,
+  proxima_tentativa_em timestamptz not null default now(),
+  ultimo_status_http integer,
+  ultimo_erro text,
+  entregue_em timestamptz,
+  atualizado_em timestamptz not null default now(),
+  primary key (evento_id, chave_id)
+);
+create index integracao_entregas_pendentes on integracao_entregas (proxima_tentativa_em) where status = 'pendente';
+create index integracao_entregas_chave on integracao_entregas (chave_id, evento_id desc);
+
+create table integracao_estado_clientes (
+  empresa_id text primary key check (empresa_id <> ''),
+  estado jsonb not null check (jsonb_typeof(estado) = 'object'),
+  atualizado_em timestamptz not null default now()
+);
+
+create table integracao_atualizacoes_recebidas (
+  id bigserial primary key,
+  ocorrencia_id text not null,
+  numero text,
+  empresa text,
+  id_central text,
+  descricao text not null,
+  autor text,
+  chave_id text,
+  sistema text,
+  recebida_em timestamptz not null default now()
+);
+`,
+  },
 ];

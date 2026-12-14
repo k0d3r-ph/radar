@@ -21,6 +21,7 @@ import {
   MessageCircle,
   MessagesSquare,
   Moon,
+  Plug,
   Sparkles,
   Sun,
   Tags,
@@ -40,6 +41,8 @@ import Novidades from "./pages/Novidades/Novidades";
 import { NovidadesPopup } from "./novidades/NovidadesPopup";
 import { TourNovidadesProvider } from "./novidades/TourNovidades";
 import ChecklistTarefas from "./components/ChecklistTarefas";
+import { AvisosIntegracao } from "./components/AvisosIntegracao";
+import { Integracoes } from "./pages/Integracoes/Integracoes";
 import { NotificacoesWhatsApp } from "./components/NotificacoesWhatsApp";
 import { useVerificaVersao } from "./utils/useVerificaVersao";
 import { ValidacaoConhecimento } from "./pages/ValidacaoConhecimento/ValidacaoConhecimento";
@@ -387,6 +390,17 @@ function AppRoutes() {
             </NavLink>
           )}
           <NavLink
+            to="/integracoes"
+            className={({ isActive }) => "nav-link" + (isActive ? " active" : "")}
+            onClick={fecharMenu}
+            aria-label="Integrações"
+            title="Integrações"
+            data-tour="menu-integracoes"
+          >
+            <Plug className="nav-link-icon" size={18} aria-hidden="true" />
+            <span className="nav-link-label">Integrações</span>
+          </NavLink>
+          <NavLink
             to="/novidades"
             className={({ isActive }) => "nav-link" + (isActive ? " active" : "")}
             onClick={fecharMenu}
@@ -488,6 +502,7 @@ function AppRoutes() {
         <Route path="/relatorio-score" element={<Navigate to="/relatorios" replace />} />
         <Route path="/relatorios" element={<Relatorios />} />
         <Route path="/novidades" element={<Novidades />} />
+        <Route path="/integracoes" element={<Integracoes />} />
         
         <Route path="*" element={<Navigate to={role === "painel" ? "/relatorios" : "/home"} replace />} />
       </Routes>
@@ -495,6 +510,7 @@ function AppRoutes() {
 
       <ChecklistTarefas />
       {(role === "master" || role === "treinador") && <NotificacoesWhatsApp />}
+      <AvisosIntegracao />
       <NovidadesPopup />
       {modalPerfilAberto && user && (
         <PerfilUsuarioModal

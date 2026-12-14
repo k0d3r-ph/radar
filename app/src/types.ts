@@ -433,6 +433,13 @@ export type Atualizacao = {
   /** Instante original da atualização; preservado ao corrigir seu texto. */
   updatedAt: number;
   responsavel?: string;
+  /** "integracao" quando veio de um sistema externo pela API de integrações (ver server/INTEGRACOES.md). */
+  origem?: "integracao";
+  /** Nome da chave de API (sistema) que registrou a atualização. */
+  sistema?: string;
+  chaveId?: string;
+  /** Id da atualização no sistema de origem (evita duplicar reenvios). */
+  idExterno?: string;
 };
 
 export interface Historico {

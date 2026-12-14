@@ -5863,6 +5863,11 @@ Score atual: ${novoScore !== null ? novoScore : "Neutro"}${linhaAjustePercepcao}
                               {at.responsavel
                                 ? ` · ${formatarNome(at.responsavel)}`
                                 : ""}
+                              {at.origem === "integracao" && (
+                                <span className="hist-atualizacao-integracao">
+                                  via {at.sistema || "integração"}
+                                </span>
+                              )}
                             </span>
                             {!isEditingThis && role === "master" && (
                               <div style={{ display: "flex", gap: "8px" }}>

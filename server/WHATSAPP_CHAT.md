@@ -48,6 +48,7 @@ As ações ficam no menu de cada bolha: a setinha que aparece ao passar o mouse 
 ## Áudios: tocar em segundo plano e transcrever
 
 - **Tocador único:** só um áudio toca por vez, e ele continua ao trocar de conversa. Uma barra no canto inferior mostra o contato e o tempo, com pausar, velocidade, fechar e um clique para voltar à conversa do áudio. Sair da tela Conversas para o áudio.
+- **Áudios em sequência (como no WhatsApp):** ao terminar um áudio, se a mensagem seguinte da mesma conversa também é áudio (de qualquer remetente), ela toca sozinha, baixando o arquivo se preciso. Um bipe curto marca a passagem e outro, mais grave, o fim de uma sequência (sons gerados com Web Audio, sem arquivo). Continua mesmo depois de trocar de conversa; pausar, fechar ou tocar outro áudio interrompe. Ver `tocadorAudio.ts` e `arquivosChat.ts` (cache dos arquivos baixados).
 - **Transcrição sob demanda:** o botão **Transcrever** abaixo do áudio manda o arquivo ao Gemini (mesma chave `GEMINI_API_KEY` dos outros recursos de IA, lida pelo bot no `server/.env`). O texto fica em `whatsapp_mensagens.transcricao` (migração 10) e aparece para toda a equipe pelo socket. Pedidos repetidos do mesmo áudio, inclusive de duas pessoas ao mesmo tempo, viram uma única chamada à IA. Áudios acima de 15 MB não são transcritos. Sem a chave configurada, a rota responde 503 com o aviso para falar com o administrador.
 
 ## Resumo do atendimento com a IA

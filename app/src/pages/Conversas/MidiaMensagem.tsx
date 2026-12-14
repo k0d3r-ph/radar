@@ -4,25 +4,7 @@ import { baixarMidiaChat, type MensagemChat } from "../../services/conversasWhat
 import { ROTULO_TIPO_MENSAGEM, diaBrasilia, formatarTamanho, horaBrasilia } from "./formatacaoChat";
 import { VisualizadorImagem } from "./VisualizadorImagem";
 import { formatarTempo, tocadorAudio, useTocadorAudio } from "./tocadorAudio";
-
-/**
- * Endereços locais (blob:) dos arquivos já baixados nesta aba. Limitado para não acumular
- * memória: os mais antigos são liberados e baixados de novo se voltarem à tela.
- */
-const cacheArquivos = new Map<string, string>();
-const LIMITE_CACHE = 60;
-
-function guardarNoCache(mensagemId: string, blob: Blob): string {
-  const url = URL.createObjectURL(blob);
-  cacheArquivos.set(mensagemId, url);
-  while (cacheArquivos.size > LIMITE_CACHE) {
-    const [maisAntigo, urlAntiga] = cacheArquivos.entries().next().value as [string, string];
-    cacheArquivos.delete(maisAntigo);
-    // O áudio que está tocando (talvez de outra conversa) continua válido.
-    if (urlAntiga !== tocadorAudio.urlEmUso()) URL.revokeObjectURL(urlAntiga);
-  }
-  return url;
-}
+import { arquivoEmCache, guardarNoCache } from "./arquivosChat";
 
 const PREFIXO_DOWNLOAD: Record<string, string> = { imagem: "imagem", figurinha: "figurinha", video: "video", audio: "audio" };
 
@@ -153,7 +135,7 @@ interface Props {
 
 export function MidiaMensagem({ mensagem, tituloConversa }: Props) {
   const { midia, tipo } = mensagem;
-  const [url, setUrl] = useState<string | null>(() => cacheArquivos.get(mensagem.id) ?? null);
+  const [url, setUrl] = useState<string | null>(() => arquivoEmCache(mensagem.id));
   const [carregando, setCarregando] = useState(false);
   const [ampliada, setAmpliada] = useState(false);
   // O erro vale só para a situação em que aconteceu: se o arquivo ficar pronto, some.
@@ -163,7 +145,7 @@ export function MidiaMensagem({ mensagem, tituloConversa }: Props) {
   const tamanho = formatarTamanho(midia?.tamanho);
 
   async function carregar(): Promise<string | null> {
-    const emCache = cacheArquivos.get(mensagem.id);
+    const emCache = arquivoEmCache(mensagem.id);
     if (emCache) {
       setUrl(emCache);
       return emCache;

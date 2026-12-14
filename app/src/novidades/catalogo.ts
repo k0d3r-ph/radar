@@ -60,6 +60,16 @@ const EQUIPE: PerfilNovidade[] = ["master", "treinador", "cs", "suporte"];
 
 export const NOVIDADES: Novidade[] = [
   {
+    id: "2026-12-14-04",
+    data: "2026-12-14",
+    area: "Conversas",
+    tipo: "melhoria",
+    titulo: "Áudios seguidos tocam em sequência",
+    descricao:
+      "Como no WhatsApp: ao terminar um áudio, o próximo toca sozinho se a mensagem seguinte da conversa também for um áudio. Um bipe curto marca a passagem para o próximo e outro avisa quando a sequência termina. Para interromper, pause ou feche o áudio a qualquer momento.",
+    perfis: GESTORES,
+  },
+  {
     id: "2026-12-14-03",
     data: "2026-12-14",
     area: "Validação do conhecimento",

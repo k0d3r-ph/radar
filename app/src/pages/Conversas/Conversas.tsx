@@ -56,6 +56,7 @@ import { TranscricaoAudio } from "./TranscricaoAudio";
 import { BarraAudioTocando } from "./BarraAudioTocando";
 import { MenuConversa } from "./MenuConversa";
 import { tocadorAudio } from "./tocadorAudio";
+import { obterArquivo } from "./arquivosChat";
 import { NomeContatoModal } from "./NomeContatoModal";
 import { PainelPlantao } from "./PainelPlantao";
 import { usePlantao } from "./usePlantao";
@@ -272,6 +273,22 @@ export function Conversas() {
   }, [setSearchParams]);
   // O áudio segue tocando entre conversas, mas para ao sair da tela Conversas.
   useEffect(() => () => tocadorAudio.parar(), []);
+
+  // Áudios seguidos tocam em sequência, como no WhatsApp: ao terminar um, toca o seguinte da
+  // mesma conversa se a próxima mensagem também for áudio (de quem quer que tenha enviado).
+  // Lê as mensagens pela ref para enxergar inclusive as que chegaram durante o áudio.
+  const mensagensRef = useRef(mensagens);
+  useEffect(() => {
+    mensagensRef.current = mensagens;
+  }, [mensagens]);
+  useEffect(() => tocadorAudio.definirBuscaProximo(async ({ mensagemId, conversaId }) => {
+    const itens = mensagensRef.current[conversaId]?.itens ?? [];
+    const indice = itens.findIndex((m) => m.id === mensagemId);
+    const proxima = indice >= 0 ? itens[indice + 1] : undefined;
+    if (!proxima || proxima.tipo !== "audio" || !proxima.midia) return null;
+    if (proxima.midia.status !== "disponivel" && proxima.midia.status !== "pendente") return null;
+    return { mensagemId: proxima.id, url: await obterArquivo(proxima.id) };
+  }), []);
 
   const removerConversaLocalRef = useRef(removerConversaLocal);
   useEffect(() => {

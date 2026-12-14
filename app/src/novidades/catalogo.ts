@@ -60,6 +60,16 @@ const EQUIPE: PerfilNovidade[] = ["master", "treinador", "cs", "suporte"];
 
 export const NOVIDADES: Novidade[] = [
   {
+    id: "2026-12-14-03",
+    data: "2026-12-14",
+    area: "Validação do conhecimento",
+    tipo: "melhoria",
+    titulo: "Pontos da validação aprovada na hora e aviso de conclusão com os 80%",
+    descricao:
+      "Ao concluir uma validação aprovada, os pontos de \"Validação do conhecimento aprovada\" entram na Gamificação em poucos segundos, sem a espera de alguns minutos que havia antes. E a mensagem de WhatsApp que avisa os supervisores sobre a conclusão da esteira agora informa que o cliente atingiu o mínimo de 80% na validação e está apto a receber o certificado.",
+    perfis: GESTORES,
+  },
+  {
     id: "2026-12-14-02",
     data: "2026-12-14",
     area: "Integrações",

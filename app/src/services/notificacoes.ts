@@ -308,7 +308,9 @@ export function montarMensagemConclusaoEsteiraGestao(
   const linkLinha = ocorrenciaId
     ? `\n${construirUrlOcorrencia(ocorrenciaId)}`
     : "";
-  return `🎉 O cliente *${empresa.nomeEmpresa}* concluiu a esteira de onboarding!${csLinha}${comercialLinha}${linkLinha}\n\nAcesse o Radar para mais detalhes.`;
+  // A esteira só termina com a aprovação na Validação do conhecimento (80% ou mais),
+  // que também libera o Certificado Systemsat.
+  return `🎉 O cliente *${empresa.nomeEmpresa}* concluiu a esteira de onboarding!\n🏅 Atingiu o mínimo de *80%* na validação do conhecimento e está apto a receber o certificado.${csLinha}${comercialLinha}${linkLinha}\n\nAcesse o Radar para mais detalhes.`;
 }
 
 export function montarMensagemSuspensaoGestao(

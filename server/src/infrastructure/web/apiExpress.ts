@@ -85,7 +85,9 @@ export function createApiApp({ tarefasAutomaticas = false }: { tarefasAutomatica
   app.delete('/api/profile-photos/:uid', (req, res) => profilePhotosController.remover(req, res));
 
   registrarCsat(app, banco, adminAuth);
-  const validacao = new ValidacaoConhecimentoController(banco, adminAuth);
+  // Definido mais abaixo, junto dos pontos automáticos (só quando as tarefas automáticas rodam).
+  let lancarPontosAgora: (() => void) | undefined;
+  const validacao = new ValidacaoConhecimentoController(banco, adminAuth, undefined, () => lancarPontosAgora?.());
   app.get('/api/validacao/perguntas', validacao.executar('perguntas'));
   app.post('/api/validacao/perguntas', validacao.executar('adicionar'));
   app.post('/api/validacao/perguntas/:id/atualizar', validacao.executar('atualizarPergunta'));
@@ -119,6 +121,9 @@ export function createApiApp({ tarefasAutomaticas = false }: { tarefasAutomatica
       .catch(() => console.error('[Pontos automáticos] Não foi possível lançar os pontos. Nova tentativa em cinco minutos.'));
     const timerPontos = setInterval(lancarPontos, 5 * 60_000);
     timerPontos.unref();
+    // Validação aprovada pontua na hora. A espera curta deixa o índice (que reaproveita a leitura
+    // por até 1 s) enxergar a tentativa recém-concluída; a rodada de 5 minutos segue como garantia.
+    lancarPontosAgora = () => { setTimeout(lancarPontos, 2_000).unref(); };
     app.locals.encerrarTarefasAutomaticas = () => { clearInterval(timer); clearInterval(timerPontos); indice.encerrar(); };
     void atualizar();
     void lancarPontos();

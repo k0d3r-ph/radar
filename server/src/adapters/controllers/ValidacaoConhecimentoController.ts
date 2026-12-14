@@ -18,7 +18,16 @@ async function gerarTextoIa(prompt: string): Promise<string> {
 
 export class ValidacaoConhecimentoController {
   private readonly repo: GerenciarValidacaoConhecimento | null;
-  constructor(private readonly db: BancoDocumentos | null, private readonly auth: Auth | null, private readonly gerarTexto: (prompt: string) => Promise<string> = gerarTextoIa) { this.repo = db ? new GerenciarValidacaoConhecimento(db) : null; }
+  /**
+   * @param aoAprovar - Chamado depois de concluir uma tentativa aprovada (ex.: lançar os pontos
+   * automáticos da Gamificação na hora). Falhas ficam com quem o fornece; a resposta não espera.
+   */
+  constructor(
+    private readonly db: BancoDocumentos | null,
+    private readonly auth: Auth | null,
+    private readonly gerarTexto: (prompt: string) => Promise<string> = gerarTextoIa,
+    private readonly aoAprovar?: () => void,
+  ) { this.repo = db ? new GerenciarValidacaoConhecimento(db) : null; }
   executar = (acao: 'perguntas' | 'adicionar' | 'atualizarPergunta' | 'indicadores' | 'listar' | 'iniciar' | 'salvar' | 'concluir' | 'cancelar' | 'assumir' | 'analisar') => async (req: Request, res: Response) => {
     res.set('Cache-Control', 'no-store');
     try {
@@ -39,7 +48,12 @@ export class ValidacaoConhecimentoController {
         case 'listar': result = await this.repo.listar(String(req.query.empresaId || '')); break;
         case 'iniciar': result = await this.repo.iniciar(body, user); break;
         case 'salvar': result = await this.repo.salvar(req.params.id, body, user); break;
-        case 'concluir': result = await this.repo.concluir(req.params.id, body.revisao, user, body.impressoesAgenda, body.analiseDesempenho); break;
+        case 'concluir': {
+          const concluida = await this.repo.concluir(req.params.id, body.revisao, user, body.impressoesAgenda, body.analiseDesempenho);
+          if (concluida.aprovada === true) this.aoAprovar?.();
+          result = concluida;
+          break;
+        }
         case 'cancelar': result = await this.repo.cancelar(req.params.id, body.revisao, user); break;
         case 'assumir': result = await this.repo.assumir(req.params.id, body.revisao, user); break;
         case 'analisar': result = await this.repo.analisarDesempenho(req.params.id, body, user, this.gerarTexto); break;

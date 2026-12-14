@@ -59,6 +59,31 @@ test('lançamento excluído não volta a ser criado', async () => {
   assert.equal(pontosLancados(data).length, 2);
 });
 
+test('pedido durante uma rodada roda de novo ao terminar (validação aprovada pontua na hora)', async () => {
+  const { db, data } = setup();
+  const ler = nome => [...data].filter(([k]) => k.startsWith(`${nome}/`) && k.split('/').length === 2).map(([k, v]) => ({ ...structuredClone(v), id: k.split('/')[1] }));
+  // Segura a 1ª rodada no meio da leitura, depois de ela já ter lido as tentativas.
+  let liberar;
+  const portao = new Promise(r => { liberar = r; });
+  let segurar = true;
+  const indice = { dados: async nome => { const docs = ler(nome); if (nome === 'empresas' && segurar) { segurar = false; await portao; } return docs; } };
+  const job = new LancarPontosAutomaticos(db, indice);
+
+  const primeira = job.execute(agora);
+  await new Promise(r => setImmediate(r));
+  // Validação aprovada concluída enquanto a rodada está em andamento.
+  data.set('validacao_tentativas/t4', { empresaId: 'e2', empresa: 'Cliente B', treinadorId: 'u1', treinadorNome: 'Ana Souza', status: 'concluida', aprovada: true, percentual: 80, numero: 1, concluidaEm: agora - dia });
+  assert.equal(await job.execute(), 0);
+  liberar();
+  assert.equal(await primeira, 3);
+
+  // A rodada extra (sem esperar os 5 minutos) lança a aprovação nova.
+  for (let i = 0; i < 100 && pontosLancados(data).length < 4; i++) await new Promise(r => setTimeout(r, 10));
+  const validacoes = pontosLancados(data).filter(l => l.tipoAcao === 'validacao_aprovada');
+  assert.equal(validacoes.length, 2);
+  assert.ok(validacoes.some(l => l.treinamentoEmpresa === 'Cliente B' && l.treinadorId === 'u1'));
+});
+
 test('sem valor definido ou sem vigência, a ação automática não lança nada', async () => {
   const { data, job } = setup([], { pontos: { gol_no_prazo: null, validacao_aprovada: 2 }, vigenteDesde: { gol_no_prazo: vigencia } });
   assert.equal(await job.execute(agora), 0);

@@ -25,7 +25,7 @@ Não muda: o desconto por contato do Suporte (`gamificacaoDescontoPontoId`, que 
 
 ## Lançamentos automáticos
 
-`LancarPontosAutomaticos` roda no processo da API a cada 5 minutos (junto das tarefas automáticas) e lê empresas, ocorrências e tentativas de validação do índice de sincronização.
+`LancarPontosAutomaticos` roda no processo da API a cada 5 minutos (junto das tarefas automáticas) e lê empresas, ocorrências e tentativas de validação do índice de sincronização. Ao concluir uma validação aprovada, a API também dispara uma rodada cerca de 2 segundos depois (tempo para o índice enxergar a tentativa), então a `validacao_aprovada` aparece quase na hora; a rodada de 5 minutos segue como garantia. Um pedido feito durante uma rodada em andamento faz outra rodada logo em seguida, em vez de ser descartado.
 
 | Ação | Quando | Para quem |
 | --- | --- | --- |

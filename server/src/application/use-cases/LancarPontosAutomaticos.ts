@@ -29,13 +29,16 @@ type IndiceDados = Pick<IndiceSincronizacao, 'dados'>;
  */
 export class LancarPontosAutomaticos {
   private executando = false;
+  private repetir = false;
   private usuarios: { uid: string; nome: string }[] = [];
   private usuariosExpiram = 0;
   private avisos = new Set<string>();
   constructor(private readonly db: BancoDocumentos, private readonly indice: IndiceDados) {}
 
   async execute(agora = Date.now()): Promise<number> {
-    if (this.executando) return 0;
+    // Pedido durante uma rodada (ex.: validação concluída agora): roda de novo ao terminar,
+    // para não esperar a próxima rodada periódica.
+    if (this.executando) { this.repetir = true; return 0; }
     this.executando = true;
     try {
       const config = lerConfigPontuacao((await this.db.doc(`configuracoes/${DOC_CONFIG_PONTUACAO}`).get()).data());
@@ -70,7 +73,15 @@ export class LancarPontosAutomaticos {
         if (criou) criados++;
       }
       return criados;
-    } finally { this.executando = false; }
+    } finally {
+      this.executando = false;
+      if (this.repetir) {
+        this.repetir = false;
+        this.execute()
+          .then(n => { if (n) console.log(`[Pontos automáticos] ${n} lançamento(s) criado(s).`); })
+          .catch(() => console.error('[Pontos automáticos] Não foi possível lançar os pontos. Nova tentativa na próxima rodada.'));
+      }
+    }
   }
 
   private async listarEventos(agora: number): Promise<EventoPontuavel[]> {

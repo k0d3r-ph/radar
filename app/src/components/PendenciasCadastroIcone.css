@@ -1,0 +1,141 @@
+/* Ícone "!" de cadastro incompleto (listas da Home) e o painel com o que falta.
+   Escrito para o tema escuro; o claro é gerado (npm run tema:claro). */
+
+.pendencias-cadastro-icone {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  margin-left: 8px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: #f59e0b;
+  color: #1f2937;
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 900;
+  line-height: 1;
+  vertical-align: 1px;
+  cursor: pointer;
+}
+
+.pendencias-cadastro-icone:hover,
+.pendencias-cadastro-icone.is-aberto {
+  background: #fbbf24;
+  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.25);
+}
+
+.pendencias-cadastro-icone:focus-visible {
+  outline: 2px solid #60a5fa;
+  outline-offset: 2px;
+}
+
+.pendencias-cadastro-painel {
+  position: fixed;
+  z-index: 1000;
+  box-sizing: border-box;
+  max-width: calc(100vw - 16px);
+  padding: 12px 14px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  background: #1e293b;
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.5);
+  color: #e2e8f0;
+  font-size: 0.85rem;
+  cursor: default;
+}
+
+.pendencias-cadastro-painel:focus {
+  outline: none;
+}
+
+.pendencias-cadastro-topo {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.pendencias-cadastro-topo h2 {
+  margin: 0;
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: #fbbf24;
+}
+
+.pendencias-cadastro-topo p {
+  margin: 2px 0 0;
+  font-size: 0.76rem;
+  color: #94a3b8;
+  overflow-wrap: anywhere;
+}
+
+.pendencias-cadastro-fechar {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: #94a3b8;
+  cursor: pointer;
+}
+
+.pendencias-cadastro-fechar:hover {
+  background: rgba(148, 163, 184, 0.14);
+  color: #f1f5f9;
+}
+
+.pendencias-cadastro-resumo {
+  margin: 0 0 6px;
+  font-weight: 600;
+  color: #f1f5f9;
+}
+
+.pendencias-cadastro-lista {
+  margin: 0 0 12px;
+  padding-left: 18px;
+  line-height: 1.6;
+  color: #cbd5e1;
+}
+
+.pendencias-cadastro-lista li::marker {
+  color: #f59e0b;
+}
+
+.pendencias-cadastro-completar {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: none;
+  border-radius: 8px;
+  background: #4f46e5;
+  color: #ffffff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pendencias-cadastro-completar:hover {
+  background: #4338ca;
+}
+
+.pendencias-cadastro-dica {
+  margin: 0;
+  font-size: 0.78rem;
+  color: #94a3b8;
+}
+
+.pendencias-cadastro-fechar:focus-visible,
+.pendencias-cadastro-completar:focus-visible {
+  outline: 2px solid #60a5fa;
+  outline-offset: 2px;
+}

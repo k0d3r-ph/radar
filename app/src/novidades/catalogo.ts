@@ -60,6 +60,25 @@ const EQUIPE: PerfilNovidade[] = ["master", "treinador", "cs", "suporte"];
 
 export const NOVIDADES: Novidade[] = [
   {
+    id: "2026-12-15-04",
+    data: "2026-12-15",
+    area: "Menu",
+    tipo: "correcao",
+    titulo: "Menu lateral certo com a tela ampliada",
+    descricao:
+      "Com zoom alto no navegador, o botão de abrir e recolher o menu lateral ficava por cima do botão Home. Agora cada item mantém o seu lugar e, quando a tela não comporta o menu inteiro, ele rola.",
+  },
+  {
+    id: "2026-12-15-03",
+    data: "2026-12-15",
+    area: "Home",
+    tipo: "novidade",
+    titulo: "Aviso de cadastro incompleto ao lado do cliente",
+    descricao:
+      "Nas listas da Home (menos Ongoing), um \"!\" amarelo ao lado do nome indica que faltam dados no cadastro do cliente. Clique nele para ver o que falta, como CS responsável, comercial responsável, ID Central, produto, valor do contrato, contato com telefone ou persona. Treinadores e Masters têm o botão \"Completar cadastro\", que abre a edição do cliente; quando tudo estiver preenchido, o \"!\" some.",
+    perfis: EQUIPE,
+  },
+  {
     id: "2026-12-15-02",
     data: "2026-12-15",
     area: "Conversas",

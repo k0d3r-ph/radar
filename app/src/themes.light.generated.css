@@ -744,6 +744,62 @@ body.light-theme .notificacao-whatsapp-abrir:focus-visible {
     outline: 2px solid #60a5fa
 }
 
+/* ── components/PendenciasCadastroIcone.css ── */
+body.light-theme .pendencias-cadastro-icone {
+    background: #f59e0b;
+    color: #1f2937
+}
+body.light-theme .pendencias-cadastro-icone:hover,
+body.light-theme .pendencias-cadastro-icone.is-aberto {
+    background: #fbbf24;
+    box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.113)
+}
+body.light-theme .pendencias-cadastro-icone:focus-visible {
+    outline: 2px solid #60a5fa
+}
+body.light-theme .pendencias-cadastro-painel {
+    border: 1px solid #e2e8f0;
+    background: #ffffff;
+    box-shadow: 0 16px 36px rgba(15, 23, 42, 0.1);
+    color: #0f172a
+}
+body.light-theme .pendencias-cadastro-topo h2 {
+    color: #ab630e
+}
+body.light-theme .pendencias-cadastro-topo p {
+    color: #475569
+}
+body.light-theme .pendencias-cadastro-fechar {
+    color: #475569
+}
+body.light-theme .pendencias-cadastro-fechar:hover {
+    background: rgba(148, 163, 184, 0.14);
+    color: #0f172a
+}
+body.light-theme .pendencias-cadastro-resumo {
+    color: #0f172a
+}
+body.light-theme .pendencias-cadastro-lista {
+    color: #334155
+}
+body.light-theme .pendencias-cadastro-lista li::marker {
+    color: #ab630e
+}
+body.light-theme .pendencias-cadastro-completar {
+    background: #4f46e5;
+    color: #ffffff
+}
+body.light-theme .pendencias-cadastro-completar:hover {
+    background: #4338ca
+}
+body.light-theme .pendencias-cadastro-dica {
+    color: #475569
+}
+body.light-theme .pendencias-cadastro-fechar:focus-visible,
+body.light-theme .pendencias-cadastro-completar:focus-visible {
+    outline: 2px solid #60a5fa
+}
+
 /* ── components/PerfilUsuarioModal.css ── */
 body.light-theme .perfil-usuario-dialog {
     border: 1px solid #cbd5e1;

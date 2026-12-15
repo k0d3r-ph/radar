@@ -110,6 +110,8 @@ import {
 import type { TemaOcorrencia } from "../../services/temasOcorrencia";
 import { usePendenciasClock } from "../../hooks/usePendenciasClock";
 import { vencimentoPendencia } from "../../utils/pendencias";
+import { pendenciasCadastro } from "../../utils/pendenciasCadastro";
+import { PendenciasCadastroIcone } from "../../components/PendenciasCadastroIcone";
 import { ampliarCatalogoColunas } from "../../utils/preferenciasColunas";
 import {
   useColumnPreferences,
@@ -2187,6 +2189,30 @@ export default function Home() {
     );
   }
 
+  /** Ícone "!" com os dados que faltam no cadastro (todas as listas, menos Ongoing). */
+  function renderPendenciasCadastro(empresa: LinhaEsteira) {
+    return (
+      <PendenciasCadastroIcone
+        nomeCliente={empresa.nomeEmpresa}
+        pendencias={pendenciasCadastro(empresa)}
+        onCompletar={
+          role === "treinador" || role === "master"
+            ? () => void editarCliente(empresa)
+            : undefined
+        }
+      />
+    );
+  }
+
+  function renderClienteComPendencias(empresa: LinhaEsteira) {
+    return (
+      <>
+        {renderClienteComAlerta(empresa)}
+        {renderPendenciasCadastro(empresa)}
+      </>
+    );
+  }
+
   function renderClienteComAlerta(empresa: LinhaEsteira) {
     return (
       <>
@@ -2278,7 +2304,7 @@ export default function Home() {
       label: "Cliente",
       defaultWidth: 220,
       locked: true,
-      render: renderClienteComAlerta,
+      render: renderClienteComPendencias,
       exportValue: (empresa) => empresa.nomeEmpresa,
     },
     {
@@ -2457,7 +2483,7 @@ export default function Home() {
       label: "Cliente",
       defaultWidth: 200,
       locked: true,
-      render: renderClienteComAlerta,
+      render: renderClienteComPendencias,
       exportValue: (empresa) => empresa.nomeEmpresa,
     },
     {
@@ -2534,7 +2560,7 @@ export default function Home() {
       label: "Cliente",
       defaultWidth: 220,
       locked: true,
-      render: renderClienteComAlerta,
+      render: renderClienteComPendencias,
       exportValue: (empresa) => empresa.nomeEmpresa,
     },
     {
@@ -2594,7 +2620,12 @@ export default function Home() {
       label: "Cliente",
       defaultWidth: 220,
       locked: true,
-      render: (empresa) => empresa.nomeEmpresa,
+      render: (empresa) => (
+        <>
+          {empresa.nomeEmpresa}
+          {renderPendenciasCadastro(empresa)}
+        </>
+      ),
       exportValue: (empresa) => empresa.nomeEmpresa,
     },
     {

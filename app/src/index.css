@@ -169,12 +169,22 @@ html, body {
   }
 }
 
+/* O menu é uma coluna com a altura da tela que rola quando falta espaço (zoom alto, tela
+   baixa). Sem isto, o navegador espreme os blocos e o botão de recolher invade o "Home". */
+.app-nav-heading,
+.app-shell-layout .nav-links,
+.app-shell-layout .nav-right-container,
+.app-nav-collapse {
+  flex-shrink: 0;
+}
+
 .app-nav-heading {
   display: flex;
   align-items: center;
   gap: 10px;
   min-height: 42px;
-  padding: 0 8px 10px;
+  /* Sem espaço embaixo: o gap do menu já separa o cabeçalho dos links. */
+  padding: 0 8px;
 }
 
 .app-nav-collapse,
@@ -336,7 +346,7 @@ html, body {
 
   .app-shell-layout--collapsed .app-nav-heading {
     flex-direction: column;
-    gap: 8px;
+    gap: 6px;
     padding-right: 0;
     padding-left: 0;
   }

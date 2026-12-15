@@ -33,6 +33,18 @@ export const ROTULO_CAMPO_CADASTRO: Record<CampoCadastro, string> = {
   dataEntrada: "Data de entrada",
 };
 
+/** Campos na ordem da lista (para o filtro da Home). */
+export const CAMPOS_CADASTRO = Object.keys(ROTULO_CAMPO_CADASTRO) as CampoCadastro[];
+
+/** Filtro "Cadastro" da Home: vazio (todos), qualquer informação faltando ou um campo específico. */
+export type FiltroCadastro = "" | "incompleto" | CampoCadastro;
+
+/** Lê o filtro salvo na sessão; valor desconhecido (ex.: campo removido) vira "todos". */
+export function lerFiltroCadastro(valor: string | null): FiltroCadastro {
+  if (valor === "incompleto") return valor;
+  return CAMPOS_CADASTRO.includes(valor as CampoCadastro) ? (valor as CampoCadastro) : "";
+}
+
 type EmpresaCadastro = Pick<
   Empresa,
   | "responsavel" | "csResponsavel" | "comercialResponsavel" | "idCentral" | "produto" | "tipo"

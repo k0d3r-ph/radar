@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { pendenciasCadastro, ROTULO_CAMPO_CADASTRO } from '../src/utils/pendenciasCadastro.ts';
+import { CAMPOS_CADASTRO, lerFiltroCadastro, pendenciasCadastro, ROTULO_CAMPO_CADASTRO } from '../src/utils/pendenciasCadastro.ts';
 
 const completo = {
   responsavel: 'Clarice Pereira',
@@ -44,4 +44,13 @@ test('contato precisa de nome e telefone; aceita o formato antigo e a lista de t
 test('tipo vem do score quando há score; sem score vale o do cadastro', () => {
   assert.deepEqual(pendenciasCadastro({ ...completo, tipo: '' }), ['tipo']);
   assert.deepEqual(pendenciasCadastro({ ...completo, tipo: '', score: 8 }), []);
+});
+
+test('filtro salvo na sessão: valores válidos voltam; desconhecidos viram "todos"', () => {
+  assert.equal(lerFiltroCadastro('incompleto'), 'incompleto');
+  assert.equal(lerFiltroCadastro('csResponsavel'), 'csResponsavel');
+  assert.equal(lerFiltroCadastro('campoQueNaoExiste'), '');
+  assert.equal(lerFiltroCadastro(null), '');
+  assert.equal(CAMPOS_CADASTRO.length, 10);
+  assert.equal(CAMPOS_CADASTRO[0], 'responsavel');
 });

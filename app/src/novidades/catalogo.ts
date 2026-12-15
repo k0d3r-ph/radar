@@ -60,6 +60,16 @@ const EQUIPE: PerfilNovidade[] = ["master", "treinador", "cs", "suporte"];
 
 export const NOVIDADES: Novidade[] = [
   {
+    id: "2026-12-15-05",
+    data: "2026-12-15",
+    area: "Home",
+    tipo: "melhoria",
+    titulo: "Filtro de clientes com cadastro incompleto",
+    descricao:
+      "Em Filtros, na Home, o novo campo de cadastro mostra só os clientes com o \"!\" de cadastro incompleto, ou só os que não têm uma informação específica (por exemplo, sem CS responsável ou sem valor do contrato). Como a lista Ongoing não tem o aviso de cadastro, ela fica vazia enquanto o filtro estiver ligado.",
+    perfis: EQUIPE,
+  },
+  {
     id: "2026-12-15-04",
     data: "2026-12-15",
     area: "Menu",

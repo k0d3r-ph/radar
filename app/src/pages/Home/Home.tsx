@@ -1,5 +1,5 @@
 import { baseAcompanhamento } from "../../../../server/src/domain/acompanhamentoEsteira.ts";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import * as XLSX from "xlsx";
 import { RotateCw, FileSpreadsheet } from "lucide-react";
@@ -110,7 +110,13 @@ import {
 import type { TemaOcorrencia } from "../../services/temasOcorrencia";
 import { usePendenciasClock } from "../../hooks/usePendenciasClock";
 import { vencimentoPendencia } from "../../utils/pendencias";
-import { pendenciasCadastro } from "../../utils/pendenciasCadastro";
+import {
+  CAMPOS_CADASTRO,
+  lerFiltroCadastro,
+  pendenciasCadastro,
+  ROTULO_CAMPO_CADASTRO,
+  type FiltroCadastro,
+} from "../../utils/pendenciasCadastro";
 import { PendenciasCadastroIcone } from "../../components/PendenciasCadastroIcone";
 import { ampliarCatalogoColunas } from "../../utils/preferenciasColunas";
 import {
@@ -362,6 +368,10 @@ export default function Home() {
   // elegíveis para dedução de pontos do treinador por contato com o Suporte.
   const [filtroElegivelDeducao, setFiltroElegivelDeducao] = useState<boolean>(
     () => sessionStorage.getItem("filtroElegivelDeducao") === "true",
+  );
+  // Cadastro incompleto ("!" ao lado do nome): qualquer informação faltando ou um campo específico.
+  const [filtroCadastro, setFiltroCadastro] = useState<FiltroCadastro>(() =>
+    lerFiltroCadastro(sessionStorage.getItem("filtroCadastro")),
   );
   const [filtroLoboSolitario, setFiltroLoboSolitario] = useState<boolean>(
     () => sessionStorage.getItem("filtroLoboSolitario") === "true",
@@ -1218,6 +1228,7 @@ export default function Home() {
     sessionStorage.setItem("filtroDataEntradaInicio", filtroDataEntradaInicio);
     sessionStorage.setItem("filtroDataEntradaFim", filtroDataEntradaFim);
     sessionStorage.setItem("filtroLoboSolitario", String(filtroLoboSolitario));
+    sessionStorage.setItem("filtroCadastro", filtroCadastro);
     sessionStorage.setItem(
       "filtroSomenteEsteiraAtual",
       String(filtroSomenteEsteiraAtual),
@@ -1240,6 +1251,7 @@ export default function Home() {
     filtroDataEntradaInicio,
     filtroDataEntradaFim,
     filtroLoboSolitario,
+    filtroCadastro,
     filtroSomenteEsteiraAtual,
     ordenacaoContrato,
     ordenacaoScore,
@@ -1509,6 +1521,7 @@ export default function Home() {
     filtroElegivelDeducao,
     filtroGol,
     filtroDataEntradaInicio || filtroDataEntradaFim,
+    filtroCadastro,
   ].filter(Boolean).length;
 
   // O filtro vale para todas as esteiras, então o total também considera todas.
@@ -1558,6 +1571,18 @@ export default function Home() {
     }
     return 0;
   };
+
+  /** Filtro "Cadastro": mesma regra do ícone "!" (utils/pendenciasCadastro.ts). */
+  const cadastroAtendeFiltro = useCallback(
+    (empresa: LinhaEsteira) => {
+      if (!filtroCadastro) return true;
+      const faltando = pendenciasCadastro(empresa);
+      return filtroCadastro === "incompleto"
+        ? faltando.length > 0
+        : faltando.includes(filtroCadastro);
+    },
+    [filtroCadastro],
+  );
 
   const dadosAtivosFiltrados = useMemo(() => {
     return dadosAtivos
@@ -1621,6 +1646,7 @@ export default function Home() {
           filtroDataEntradaFim,
         );
         const loboOk = !filtroLoboSolitario || !!e.loboSolitario;
+        const cadastroOk = cadastroAtendeFiltro(e);
 
         return (
           clienteOk &&
@@ -1635,7 +1661,8 @@ export default function Home() {
           elegivelDeducaoOk &&
           golOk &&
           dataEntradaOk &&
-          loboOk
+          loboOk &&
+          cadastroOk
         );
       })
       .sort((a, b) => {
@@ -1666,6 +1693,7 @@ export default function Home() {
       });
   }, [
     dadosAtivos,
+    cadastroAtendeFiltro,
     filtroCliente,
     filtroResponsavel,
     filtroCs,
@@ -1690,7 +1718,8 @@ export default function Home() {
   ]);
 
   const dadosOngoingFiltrados = useMemo(() => {
-    if (filtroSomenteEsteiraAtual) return [];
+    // Ongoing não mostra o "!" de cadastro: com esse filtro ligado, a lista fica vazia.
+    if (filtroSomenteEsteiraAtual || filtroCadastro) return [];
     return dadosOngoing
       .filter((e) => {
         const clienteOk =
@@ -1750,6 +1779,7 @@ export default function Home() {
       });
   }, [
     dadosOngoing,
+    filtroCadastro,
     filtroCliente,
     filtroCs,
     filtroComercial,
@@ -1790,6 +1820,7 @@ export default function Home() {
         const produtoOk = !filtroProduto || e.produto === filtroProduto;
 
         const loboOk = !filtroLoboSolitario || !!e.loboSolitario;
+        const cadastroOk = cadastroAtendeFiltro(e);
         const tipoEfetivo = obterTipoEfetivo(e);
         const tipoOk =
           !filtroCardTipo ||
@@ -1812,6 +1843,7 @@ export default function Home() {
           responsavelOk &&
           produtoOk &&
           loboOk &&
+          cadastroOk &&
           tipoOk &&
           alertaOk &&
           golOk &&
@@ -1837,6 +1869,7 @@ export default function Home() {
       });
   }, [
     dadosSuspensos,
+    cadastroAtendeFiltro,
     filtroCliente,
     filtroCs,
     filtroComercial,
@@ -1886,6 +1919,7 @@ export default function Home() {
         const produtoOk = !filtroProduto || e.produto === filtroProduto;
 
         const loboOk = !filtroLoboSolitario || !!e.loboSolitario;
+        const cadastroOk = cadastroAtendeFiltro(e);
         const tipoEfetivo = obterTipoEfetivo(e);
         const tipoOk =
           !filtroCardTipo ||
@@ -1908,6 +1942,7 @@ export default function Home() {
           responsavelOk &&
           produtoOk &&
           loboOk &&
+          cadastroOk &&
           tipoOk &&
           alertaOk &&
           golOk &&
@@ -1940,6 +1975,7 @@ export default function Home() {
     };
   }, [
     dadosConcluidos,
+    cadastroAtendeFiltro,
     dadosConcluidosUnilateralmente,
     filtroCliente,
     filtroCs,
@@ -1989,6 +2025,7 @@ export default function Home() {
         const produtoOk = !filtroProduto || e.produto === filtroProduto;
 
         const loboOk = !filtroLoboSolitario || !!e.loboSolitario;
+        const cadastroOk = cadastroAtendeFiltro(e);
         const tipoEfetivo = obterTipoEfetivo(e);
         const tipoOk =
           !filtroCardTipo ||
@@ -2008,6 +2045,7 @@ export default function Home() {
           responsavelOk &&
           produtoOk &&
           loboOk &&
+          cadastroOk &&
           tipoOk &&
           alertaOk &&
           dataEntradaOk
@@ -2032,6 +2070,7 @@ export default function Home() {
       });
   }, [
     dadosCancelados,
+    cadastroAtendeFiltro,
     filtroCliente,
     filtroCs,
     filtroComercial,
@@ -3117,6 +3156,21 @@ export default function Home() {
               </select>
 
               <select
+                aria-label="Cadastro do cliente"
+                value={filtroCadastro}
+                onChange={(e) => setFiltroCadastro(lerFiltroCadastro(e.target.value))}
+                title='Clientes com o "!" de cadastro incompleto. A lista Ongoing fica vazia com este filtro.'
+              >
+                <option value="">Qualquer cadastro</option>
+                <option value="incompleto">Cadastro incompleto</option>
+                {CAMPOS_CADASTRO.map((campo) => (
+                  <option key={campo} value={campo}>
+                    Falta: {ROTULO_CAMPO_CADASTRO[campo]}
+                  </option>
+                ))}
+              </select>
+
+              <select
                 value={ordenacaoContrato}
                 onChange={(e) => {
                   const val = e.target.value as any;
@@ -3237,6 +3291,7 @@ export default function Home() {
                     filtroDataEntradaInicio ||
                     filtroDataEntradaFim ||
                     filtroLoboSolitario ||
+                    filtroCadastro ||
                     filtroSomenteEsteiraAtual ||
                     ordenacaoContrato ||
                     ordenacaoScore
@@ -3257,6 +3312,7 @@ export default function Home() {
                   setFiltroCardAlerta("");
                   setFiltroElegivelDeducao(false);
                   setFiltroLoboSolitario(false);
+                  setFiltroCadastro("");
                   setFiltroSomenteEsteiraAtual(false);
                   setOrdenacaoContrato("");
                   setOrdenacaoScore("");

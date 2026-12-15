@@ -60,6 +60,16 @@ const EQUIPE: PerfilNovidade[] = ["master", "treinador", "cs", "suporte"];
 
 export const NOVIDADES: Novidade[] = [
   {
+    id: "2026-12-15-02",
+    data: "2026-12-15",
+    area: "Conversas",
+    tipo: "correcao",
+    titulo: "Barra do áudio não fica mais escondida atrás do menu",
+    descricao:
+      "A barra que aparece quando um áudio continua tocando depois de trocar de conversa (com o nome do contato, o tempo e a velocidade) ficava parcialmente coberta pelo menu lateral, principalmente com o menu aberto. Agora ela aparece sempre ao lado do menu, aberto ou recolhido.",
+    perfis: GESTORES,
+  },
+  {
     id: "2026-12-15-01",
     data: "2026-12-15",
     area: "Integrações",

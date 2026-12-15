@@ -106,6 +106,9 @@ html, body {
 }
 
 .app-shell-layout {
+  /* Largura que o menu lateral ocupa da tela: o conteúdo e o que flutua sobre ele
+     (ex.: a barra de áudio das Conversas) começam depois dela. */
+  --app-nav-largura: 252px;
   min-height: 100vh;
 }
 
@@ -308,10 +311,10 @@ html, body {
 }
 
 .app-content {
-  width: calc(100% - 252px);
+  width: calc(100% - var(--app-nav-largura));
   min-width: 0;
   min-height: 100vh;
-  margin-left: 252px;
+  margin-left: var(--app-nav-largura);
 }
 
 .app-nav-open,
@@ -373,9 +376,8 @@ html, body {
     justify-content: center;
   }
 
-  .app-shell-layout--collapsed .app-content {
-    width: calc(100% - 76px);
-    margin-left: 76px;
+  .app-shell-layout--collapsed {
+    --app-nav-largura: 76px;
   }
 }
 
@@ -437,6 +439,11 @@ html, body {
     font-size: 13px;
     font-weight: 650;
     cursor: pointer;
+  }
+
+  /* No celular o menu é uma gaveta por cima da tela: não ocupa largura. */
+  .app-shell-layout {
+    --app-nav-largura: 0px;
   }
 
   .app-content {

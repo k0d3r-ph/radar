@@ -88,6 +88,27 @@
   color: #94a3b8;
 }
 
+.aviso-integracao-acoes {
+  display: inline-flex;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.aviso-integracao-ciente {
+  padding: 5px 11px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 8px;
+  background: transparent;
+  font: inherit;
+  font-weight: 600;
+  color: #e5e7eb;
+  cursor: pointer;
+}
+
+.aviso-integracao-ciente:hover {
+  background: rgba(148, 163, 184, 0.14);
+}
+
 .aviso-integracao-abrir {
   padding: 6px 12px;
   border: none;
@@ -104,6 +125,7 @@
 }
 
 .aviso-integracao-fechar:focus-visible,
+.aviso-integracao-ciente:focus-visible,
 .aviso-integracao-abrir:focus-visible {
   outline: 2px solid #60a5fa;
   outline-offset: 2px;

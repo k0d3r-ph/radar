@@ -41,7 +41,9 @@ import Novidades from "./pages/Novidades/Novidades";
 import { NovidadesPopup } from "./novidades/NovidadesPopup";
 import { TourNovidadesProvider } from "./novidades/TourNovidades";
 import ChecklistTarefas from "./components/ChecklistTarefas";
-import { AvisosIntegracao } from "./components/AvisosIntegracao";
+import { AvisosIntegracaoProvider } from "./context/AvisosIntegracaoContext";
+import { useAvisosIntegracao } from "./hooks/useAvisosIntegracao";
+import { SinoAvisosIntegracao } from "./components/SinoAvisosIntegracao";
 import { Integracoes } from "./pages/Integracoes/Integracoes";
 import { NotificacoesWhatsApp } from "./components/NotificacoesWhatsApp";
 import { useVerificaVersao } from "./utils/useVerificaVersao";
@@ -55,6 +57,7 @@ import { obterAbasRelatorio } from "./utils/relatoriosAbas";
 function AppRoutes() {
   const { user, loading, needsPasswordChange, role, logout, userName } = useAuth();
   const { theme, toggleTheme } = useTheme();
+  const { naoLidos: avisosNaoLidos } = useAvisosIntegracao();
   const navigate = useNavigate();
   const location = useLocation();
   const [modalPerfilAberto, setModalPerfilAberto] = useState(false);
@@ -413,6 +416,7 @@ function AppRoutes() {
           </NavLink>
         </nav>
         <div className="nav-right-container">
+          <SinoAvisosIntegracao onNavegar={fecharMenu} />
           <button
             className="nav-profile-btn"
             onClick={() => setModalPerfilAberto(true)}
@@ -443,9 +447,13 @@ function AppRoutes() {
           onClick={() => setMenuAberto(true)}
           aria-expanded={menuAberto}
           aria-controls="app-navigation"
+          aria-label={avisosNaoLidos ? `Menu (${avisosNaoLidos} ${avisosNaoLidos === 1 ? "notificação nova" : "notificações novas"})` : undefined}
         >
           <Menu size={18} />
           <span>Menu</span>
+          {avisosNaoLidos > 0 && (
+            <b className="app-nav-open-contador" aria-hidden="true">{avisosNaoLidos > 9 ? "9+" : avisosNaoLidos}</b>
+          )}
         </button>
       <Routes>
         <Route path="/validacao-conhecimento" element={role === "master" || role === "treinador" ? <ValidacaoConhecimento /> : <Navigate to="/" replace />} />
@@ -510,7 +518,6 @@ function AppRoutes() {
 
       <ChecklistTarefas />
       {(role === "master" || role === "treinador") && <NotificacoesWhatsApp />}
-      <AvisosIntegracao />
       <NovidadesPopup />
       {modalPerfilAberto && user && (
         <PerfilUsuarioModal
@@ -535,7 +542,7 @@ function App() {
       <TourNovidadesProvider>
         <Routes>
           <Route path="/csat/:token" element={<Csat />} />
-          <Route path="*" element={<AppRoutes />} />
+          <Route path="*" element={<AvisosIntegracaoProvider><AppRoutes /></AvisosIntegracaoProvider>} />
         </Routes>
       </TourNovidadesProvider>
     </AuthProvider>

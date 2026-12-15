@@ -114,6 +114,13 @@ export function detectarEventos(anterior: SituacaoCliente, atual: SituacaoClient
 
 export const normalizarIdCentral = (v: unknown): string => (typeof v === 'string' || typeof v === 'number' ? String(v).trim() : '');
 
+/**
+ * Chave para comparar o responsável da ocorrência (nome gravado no Histórico) com o nome do
+ * usuário logado: sem espaços extras e sem diferença de maiúsculas, como no Histórico. A
+ * migração 16 aplica a mesma regra em SQL às linhas antigas.
+ */
+export const chaveResponsavel = (v: unknown): string => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().toLowerCase() : '');
+
 const isoOuNull = (v: unknown): string | null =>
   typeof v === 'number' && Number.isFinite(v) && v > 0 ? new Date(v).toISOString() : null;
 

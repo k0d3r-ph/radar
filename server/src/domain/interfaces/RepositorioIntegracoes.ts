@@ -85,10 +85,15 @@ export interface AtualizacaoRecebida {
   descricao: string;
   autor: string | null;
   sistema: string | null;
+  /** Responsável pela ocorrência quando a atualização chegou. */
+  responsavel: string | null;
   recebidaEm: number;
 }
 
 export type NovaAtualizacaoRecebida = Omit<AtualizacaoRecebida, 'id' | 'recebidaEm'> & { chaveId: string };
+
+/** `null`: todas (Master). Com chave: só as de ocorrências desse responsável (ver chaveResponsavel). */
+export type FiltroAvisos = { responsavelChave: string } | null;
 
 export interface RepositorioIntegracoes {
   listarChaves(): Promise<ChaveIntegracao[]>;
@@ -128,6 +133,12 @@ export interface RepositorioIntegracoes {
   limparAntigos(antesDe: number): Promise<number>;
 
   registrarAtualizacaoRecebida(atualizacao: NovaAtualizacaoRecebida): Promise<number>;
-  /** Sem `depoisDe`, devolve só o id mais recente (para quem acabou de entrar não ver avisos antigos). */
-  listarAtualizacoesRecebidas(depoisDe: number | null, limite: number): Promise<{ ultimoId: number; atualizacoes: AtualizacaoRecebida[] }>;
+  /**
+   * Atualizações depois de `depoisDe`, da mais antiga para a mais nova. Sem `depoisDe`, devolve só o
+   * id mais recente (para quem acabou de entrar não ver avisos antigos). `ultimoId` é o maior id da
+   * tabela inteira: serve de cursor mesmo para quem só vê as próprias.
+   */
+  listarAtualizacoesRecebidas(depoisDe: number | null, limite: number, filtro: FiltroAvisos): Promise<{ ultimoId: number; atualizacoes: AtualizacaoRecebida[] }>;
+  /** As `limite` mais recentes, da mais nova para a mais antiga (lista do sino). */
+  listarAtualizacoesRecentes(limite: number, filtro: FiltroAvisos): Promise<{ ultimoId: number; atualizacoes: AtualizacaoRecebida[] }>;
 }

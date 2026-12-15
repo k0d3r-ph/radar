@@ -60,6 +60,25 @@ const EQUIPE: PerfilNovidade[] = ["master", "treinador", "cs", "suporte"];
 
 export const NOVIDADES: Novidade[] = [
   {
+    id: "2026-12-15-01",
+    data: "2026-12-15",
+    area: "Integrações",
+    tipo: "melhoria",
+    titulo: "Sino com as últimas atualizações do sistema do CS",
+    descricao:
+      "Perdeu o aviso no canto da tela? O menu ganhou o sino de Notificações, com as atualizações que o sistema do CS registrou nas ocorrências nos últimos 30 dias. O número vermelho mostra quantas chegaram desde a última vez que você abriu a lista. Em cada item, \"Abrir\" leva à ocorrência e \"Estou ciente\" tira o item da lista sem abrir nada (o aviso do canto da tela também tem esse botão). Para não misturar o trabalho de todos, cada pessoa agora recebe os avisos e vê no sino só as ocorrências sob sua responsabilidade; o Master continua vendo todas.",
+    perfis: EQUIPE,
+    tour: [
+      {
+        alvo: "sino-avisos",
+        opcional: true,
+        titulo: "Notificações de ocorrências",
+        texto: "Clique no sino para ver as últimas atualizações que o sistema do CS registrou nas suas ocorrências. Abra cada uma ou marque \"Estou ciente\" para tirá-la da lista.",
+        antes: "Não havia lista: a atualização aparecia só no aviso do canto da tela, por alguns segundos.",
+      },
+    ],
+  },
+  {
     id: "2026-12-14-04",
     data: "2026-12-14",
     area: "Conversas",

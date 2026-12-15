@@ -1,10 +1,10 @@
 import type pg from 'pg';
 import type {
   AtualizacaoRecebida, ChaveAutenticada, ChaveIntegracao, EntregaPendente, EntregaResumo, EventoIntegracao,
-  NovaAtualizacaoRecebida, NovaChaveIntegracao, NovoEventoIntegracao, RepositorioIntegracoes,
+  FiltroAvisos, NovaAtualizacaoRecebida, NovaChaveIntegracao, NovoEventoIntegracao, RepositorioIntegracoes,
 } from '../../domain/interfaces/RepositorioIntegracoes.js';
 import {
-  ehEscopoIntegracao, ehEventoIntegracao, lerSituacaoGravada,
+  chaveResponsavel, ehEscopoIntegracao, ehEventoIntegracao, lerSituacaoGravada,
   type SituacaoCliente, type TipoEventoIntegracao,
 } from '../../domain/integracoes.js';
 
@@ -290,35 +290,52 @@ export class IntegracoesRepository implements RepositorioIntegracoes {
 
   async registrarAtualizacaoRecebida(a: NovaAtualizacaoRecebida): Promise<number> {
     const { rows } = await this.pool.query<{ id: string }>(
-      `insert into integracao_atualizacoes_recebidas (ocorrencia_id, numero, empresa, id_central, descricao, autor, chave_id, sistema)
-       values ($1, $2, $3, $4, $5, $6, $7, $8) returning id`,
-      [a.ocorrenciaId, a.numero, a.empresa, a.idCentral, a.descricao, a.autor, a.chaveId, a.sistema],
+      `insert into integracao_atualizacoes_recebidas
+         (ocorrencia_id, numero, empresa, id_central, descricao, autor, chave_id, sistema, responsavel, responsavel_chave)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) returning id`,
+      [a.ocorrenciaId, a.numero, a.empresa, a.idCentral, a.descricao, a.autor, a.chaveId, a.sistema,
+        a.responsavel?.trim() || null, chaveResponsavel(a.responsavel) || null],
     );
     return Number(rows[0].id);
   }
 
-  async listarAtualizacoesRecebidas(depoisDe: number | null, limite: number): Promise<{ ultimoId: number; atualizacoes: AtualizacaoRecebida[] }> {
-    const ultimo = await this.pool.query<{ id: string | null }>('select max(id) as id from integracao_atualizacoes_recebidas');
-    const ultimoId = Number(ultimo.rows[0]?.id ?? 0);
+  async listarAtualizacoesRecebidas(depoisDe: number | null, limite: number, filtro: FiltroAvisos): Promise<{ ultimoId: number; atualizacoes: AtualizacaoRecebida[] }> {
+    const ultimoId = await this.ultimoIdRecebida();
     if (depoisDe === null) return { ultimoId, atualizacoes: [] };
-    const { rows } = await this.pool.query(
-      `select id, ocorrencia_id, numero, empresa, id_central, descricao, autor, sistema, recebida_em
-         from integracao_atualizacoes_recebidas where id > $1 order by id limit $2`,
-      [depoisDe, limite],
-    );
-    return {
-      ultimoId,
-      atualizacoes: rows.map(l => ({
-        id: Number(l.id),
-        ocorrenciaId: l.ocorrencia_id,
-        numero: l.numero,
-        empresa: l.empresa,
-        idCentral: l.id_central,
-        descricao: l.descricao,
-        autor: l.autor,
-        sistema: l.sistema,
-        recebidaEm: ms(l.recebida_em)!,
-      })),
-    };
+    const { rows } = filtro
+      ? await this.pool.query(`${SELECT_RECEBIDAS} where id > $1 and responsavel_chave = $3 order by id limit $2`, [depoisDe, limite, filtro.responsavelChave])
+      : await this.pool.query(`${SELECT_RECEBIDAS} where id > $1 order by id limit $2`, [depoisDe, limite]);
+    return { ultimoId, atualizacoes: rows.map(linhaRecebida) };
   }
+
+  async listarAtualizacoesRecentes(limite: number, filtro: FiltroAvisos): Promise<{ ultimoId: number; atualizacoes: AtualizacaoRecebida[] }> {
+    const ultimoId = await this.ultimoIdRecebida();
+    const { rows } = filtro
+      ? await this.pool.query(`${SELECT_RECEBIDAS} where responsavel_chave = $2 order by id desc limit $1`, [limite, filtro.responsavelChave])
+      : await this.pool.query(`${SELECT_RECEBIDAS} order by id desc limit $1`, [limite]);
+    return { ultimoId, atualizacoes: rows.map(linhaRecebida) };
+  }
+
+  private async ultimoIdRecebida(): Promise<number> {
+    const { rows } = await this.pool.query<{ id: string | null }>('select max(id) as id from integracao_atualizacoes_recebidas');
+    return Number(rows[0]?.id ?? 0);
+  }
+}
+
+const SELECT_RECEBIDAS = `select id, ocorrencia_id, numero, empresa, id_central, descricao, autor, sistema, responsavel, recebida_em
+  from integracao_atualizacoes_recebidas`;
+
+function linhaRecebida(l: Record<string, unknown>): AtualizacaoRecebida {
+  return {
+    id: Number(l.id),
+    ocorrenciaId: String(l.ocorrencia_id),
+    numero: (l.numero as string | null) ?? null,
+    empresa: (l.empresa as string | null) ?? null,
+    idCentral: (l.id_central as string | null) ?? null,
+    descricao: String(l.descricao),
+    autor: (l.autor as string | null) ?? null,
+    sistema: (l.sistema as string | null) ?? null,
+    responsavel: (l.responsavel as string | null) ?? null,
+    recebidaEm: ms(l.recebida_em as Date)!,
+  };
 }

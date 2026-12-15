@@ -382,4 +382,19 @@ create table integracao_atualizacoes_recebidas (
 );
 `,
   },
+  {
+    versao: 16,
+    nome: 'responsável da ocorrência nos avisos de integração (cada um vê só os seus; o Master vê todos)',
+    // responsavel_chave segue chaveResponsavel() de server/src/domain/integracoes.ts. As linhas
+    // já gravadas recebem o responsável atual da ocorrência.
+    sql: `
+alter table integracao_atualizacoes_recebidas add column responsavel text, add column responsavel_chave text;
+update integracao_atualizacoes_recebidas r
+   set responsavel = nullif(btrim(radar_texto(o.dados->'responsavel')), ''),
+       responsavel_chave = nullif(lower(btrim(regexp_replace(radar_texto(o.dados->'responsavel'), '\\s+', ' ', 'g'))), '')
+  from ocorrencias o
+ where o.id = r.ocorrencia_id;
+create index integracao_atualizacoes_recebidas_responsavel on integracao_atualizacoes_recebidas (responsavel_chave, id);
+`,
+  },
 ];

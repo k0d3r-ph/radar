@@ -13,6 +13,8 @@ const CACHE_USUARIO_MS = 60_000;
 export interface UsuarioRadar {
   uid: string;
   role: string;
+  /** Nome do cadastro (ou e-mail, se não houver nome), como o Radar grava em `responsavel`. */
+  nome: string;
 }
 
 export class AcessoNegadoError extends Error {
@@ -44,7 +46,8 @@ export class AutenticadorRadar {
       throw new AcessoNegadoError(403, 'Usuário sem acesso ao Radar.');
     }
     if (!perfis.includes(usuario.role)) throw new AcessoNegadoError(403, 'Seu perfil não tem permissão para esta ação.');
-    return { uid, role: usuario.role };
+    const nome = typeof usuario.nome === 'string' && usuario.nome.trim() ? usuario.nome.trim() : String(usuario.email ?? '');
+    return { uid, role: usuario.role, nome };
   }
 
   /** Deixa o usuário em `res.locals.usuarioRadar` ou responde 401/403/503. */

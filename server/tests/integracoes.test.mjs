@@ -4,7 +4,7 @@ import express from 'express';
 import { iniciarPostgresTeste } from './helpers/postgresTeste.mjs';
 import {
   assinarWebhook, conferirAssinaturaWebhook, detectarEventos, situacaoCliente, gerarChaveIntegracao, hashChaveIntegracao,
-  validarUrlWebhook, ErroIntegracao,
+  validarUrlWebhook, ErroIntegracao, chaveResponsavel,
 } from '../dist/domain/integracoes.js';
 import { IntegracoesRepository } from '../dist/infrastructure/postgres/IntegracoesRepository.js';
 import { MonitorarEventosIntegracao } from '../dist/application/use-cases/MonitorarEventosIntegracao.js';
@@ -230,10 +230,25 @@ describe('integrações com PostgreSQL', () => {
     assert.equal(doc.atualizacoes[0].responsavel, 'Bruno');
     assert.equal(doc.updatedAt, 9_000);
 
-    const avisos = await repo.listarAtualizacoesRecebidas(0, 20);
+    const avisos = await repo.listarAtualizacoesRecebidas(0, 20, null);
     assert.equal(avisos.atualizacoes.length, 1);
     assert.equal(avisos.atualizacoes[0].idCentral, '100');
-    assert.equal((await repo.listarAtualizacoesRecebidas(null, 20)).atualizacoes.length, 0);
+    assert.equal(avisos.atualizacoes[0].responsavel, 'Ana');
+    assert.equal((await repo.listarAtualizacoesRecebidas(null, 20, null)).atualizacoes.length, 0);
+
+    // Master (sem filtro) vê todas; os demais, só as das ocorrências de que são responsáveis.
+    await pg.semear([['ocorrencias/o4', { empresa: 'Outra', tipo: 'Dúvida', descricao: 'D', responsavel: 'Carlos  Lima', dataOcorrencia: 5000, updatedAt: 5000 }]]);
+    await api.adicionarAtualizacao('o4', { descricao: 'Retorno do CS.', autor: null, idExterno: 'cs-2' }, chave);
+    await api.adicionarAtualizacao('o3', { descricao: 'Outro retorno.', autor: null, idExterno: 'cs-3' }, chave);
+    const ana = { responsavelChave: chaveResponsavel('  ANA ') };
+    const carlos = { responsavelChave: chaveResponsavel('Carlos Lima') };
+    assert.deepEqual((await repo.listarAtualizacoesRecebidas(0, 20, null)).atualizacoes.map(a => a.ocorrenciaId), ['o1', 'o4', 'o3']);
+    assert.deepEqual((await repo.listarAtualizacoesRecebidas(0, 20, ana)).atualizacoes.map(a => a.ocorrenciaId), ['o1', 'o3']);
+    assert.deepEqual((await repo.listarAtualizacoesRecebidas(0, 20, carlos)).atualizacoes.map(a => a.ocorrenciaId), ['o4']);
+    const recentesAna = await repo.listarAtualizacoesRecentes(30, ana);
+    assert.deepEqual(recentesAna.atualizacoes.map(a => a.ocorrenciaId), ['o3', 'o1']);
+    assert.equal(recentesAna.ultimoId, (await repo.listarAtualizacoesRecentes(30, null)).atualizacoes[0].id);
+    assert.equal((await repo.listarAtualizacoesRecentes(30, { responsavelChave: 'ninguem' })).atualizacoes.length, 0);
     await assert.rejects(api.adicionarAtualizacao('nao-existe', pedido, chave), e => e.status === 404);
   });
 

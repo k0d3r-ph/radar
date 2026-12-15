@@ -12,9 +12,9 @@ A documentação para quem integra fica na própria API, em JSON: `GET /api/inte
 | Contrato do repositório | `src/domain/interfaces/RepositorioIntegracoes.ts` |
 | Casos de uso | `src/application/use-cases/ApiIntegracoes.ts`, `MonitorarEventosIntegracao.ts`, `EntregarWebhooksIntegracao.ts`, `GerenciarChavesIntegracao.ts` |
 | Rotas, autenticação por chave e limite | `src/adapters/controllers/IntegracoesController.ts`, `documentacaoIntegracoes.ts` |
-| PostgreSQL (migração 15) | `src/infrastructure/postgres/IntegracoesRepository.ts` |
+| PostgreSQL (migrações 15 e 16) | `src/infrastructure/postgres/IntegracoesRepository.ts` |
 | Registro das rotas e timers | `src/infrastructure/web/integracoes.ts` |
-| Tela e pop-up | `app/src/pages/Integracoes/`, `app/src/components/AvisosIntegracao.tsx`, `app/src/services/integracoes.ts` |
+| Tela, pop-up e sino | `app/src/pages/Integracoes/`, `app/src/context/AvisosIntegracaoContext.tsx` (consulta e pop-up), `app/src/components/SinoAvisosIntegracao.tsx` (sino no menu), `app/src/services/integracoes.ts` |
 
 Testes: `npm run test:integracoes` (PostgreSQL descartável).
 
@@ -36,14 +36,15 @@ Telas do Radar (token do Firebase):
 | Rota | Perfil |
 | --- | --- |
 | `GET/POST /api/integracoes/chaves`, `PATCH/DELETE /api/integracoes/chaves/:id`, `POST .../:id/testar-webhook`, `GET .../:id/entregas` | `master` |
-| `GET /api/integracoes/avisos?depois=` (pop-up) | todos os perfis do Radar |
+| `GET /api/integracoes/avisos?depois=` (pop-up) e `GET /api/integracoes/avisos/recentes` (sino: as 30 mais recentes) | todos os perfis do Radar; Master recebe todas, os demais só as das ocorrências de que são responsáveis |
 
 ## Regras
 
 - **IdCentral → ocorrências.** O cliente (`empresas`) tem `idCentral`; a ocorrência se liga ao cliente pelo nome (`empresa`, sem diferenciar maiúsculas, como nas telas) ou, nas importadas do SSX Desk, por `ssxDesk.empresaId`. Mais de um cliente pode ter o mesmo IdCentral: a resposta traz todos. A consulta usa o índice incremental em memória (`IndiceSincronizacao`), sem leitura completa do banco a cada chamada.
 - **Chaves.** Guardadas só como hash SHA-256; a chave aparece uma vez, na criação. O Master edita permissões, URL e eventos do webhook de uma chave ativa (`PATCH`) sem trocar a chave: mudar a URL mantém o segredo; incluir webhook numa chave que não tinha gera o segredo e o devolve uma única vez; entregas pendentes de eventos desmarcados (ou com o webhook removido) são encerradas como falha. A mudança de permissões vale na hora no processo que atendeu a edição. Revogar vale em até 30 s (cache por processo) e encerra as entregas pendentes da chave. Limite de 300 requisições por minuto por chave (em memória, por processo). `ultimo_uso_em` é gravado no máximo uma vez por minuto.
 - **Atualização externa.** Só acrescenta ao fim de `atualizacoes` (transação), com `origem: "integracao"`, `sistema` (nome da chave), `chaveId` e, se informado, `idExterno`. Reenviar o mesmo `idExterno` pela mesma chave não duplica (responde 200 com `criada: false`). Atualiza `updatedAt`, então a sincronização das telas recebe a mudança. O Histórico marca essas atualizações com "via <sistema>".
-- **Pop-up.** Cada atualização externa também entra em `integracao_atualizacoes_recebidas`. Todos os perfis consultam `/avisos` a cada minuto com a aba visível; o último aviso visto fica no `localStorage` por usuário. Quem entra pela primeira vez não recebe avisos antigos.
+- **Pop-up e sino.** Cada atualização externa também entra em `integracao_atualizacoes_recebidas`, com o `responsavel` da ocorrência naquele momento (e `responsavel_chave`, o nome sem espaços extras e em minúsculas, ver `chaveResponsavel`). **Recorte por perfil, feito no servidor:** o Master recebe todas; os demais perfis só as de ocorrências cujo responsável é o nome do próprio cadastro (ou o e-mail, sem nome), a mesma regra do Histórico. O perfil Painel não consulta. Transferir a ocorrência depois não move avisos já recebidos.
+- **Consulta única.** Ao entrar, a tela busca `/avisos/recentes` (lista do sino) e depois `/avisos?depois=<maior id>` a cada minuto com a aba visível; a mesma resposta alimenta o pop-up e o sino. `ultimoId` é o maior id da tabela inteira (cursor), mesmo para quem só vê as suas. No `localStorage`, por usuário: o último aviso mostrado em pop-up (`radar:avisosIntegracao:<uid>`; quem entra pela primeira vez não recebe pop-ups antigos) o último visto no sino (`radar:avisosIntegracaoLidos:<uid>`; o contador mostra os mais novos e zera ao abrir a lista) e os avisos marcados como "Estou ciente" ou abertos (`radar:avisosIntegracaoCientes:<uid>`), que saem da lista do sino. O "Estou ciente" existe no item do sino, no topo da lista (todas) e no pop-up; como as demais marcas, vale por navegador.
 
 ## Eventos e webhooks
 
@@ -55,6 +56,6 @@ Telas do Radar (token do Firebase):
 
 ## Implantação
 
-- A migração 15 é aplicada na inicialização da API. Só o processo da API (`tarefasAutomaticas`) roda o monitor e as entregas.
+- As migrações 15 e 16 são aplicadas na inicialização da API. A 16 preenche o responsável dos avisos já recebidos com o responsável atual da ocorrência. Só o processo da API (`tarefasAutomaticas`) roda o monitor e as entregas.
 - O proxy da VPS precisa encaminhar `/api/integracoes/*` para o processo da API (porta da API), como as demais rotas `/api/*` desse processo.
 - A URL do webhook é cadastrada pelo Master; aceita `https://` e `http://` (prefira https: o corpo leva dados do cliente).

@@ -1,8 +1,8 @@
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
-import type { ChaveAutenticada, RepositorioIntegracoes } from '../../domain/interfaces/RepositorioIntegracoes.js';
+import type { ChaveAutenticada, FiltroAvisos, RepositorioIntegracoes } from '../../domain/interfaces/RepositorioIntegracoes.js';
 import type { IUsuariosRepository } from '../../domain/interfaces/IUsuariosRepository.js';
 import {
-  ErroIntegracao, hashChaveIntegracao, lerPedidoAtualizacaoExterna, pareceChaveIntegracao,
+  chaveResponsavel, ErroIntegracao, hashChaveIntegracao, lerPedidoAtualizacaoExterna, pareceChaveIntegracao,
   type EscopoIntegracao,
 } from '../../domain/integracoes.js';
 import { ApiIntegracoes, lerFiltroOcorrencias } from '../../application/use-cases/ApiIntegracoes.js';
@@ -23,6 +23,16 @@ function tratarErro(res: Response, erro: unknown, contexto: string) {
   if (erro instanceof ErroIntegracao) { responderErro(res, erro.status, erro.codigo, erro.message); return; }
   console.error(`[Integrações] Falha ao ${contexto}:`, erro instanceof Error ? erro.message : 'erro desconhecido');
   responderErro(res, 503, 'indisponivel', 'Não foi possível concluir a operação. Tente novamente.');
+}
+
+const LIMITE_AVISOS_RECENTES = 30;
+
+/** Master: todos os avisos. Demais perfis: só os das ocorrências de que são responsáveis. */
+function filtroAvisos(res: Response): FiltroAvisos {
+  const usuario = res.locals.usuarioRadar as UsuarioRadar;
+  if (usuario.role === 'master') return null;
+  // Sem nome no cadastro, nada casa: as chaves gravadas nunca começam com espaço.
+  return { responsavelChave: chaveResponsavel(usuario.nome) || ' ' };
 }
 
 function chaveDaRequisicao(req: Request): string | undefined {
@@ -209,7 +219,10 @@ export class IntegracoesController {
     catch (erro) { tratarErro(res, erro, 'listar as entregas'); }
   };
 
-  /** Atualizações recebidas de sistemas externos, para o pop-up do Radar (qualquer perfil). */
+  /**
+   * Atualizações recebidas de sistemas externos, para o pop-up do Radar. O Master vê todas; os
+   * demais perfis, só as das ocorrências pelas quais respondem.
+   */
   avisos = async (req: Request, res: Response) => {
     res.set('Cache-Control', 'no-store');
     if (!this.repo) { responderErro(res, 503, 'indisponivel', 'Integrações indisponíveis no servidor.'); return; }
@@ -217,8 +230,16 @@ export class IntegracoesController {
       const bruto = req.query.depois;
       const depois = bruto === undefined || bruto === '' ? null : Number(bruto);
       if (depois !== null && (!Number.isSafeInteger(depois) || depois < 0)) throw new ErroIntegracao(400, 'depois_invalido', 'Parâmetro "depois" inválido.');
-      res.json(await this.repo.listarAtualizacoesRecebidas(depois, 20));
+      res.json(await this.repo.listarAtualizacoesRecebidas(depois, 20, filtroAvisos(res)));
     } catch (erro) { tratarErro(res, erro, 'listar os avisos'); }
+  };
+
+  /** As mais recentes (lista do sino), com o mesmo recorte por perfil do pop-up. */
+  avisosRecentes = async (_req: Request, res: Response) => {
+    res.set('Cache-Control', 'no-store');
+    if (!this.repo) { responderErro(res, 503, 'indisponivel', 'Integrações indisponíveis no servidor.'); return; }
+    try { res.json(await this.repo.listarAtualizacoesRecentes(LIMITE_AVISOS_RECENTES, filtroAvisos(res))); }
+    catch (erro) { tratarErro(res, erro, 'listar os avisos'); }
   };
 
   private async quem(res: Response): Promise<{ uid: string; nome: string }> {

@@ -125,6 +125,7 @@ export class ApiIntegracoes {
         autor: pedido.autor || null,
         sistema: chave.nome,
         chaveId: chave.id,
+        responsavel: publica.responsavel,
       }).catch(() => console.error('[Integrações] Atualização gravada, mas o aviso para o Radar falhou.'));
     }
     return { criada, ocorrencia: publica };

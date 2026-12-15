@@ -53,6 +53,7 @@ export function registrarIntegracoes(app: express.Express, dep: DependenciasInte
 
   // Telas do Radar (login do Firebase).
   app.get('/api/integracoes/avisos', dep.autenticador.exigir(PERFIS_RADAR), controller.avisos);
+  app.get('/api/integracoes/avisos/recentes', dep.autenticador.exigir(PERFIS_RADAR), controller.avisosRecentes);
   app.get('/api/integracoes/chaves', dep.autenticador.exigir(SOMENTE_MASTER), controller.listarChaves);
   app.post('/api/integracoes/chaves', dep.autenticador.exigir(SOMENTE_MASTER), controller.criarChave);
   app.patch('/api/integracoes/chaves/:id', dep.autenticador.exigir(SOMENTE_MASTER), controller.editarChave);

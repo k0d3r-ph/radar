@@ -73,6 +73,8 @@ export interface AvisoIntegracao {
   descricao: string;
   autor: string | null;
   sistema: string | null;
+  /** Responsável pela ocorrência quando a atualização chegou. */
+  responsavel: string | null;
   recebidaEm: number;
 }
 
@@ -146,8 +148,15 @@ export const testarWebhookIntegracao = (id: string) =>
 export const listarEntregasIntegracao = (id: string) =>
   requisicao<{ entregas: EntregaWebhook[] }>(`/api/integracoes/chaves/${encodeURIComponent(id)}/entregas`).then(r => r.entregas);
 
-/** Sem `depois`, devolve só o id mais recente (ponto de partida de quem acabou de entrar). */
+/**
+ * Sem `depois`, devolve só o id mais recente (ponto de partida de quem acabou de entrar). O Master
+ * recebe as atualizações de todas as ocorrências; os demais perfis, só as das suas.
+ */
 export const buscarAvisosIntegracao = (depois: number | null) =>
   requisicao<{ ultimoId: number; atualizacoes: AvisoIntegracao[] }>(
     `/api/integracoes/avisos${depois === null ? '' : `?depois=${depois}`}`,
   );
+
+/** As 30 mais recentes (lista do sino), da mais nova para a mais antiga, com o mesmo recorte por perfil. */
+export const buscarAvisosRecentesIntegracao = () =>
+  requisicao<{ ultimoId: number; atualizacoes: AvisoIntegracao[] }>('/api/integracoes/avisos/recentes');

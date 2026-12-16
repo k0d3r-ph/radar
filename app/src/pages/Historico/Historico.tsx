@@ -38,6 +38,7 @@ import {
   listarEmpresas,
   salvarEmpresas,
   isEmpresaInterna,
+  removerReducaoDuvidaDaOcorrencia,
 } from "../../services/empresas";
 import {
   obterDestinatariosCliente,
@@ -144,6 +145,8 @@ import {
   ajustePercepcaoValido,
   type AjustePercepcaoRascunho,
   descreverAjustePercepcao,
+  ocorrenciaGeraReducaoDuvida,
+  MOTIVOS_REDUCAO_SCORE_DUVIDA,
 } from "../../utils/score";
 import AjustePercepcaoScore, {
   ResumoAjustePercepcao,
@@ -155,6 +158,7 @@ import {
 } from "../../../../server/src/domain/validacaoConhecimento";
 import {
   aplicarDescontoSuporte,
+  aplicarReducaoDuvida,
   aplicarReducoesScoreNovaOcorrencia,
   qualificaParaDescontoSuporte as qualificaDescontoSuporte,
 } from "../../services/efeitosNovaOcorrencia";
@@ -2979,6 +2983,91 @@ Score atual: ${novoScore !== null ? novoScore : "Neutro"}${linhaAjustePercepcao}
         ocorrencias,
       );
       avisosScore.forEach((aviso) => toast.warning(aviso));
+    }
+
+    // Dúvida reclassificada (ex.: para Solicitação): devolve ao cliente o ponto de
+    // score que a dúvida tinha retirado. A redução fica no cliente original da ocorrência.
+    if (
+      editandoId &&
+      ocorrenciaOriginal &&
+      ocorrenciaGeraReducaoDuvida(
+        ocorrenciaOriginal.tipo,
+        ocorrenciaOriginal.departamento,
+      ) &&
+      !ocorrenciaGeraReducaoDuvida(form.tipo, form.departamento)
+    ) {
+      const empresaDaReducao = empresasList.find(
+        (e) =>
+          normalizar(e.nomeEmpresa) === normalizar(ocorrenciaOriginal.empresa),
+      );
+      if (empresaDaReducao?.id) {
+        try {
+          const devolvido = await removerReducaoDuvidaDaOcorrencia(
+            empresaDaReducao.id,
+            editandoId,
+          );
+          if (devolvido) {
+            toast.info(
+              "A ocorrência deixou de ser dúvida: a redução de score do cliente foi retirada.",
+            );
+          }
+        } catch (error) {
+          console.error("Erro ao retirar a redução de score da dúvida:", error);
+          toast.warning(
+            "Ocorrência salva, mas não foi possível devolver o ponto de score do cliente. Confira o score do cliente.",
+          );
+        }
+      }
+    }
+
+    // Outro tipo reclassificado como Dúvida: aplica a redução que a dúvida teria gerado na
+    // criação. Os 15 dias contam da data do contato, não do momento da edição.
+    if (
+      editandoId &&
+      ocorrenciaOriginal &&
+      empresaObjeto &&
+      !ocorrenciaGeraReducaoDuvida(
+        ocorrenciaOriginal.tipo,
+        ocorrenciaOriginal.departamento,
+      ) &&
+      ocorrenciaGeraReducaoDuvida(form.tipo, form.departamento) &&
+      !empresaObjeto.scoreAjustesTemporarios?.some(
+        (a) =>
+          a.ocorrenciaId === editandoId &&
+          MOTIVOS_REDUCAO_SCORE_DUVIDA.includes(a.motivo),
+      )
+    ) {
+      try {
+        const resultado = await aplicarReducaoDuvida(
+          {
+            id: editandoId,
+            empresa: form.empresa,
+            tipo: form.tipo,
+            departamento: form.departamento,
+            dataOcorrencia: base.dataOcorrencia ?? 0,
+            responsavel: responsavelFinal,
+          },
+          empresaObjeto,
+          base.dataOcorrencia ||
+            ocorrenciaOriginal.dataOcorrencia ||
+            ocorrenciaOriginal.createdAt ||
+            Date.now(),
+        );
+        if (resultado === "aplicada") {
+          toast.info(
+            "A ocorrência passou a ser dúvida: o score do cliente foi reduzido em 1 ponto por 15 dias a partir da data do contato.",
+          );
+        } else if (resultado === "vencida") {
+          toast.info(
+            "A ocorrência passou a ser dúvida, mas o contato tem mais de 15 dias: o score do cliente não foi reduzido.",
+          );
+        }
+      } catch (error) {
+        console.error("Erro ao aplicar a redução de score da dúvida:", error);
+        toast.warning(
+          "Ocorrência salva, mas não foi possível aplicar a redução de score da dúvida. Confira o score do cliente.",
+        );
+      }
     }
 
     // A reserva CSAT é gravada pelo servidor, então a reversão do desconto é

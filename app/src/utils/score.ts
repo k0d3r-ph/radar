@@ -227,6 +227,31 @@ export const VALOR_REDUCAO_SCORE_TREINAMENTO = 1;
 export const MOTIVO_REDUCAO_SCORE_TREINAMENTO =
   "Contato com o Treinamento (dúvida)";
 
+/** Motivos das reduções criadas por uma ocorrência de Dúvida (Suporte ou Treinamento). */
+export const MOTIVOS_REDUCAO_SCORE_DUVIDA: readonly string[] = [
+  MOTIVO_REDUCAO_SCORE_SUPORTE,
+  MOTIVO_REDUCAO_SCORE_TREINAMENTO,
+];
+
+/** Se uma ocorrência com este tipo e departamento gera a redução por dúvida. */
+export function ocorrenciaGeraReducaoDuvida(tipo: string, departamento: string): boolean {
+  return tipo === "Dúvida" && (departamento === "Suporte" || departamento === "Treinamento");
+}
+
+/**
+ * Ajustes que sobram ao retirar as reduções por dúvida vinculadas a uma ocorrência
+ * (ex.: ela foi reclassificada de Dúvida para Solicitação). Outras reduções da mesma
+ * ocorrência, como o intervalo entre agendas, são mantidas.
+ */
+export function ajustesSemReducaoDuvidaDaOcorrencia(
+  ajustes: NonNullable<Empresa["scoreAjustesTemporarios"]>,
+  ocorrenciaId: string,
+): NonNullable<Empresa["scoreAjustesTemporarios"]> {
+  return ajustes.filter(
+    (a) => !(a.ocorrenciaId === ocorrenciaId && MOTIVOS_REDUCAO_SCORE_DUVIDA.includes(a.motivo)),
+  );
+}
+
 /** A partir de quantos dias de intervalo entre a última e a penúltima agenda o score é reduzido. */
 export const LIMITE_DIAS_GAP_AGENDA = 5;
 
@@ -245,13 +270,14 @@ export function criarAjusteTemporarioScore(
   valor: number,
   dias: number,
   ocorrenciaId?: string,
+  /** Início da validade (ms); padrão: agora. Na reclassificação, a data do contato. */
+  criadoEm: number = Date.now(),
 ): NonNullable<Empresa["scoreAjustesTemporarios"]>[number] {
-  const agora = Date.now();
   return {
     motivo,
     valor,
-    criadoEm: agora,
-    expiraEm: agora + dias * 24 * 60 * 60 * 1000,
+    criadoEm,
+    expiraEm: criadoEm + dias * 24 * 60 * 60 * 1000,
     ocorrenciaId,
   };
 }

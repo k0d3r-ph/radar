@@ -60,6 +60,26 @@ const EQUIPE: PerfilNovidade[] = ["master", "treinador", "cs", "suporte"];
 
 export const NOVIDADES: Novidade[] = [
   {
+    id: "2026-12-16-02",
+    data: "2026-12-16",
+    area: "Gamificação",
+    tipo: "novidade",
+    titulo: "Calibre os pesos do Próximo cliente",
+    descricao:
+      "Em Gamificação, abra \"Próximo cliente\" e use \"Calibrar pesos\" para ajustar quanto cada treinamento recente pesa conforme a idade (por exemplo, até 10 dias, de 11 a 15 dias, de 16 a 30 dias) e quanto cada cliente na esteira pesa conforme o progresso. Dá para mudar os dias de cada faixa, os pesos, incluir ou remover faixas e voltar ao padrão. A fila é recalculada assim que você salva (para o restante da equipe, em até 5 minutos). O fator de capacidade de cada treinador continua no cadastro, em Usuários.",
+    perfis: ["master"],
+  },
+  {
+    id: "2026-12-16-01",
+    data: "2026-12-16",
+    area: "Histórico",
+    tipo: "correcao",
+    titulo: "Score acompanha a troca de tipo da Dúvida",
+    descricao:
+      "Uma ocorrência de Dúvida com o Suporte ou com o Treinamento reduz o score do cliente por 15 dias. Agora, ao editar essa ocorrência e trocar o tipo (por exemplo, para Solicitação), a redução é retirada e o score do cliente volta ao valor anterior, inclusive a classificação Fast ou Safety. O contrário também vale: ao trocar outro tipo por Dúvida, o score é reduzido em 1 ponto, por 15 dias contados da data do contato (se o contato tiver mais de 15 dias, nada muda).",
+    perfis: EQUIPE,
+  },
+  {
     id: "2026-12-15-05",
     data: "2026-12-15",
     area: "Home",

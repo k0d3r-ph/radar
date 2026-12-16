@@ -8,7 +8,7 @@ async function criarServico(empresa) {
   let dados = structuredClone(empresa);
   let fila = Promise.resolve();
   let gravacoes = 0;
-  const nomes = ['collection', 'addDoc', 'deleteDoc', 'updateDoc', 'runTransaction', 'doc', 'getDocs', 'query', 'limit'];
+  const nomes = ['collection', 'addDoc', 'deleteDoc', 'updateDoc', 'deleteField', 'FieldPath', 'runTransaction', 'doc', 'getDocs', 'query', 'limit'];
   const firestore = new SyntheticModule(nomes, function () {
     for (const nome of nomes) this.setExport(nome, () => { throw Error(`Chamada inesperada: ${nome}`); });
     this.setExport('doc', (_db, colecao, id) => ({ colecao, id }));
@@ -41,7 +41,12 @@ async function criarServico(empresa) {
     return dependencias[nome];
   });
   await modulo.evaluate();
-  return { aplicar: modulo.namespace.aplicarReducaoScoreEmpresa, ler: () => dados, gravacoes: () => gravacoes };
+  return {
+    aplicar: modulo.namespace.aplicarReducaoScoreEmpresa,
+    remover: modulo.namespace.removerReducaoDuvidaDaOcorrencia,
+    ler: () => dados,
+    gravacoes: () => gravacoes,
+  };
 }
 
 const ajuste = id => ({ ocorrenciaId: id, motivo: 'Contato com o Suporte (dúvida)', valor: 1, criadoEm: Date.now(), expiraEm: Date.now() + 15 * 86_400_000 });
@@ -75,4 +80,35 @@ test('cliente sem score não ganha uma classificação inventada; cliente inexis
   const inexistente = await criarServico(null);
   await assert.rejects(inexistente.aplicar('cliente', ajuste('contato'), 'Contato'), /não encontrado/);
   assert.equal(inexistente.gravacoes(), 0);
+});
+
+test('dúvida reclassificada devolve o ponto, volta a Fast e mantém as demais reduções', async () => {
+  const gap = { ...ajuste('agenda'), motivo: 'Intervalo maior que 5 dias entre agendas' };
+  const servico = await criarServico({
+    score: 6.5,
+    tipo: 'Safety',
+    scoreAjustesTemporarios: [ajuste('duvida'), { ...gap, ocorrenciaId: 'duvida' }, ajuste('outra')],
+    updatedAt: 1,
+  });
+  assert.equal(await servico.remover('cliente', 'duvida'), true);
+  const restantes = servico.ler().scoreAjustesTemporarios;
+  assert.deepEqual(restantes.map(a => [a.ocorrenciaId, a.motivo]), [
+    ['duvida', 'Intervalo maior que 5 dias entre agendas'],
+    ['outra', 'Contato com o Suporte (dúvida)'],
+  ]);
+  assert.equal(servico.ler().tipo, 'Safety');
+  assert.ok(servico.ler().updatedAt > 1);
+
+  const simples = await criarServico({ score: 6, tipo: 'Safety', scoreAjustesTemporarios: [ajuste('duvida')] });
+  assert.equal(await simples.remover('cliente', 'duvida'), true);
+  assert.equal(simples.ler().tipo, 'Fast');
+  assert.deepEqual(simples.ler().scoreAjustesTemporarios, []);
+});
+
+test('sem redução vinculada (ou cliente inexistente) não grava nada', async () => {
+  const servico = await criarServico({ score: 8, tipo: 'Fast', scoreAjustesTemporarios: [ajuste('outra')] });
+  assert.equal(await servico.remover('cliente', 'duvida'), false);
+  assert.equal(servico.gravacoes(), 0);
+  const inexistente = await criarServico(null);
+  assert.equal(await inexistente.remover('cliente', 'duvida'), false);
 });

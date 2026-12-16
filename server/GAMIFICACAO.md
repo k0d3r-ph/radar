@@ -14,6 +14,17 @@ A configuração fica em `configuracoes/pontuacaoGamificacao` (gravação só do
 
 O "Treinamento realizado" configurado é usado pelo Histórico, pela tela de Gamificação e pela conclusão da Validação do conhecimento (`GerenciarValidacaoConhecimento`). O desconto por contato do Suporte (`desconto_suporte`) segue a regra própria do SSX Desk e não é configurado aqui.
 
+## Pesos do Próximo cliente (Master)
+
+No modal **Próximo cliente**, o Master usa **Calibrar pesos** para definir as faixas da carga de cada treinador (vence a menor carga):
+
+- **Treinamentos realizados**: faixas por idade em dias (ex.: até 10, 11 a 15, 16 a 30), cada uma com um peso. A última faixa define a janela; treinamentos mais antigos não contam. Cancelados e ausentes nunca entram.
+- **Clientes na esteira, por progresso**: faixas por percentual (até 99%), cada uma com um peso; acima da última faixa o cliente vale 0. O total é multiplicado pelo `fatorCapacidade` do cadastro do treinador (tela Usuários), que continua individual.
+
+A configuração fica em `configuracoes/pesosDistribuicao` (gravação só do Master). Leitura, validação e cálculo em `app/src/utils/pesosDistribuicao.ts` (1 a 8 faixas por grupo, limites inteiros crescentes, pesos de 0 a 100). Sem documento, ou com um grupo inválido, valem os pesos de fábrica (1,5 / 1 / 0,5 para até 10 / 15 / 30 dias; 4 / 0,5 / 0,2 para até 40% / 80% / 99%). A fila é calculada na tela: a mudança vale na hora para quem salvou e, para os demais, em até 5 minutos (cache da leitura em `services/pesosDistribuicao.ts`), aplicando-se também aos treinamentos já lançados.
+
+Testes: em `app/`, `node --experimental-strip-types --test tests/pesosDistribuicao.test.mjs`.
+
 ## Transferir ocorrência (Master)
 
 No detalhe da ocorrência, no Histórico, o Master usa **Transferir** ao lado do responsável (ex.: um treinador sem acesso ao Radar e o Master gerou o CSAT por ele). A rota `PATCH /api/ocorrencias/:id/responsavel` (`TransferirOcorrencia`), numa só transação:

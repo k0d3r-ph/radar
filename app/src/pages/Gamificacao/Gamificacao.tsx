@@ -20,6 +20,7 @@ import {
   Eye,
   Shuffle,
   BarChart3,
+  Scale,
   X,
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
@@ -48,6 +49,21 @@ import {
   type ConfigPontuacaoGamificacao,
 } from "../../../../server/src/domain/pontuacaoGamificacao";
 import { ConfigurarPontuacoesModal } from "./ConfigurarPontuacoesModal";
+import { CalibrarPesosDistribuicaoModal } from "./CalibrarPesosDistribuicaoModal";
+import {
+  obterPesosDistribuicao,
+  salvarPesosDistribuicao,
+} from "../../services/pesosDistribuicao";
+import {
+  diasJanelaTreinamentos,
+  indiceFaixaProgresso,
+  indiceFaixaTreinamento,
+  lerPesosDistribuicao,
+  pesoDoProgresso,
+  rotuloFaixaProgresso,
+  rotuloFaixaTreinamento,
+  type PesosDistribuicao,
+} from "../../utils/pesosDistribuicao";
 import {
   listarMetasIndicadores,
   salvarMetasIndicadores,
@@ -75,34 +91,10 @@ const VISUAL_ACOES: Record<string, { icon: typeof Star; colorClass: string }> = 
 const visualAcao = (tipo: string, pontos: number) =>
   VISUAL_ACOES[tipo] ?? { icon: pontos < 0 ? AlertOctagon : Star, colorClass: pontos < 0 ? "ponto-negativo" : "ponto-positivo" };
 
-// Parâmetros do sistema de distribuição de próximos clientes entre treinadores.
-// O peso de um treinamento decai conforme ele envelhece.
-const FAIXAS_PESO_TREINAMENTO = [
-  { ateDias: 10, peso: 1.5 },
-  { ateDias: 15, peso: 1 },
-  { ateDias: 30, peso: 0.5 },
-] as const;
-const DIAS_JANELA_TREINAMENTOS =
-  FAIXAS_PESO_TREINAMENTO[FAIXAS_PESO_TREINAMENTO.length - 1].ateDias;
-// Usado quando o treinador não tem fator de capacidade configurado no cadastro
+// Distribuição de próximos clientes: as faixas e pesos são calibrados pelo Master
+// (ver utils/pesosDistribuicao.ts). Usado quando o treinador não tem fator de
+// capacidade configurado no cadastro.
 const FATOR_CAPACIDADE_PADRAO = 1;
-
-// Peso de um cliente na esteira conforme o progresso já concluído: quanto mais
-// perto do fim, menos trabalho ele ainda representa para o treinador.
-const FAIXAS_PESO_PROGRESSO = [
-  { ateProgresso: 40, peso: 4 },
-  { ateProgresso: 80, peso: 0.5 },
-  { ateProgresso: 99, peso: 0.2 },
-] as const;
-
-const pesoDoProgresso = (progresso: number) =>
-  FAIXAS_PESO_PROGRESSO.find((faixa) => progresso <= faixa.ateProgresso)
-    ?.peso ?? 0;
-
-// Peso de um treinamento a partir da sua idade em dias (0 depois da janela)
-const pesoDoTreinamento = (idadeEmDias: number) =>
-  FAIXAS_PESO_TREINAMENTO.find((faixa) => idadeEmDias <= faixa.ateDias)?.peso ??
-  0;
 
 const DIACRITICOS = new RegExp("[\\u0300-\\u036f]", "g");
 
@@ -691,6 +683,9 @@ export const Gamificacao: React.FC = () => {
   // Sem configuração salva valem os valores de fábrica; recarregada em carregarDados.
   const [configPontuacao, setConfigPontuacao] = useState<ConfigPontuacaoGamificacao>(() => lerConfigPontuacao(undefined));
   const [configurandoPontuacoes, setConfigurandoPontuacoes] = useState(false);
+  // Pesos do Próximo cliente; sem configuração salva valem os de fábrica.
+  const [pesosDistribuicao, setPesosDistribuicao] = useState<PesosDistribuicao>(() => lerPesosDistribuicao(undefined));
+  const [calibrandoPesos, setCalibrandoPesos] = useState(false);
   const acoesPontuacao = useMemo(() => montarAcoesPontuacao(configPontuacao), [configPontuacao]);
   const rotulosAcoes = useMemo<Record<string, string>>(
     () => ({ ...ROTULOS_ACOES_SISTEMA, ...Object.fromEntries(acoesPontuacao.map((a) => [a.tipo, a.label])) }),
@@ -791,7 +786,7 @@ export const Gamificacao: React.FC = () => {
     try {
       setLoading(true);
       setErroCarregamento(null);
-      const [listaUsuarios, listaPontos, listaEmpresas, listaOcorrencias, config] =
+      const [listaUsuarios, listaPontos, listaEmpresas, listaOcorrencias, config, pesos] =
         await Promise.all([
           listarUsuarios(true),
           // Sem `forceRefresh`: estas duas coleções passaram a usar
@@ -809,8 +804,14 @@ export const Gamificacao: React.FC = () => {
             toast.error("Não foi possível carregar as pontuações configuradas; usando os valores padrão.");
             return lerConfigPontuacao(undefined);
           }),
+          obterPesosDistribuicao().catch((err) => {
+            console.error("Erro ao carregar os pesos do Próximo cliente:", err);
+            toast.error("Não foi possível carregar os pesos do Próximo cliente; usando os valores padrão.");
+            return lerPesosDistribuicao(undefined);
+          }),
         ]);
       setConfigPontuacao(config);
+      setPesosDistribuicao(pesos);
 
       // Filter only users who act as trainers and completed their first access
       const apenasTreinadores = listaUsuarios.filter(
@@ -924,7 +925,8 @@ export const Gamificacao: React.FC = () => {
   // treinador. Vence quem tiver a MENOR carga.
   const distribuicaoRanking = useMemo(() => {
     const agora = Date.now();
-    const inicioJanela = agora - DIAS_JANELA_TREINAMENTOS * 24 * 60 * 60 * 1000;
+    const inicioJanela =
+      agora - diasJanelaTreinamentos(pesosDistribuicao) * 24 * 60 * 60 * 1000;
 
     // Cada cliente ativo carrega o peso da faixa de progresso em que está, em
     // vez de valer sempre 1: quem está quase concluindo pesa menos.
@@ -947,7 +949,7 @@ export const Gamificacao: React.FC = () => {
         return {
           responsavel: emp.responsavel || "",
           progresso,
-          pesoProgresso: pesoDoProgresso(progresso),
+          pesoProgresso: pesoDoProgresso(pesosDistribuicao, progresso),
         };
       });
 
@@ -975,18 +977,19 @@ export const Gamificacao: React.FC = () => {
         });
 
         // Quantos treinamentos caem em cada faixa de peso e a soma resultante
-        const treinamentosPorFaixa = FAIXAS_PESO_TREINAMENTO.map(() => 0);
+        const treinamentosPorFaixa = pesosDistribuicao.treinamentos.map(() => 0);
         let cargaTreinamentos = 0;
         treinamentosNaJanela.forEach((entry) => {
           const idadeEmDias =
             (agora - entry.dataLancamento) / (24 * 60 * 60 * 1000);
-          const peso = pesoDoTreinamento(idadeEmDias);
-          if (peso === 0) return;
-          const indiceFaixa = FAIXAS_PESO_TREINAMENTO.findIndex(
-            (faixa) => idadeEmDias <= faixa.ateDias,
+          const indiceFaixa = indiceFaixaTreinamento(
+            pesosDistribuicao,
+            idadeEmDias,
           );
+          if (indiceFaixa < 0) return;
+          // Contado mesmo com peso 0, para a memória de cálculo mostrar a faixa.
           treinamentosPorFaixa[indiceFaixa] += 1;
-          cargaTreinamentos += peso;
+          cargaTreinamentos += pesosDistribuicao.treinamentos[indiceFaixa].peso;
         });
 
         const clientesDoTreinador = clientesAtivos.filter(
@@ -1001,10 +1004,11 @@ export const Gamificacao: React.FC = () => {
         );
 
         // Quantos clientes caem em cada faixa de progresso
-        const clientesPorFaixa = FAIXAS_PESO_PROGRESSO.map(() => 0);
+        const clientesPorFaixa = pesosDistribuicao.progresso.map(() => 0);
         clientesDoTreinador.forEach((emp) => {
-          const indiceFaixa = FAIXAS_PESO_PROGRESSO.findIndex(
-            (faixa) => emp.progresso <= faixa.ateProgresso,
+          const indiceFaixa = indiceFaixaProgresso(
+            pesosDistribuicao,
+            emp.progresso,
           );
           if (indiceFaixa >= 0) clientesPorFaixa[indiceFaixa] += 1;
         });
@@ -1038,7 +1042,7 @@ export const Gamificacao: React.FC = () => {
           a.cargaDistribuicao - b.cargaDistribuicao ||
           a.nome.localeCompare(b.nome),
       );
-  }, [trainers, entries, empresasCompletas]);
+  }, [trainers, entries, empresasCompletas, pesosDistribuicao]);
 
   const podeDistribuir = role === "treinador" || role === "master";
   // Master vê os indicadores de toda a equipe; o treinador vê só os próprios,
@@ -1588,20 +1592,10 @@ export const Gamificacao: React.FC = () => {
     valor.toLocaleString("pt-BR", { maximumFractionDigits: 2 });
 
   // "até 10 dias", "11 a 15 dias"... a partir das faixas configuradas
-  const rotuloFaixa = (indice: number) => {
-    const faixa = FAIXAS_PESO_TREINAMENTO[indice];
-    if (indice === 0) return `até ${faixa.ateDias} dias`;
-    const inicio = FAIXAS_PESO_TREINAMENTO[indice - 1].ateDias + 1;
-    return `${inicio} a ${faixa.ateDias} dias`;
-  };
-
-  // "0% a 40%", "41% a 80%"... a partir das faixas de progresso configuradas
-  const rotuloFaixaProgresso = (indice: number) => {
-    const faixa = FAIXAS_PESO_PROGRESSO[indice];
-    const inicio =
-      indice === 0 ? 0 : FAIXAS_PESO_PROGRESSO[indice - 1].ateProgresso + 1;
-    return `${inicio}% a ${faixa.ateProgresso}%`;
-  };
+  const rotuloFaixa = (indice: number) =>
+    rotuloFaixaTreinamento(pesosDistribuicao, indice);
+  const rotuloFaixaPorProgresso = (indice: number) =>
+    rotuloFaixaProgresso(pesosDistribuicao, indice);
 
   // Memória de cálculo da carga, para deixar claro de onde vem cada ponto
   const MemoriaCarga = ({
@@ -1621,7 +1615,7 @@ export const Gamificacao: React.FC = () => {
       <div className="carga-linha">
         <span className="carga-rotulo">Treinos</span>
         <div className="carga-parcelas">
-          {FAIXAS_PESO_TREINAMENTO.map((faixa, indice) => {
+          {pesosDistribuicao.treinamentos.map((faixa, indice) => {
             const qtd = item.treinamentosPorFaixa[indice] ?? 0;
             return (
               <span
@@ -1647,19 +1641,19 @@ export const Gamificacao: React.FC = () => {
       <div className="carga-linha">
         <span className="carga-rotulo">Clientes</span>
         <div className="carga-parcelas">
-          {FAIXAS_PESO_PROGRESSO.map((faixa, indice) => {
+          {pesosDistribuicao.progresso.map((faixa, indice) => {
             const qtd = item.clientesPorFaixa[indice] ?? 0;
             return (
               <span
                 key={faixa.ateProgresso}
                 className={`carga-chip ${qtd === 0 ? "carga-chip-vazio" : ""}`}
-                title={`${qtd} ${qtd === 1 ? "cliente" : "clientes"} com progresso de ${rotuloFaixaProgresso(
+                title={`${qtd} ${qtd === 1 ? "cliente" : "clientes"} com progresso de ${rotuloFaixaPorProgresso(
                   indice,
                 )}, valendo ${formatarNumeroCarga(faixa.peso)} cada`}
               >
                 <strong>{qtd}</strong> {qtd === 1 ? "cliente" : "clientes"}{" "}
                 <span className="carga-chip-faixa">
-                  ({rotuloFaixaProgresso(indice)})
+                  ({rotuloFaixaPorProgresso(indice)})
                 </span>{" "}
                 × {formatarNumeroCarga(faixa.peso)}
               </span>
@@ -2493,6 +2487,18 @@ export const Gamificacao: React.FC = () => {
         />
       )}
 
+      {calibrandoPesos && role === "master" && (
+        <CalibrarPesosDistribuicaoModal
+          pesos={pesosDistribuicao}
+          onCancelar={() => setCalibrandoPesos(false)}
+          onSalvar={async (novos) => {
+            setPesosDistribuicao(await salvarPesosDistribuicao(novos));
+            setCalibrandoPesos(false);
+            toast.success("Pesos do Próximo cliente salvos. A fila já foi recalculada.");
+          }}
+        />
+      )}
+
       {confirmarExclusaoId && entryParaExcluir && (
         <div
           className="confirm-overlay"
@@ -2967,14 +2973,26 @@ export const Gamificacao: React.FC = () => {
                 <Shuffle className="card-icon" size={22} />
                 <h2>Próximo Cliente</h2>
               </div>
-              <button
-                type="button"
-                className="btn-fechar-modal"
-                onClick={() => setShowDistribuicaoModal(false)}
-                title="Fechar"
-              >
-                <X size={18} />
-              </button>
+              <div className="distribuicao-modal-acoes">
+                {role === "master" && (
+                  <button
+                    type="button"
+                    className="btn-calibrar-pesos"
+                    onClick={() => setCalibrandoPesos(true)}
+                  >
+                    <Scale size={15} aria-hidden="true" /> Calibrar pesos
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="btn-fechar-modal"
+                  onClick={() => setShowDistribuicaoModal(false)}
+                  title="Fechar"
+                  aria-label="Fechar"
+                >
+                  <X size={18} />
+                </button>
+              </div>
             </div>
 
             {distribuicaoRanking.length === 0 ? (
@@ -3019,13 +3037,25 @@ export const Gamificacao: React.FC = () => {
 
                 <p className="distribuicao-modal-text">
                   Só entram treinamentos realizados nos últimos{" "}
-                  <strong>{DIAS_JANELA_TREINAMENTOS} dias</strong>, com peso
-                  decrescente conforme envelhecem: até 10 dias valem{" "}
-                  <strong>1,5</strong>, de 11 a 15 dias <strong>1</strong>, de
-                  16 a 30 dias <strong>0,5</strong> e, depois de 30 dias,{" "}
-                  <strong>0</strong>. Cada cliente ativo vale o trabalho que
-                  ainda falta na esteira (quem está quase concluindo pesa
-                  menos), multiplicado pelo fator de capacidade definido no
+                  <strong>{diasJanelaTreinamentos(pesosDistribuicao)} dias</strong>,
+                  com peso conforme a idade:{" "}
+                  {pesosDistribuicao.treinamentos.map((faixa, indice) => (
+                    <React.Fragment key={faixa.ateDias}>
+                      {indice > 0 && "; "}
+                      {rotuloFaixa(indice)} valem{" "}
+                      <strong>{formatarNumeroCarga(faixa.peso)}</strong>
+                    </React.Fragment>
+                  ))}
+                  . Cada cliente ativo vale o peso da sua faixa de progresso
+                  na esteira (
+                  {pesosDistribuicao.progresso.map((faixa, indice) => (
+                    <React.Fragment key={faixa.ateProgresso}>
+                      {indice > 0 && "; "}
+                      {rotuloFaixaPorProgresso(indice)}:{" "}
+                      <strong>{formatarNumeroCarga(faixa.peso)}</strong>
+                    </React.Fragment>
+                  ))}
+                  ), multiplicado pelo fator de capacidade definido no
                   cadastro do treinador.
                 </p>
               </>

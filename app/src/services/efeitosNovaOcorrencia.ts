@@ -53,6 +53,38 @@ async function registrarMudancaScore(ocorrencia: NovaOcorrenciaSalva, descricao:
   });
 }
 
+const REGRA_REDUCAO_DUVIDA: Record<string, { motivo: string; valor: number; dias: number } | undefined> = {
+  Suporte: { motivo: MOTIVO_REDUCAO_SCORE_SUPORTE, valor: VALOR_REDUCAO_SCORE_SUPORTE, dias: DIAS_REDUCAO_SCORE_SUPORTE },
+  Treinamento: { motivo: MOTIVO_REDUCAO_SCORE_TREINAMENTO, valor: VALOR_REDUCAO_SCORE_TREINAMENTO, dias: DIAS_REDUCAO_SCORE_TREINAMENTO },
+};
+
+export type ResultadoReducaoDuvida = "aplicada" | "vencida" | "nao_se_aplica";
+
+/**
+ * Redução de score por uma dúvida com o Suporte ou o Treinamento. Na criação, a validade
+ * conta a partir de agora; na reclassificação de outro tipo para Dúvida, `criadoEm` é a
+ * data do contato, e uma dúvida cujo prazo já passou não reduz mais nada ("vencida").
+ * Idempotente pela ocorrência (ver `aplicarReducaoScoreEmpresa`). Erros são repassados.
+ */
+export async function aplicarReducaoDuvida(
+  ocorrencia: NovaOcorrenciaSalva,
+  empresa: Empresa,
+  criadoEm: number = Date.now(),
+): Promise<ResultadoReducaoDuvida> {
+  const regra = REGRA_REDUCAO_DUVIDA[ocorrencia.departamento];
+  if (ocorrencia.tipo !== "Dúvida" || !regra || isEmpresaInterna(empresa)) return "nao_se_aplica";
+  const ajuste = criarAjusteTemporarioScore(regra.motivo, regra.valor, regra.dias, ocorrencia.id, criadoEm);
+  if (ajuste.expiraEm <= Date.now()) return "vencida";
+  if (!empresa.id) throw new Error("Cliente sem identificador.");
+  const quedaParaSafety = await aplicarReducaoScoreEmpresa(
+    empresa.id,
+    ajuste,
+    `dúvida registrada com o ${ocorrencia.departamento} reduziu o score em ${regra.valor} ponto por ${regra.dias} dias.`,
+  );
+  if (quedaParaSafety) await registrarMudancaScore(ocorrencia, quedaParaSafety);
+  return "aplicada";
+}
+
 /**
  * Reduções temporárias de score ao criar a ocorrência:
  * - dúvida com o Suporte ou com o Treinamento (o cliente voltou a precisar de ajuda);
@@ -70,24 +102,11 @@ export async function aplicarReducoesScoreNovaOcorrencia(
   if (isEmpresaInterna(empresa)) return avisos;
 
   if (ocorrencia.tipo === "Dúvida") {
-    const regraPorDepartamento: Record<string, { motivo: string; valor: number; dias: number } | undefined> = {
-      Suporte: { motivo: MOTIVO_REDUCAO_SCORE_SUPORTE, valor: VALOR_REDUCAO_SCORE_SUPORTE, dias: DIAS_REDUCAO_SCORE_SUPORTE },
-      Treinamento: { motivo: MOTIVO_REDUCAO_SCORE_TREINAMENTO, valor: VALOR_REDUCAO_SCORE_TREINAMENTO, dias: DIAS_REDUCAO_SCORE_TREINAMENTO },
-    };
-    const regra = regraPorDepartamento[ocorrencia.departamento];
-    if (regra) {
-      try {
-        if (!empresa.id) throw new Error("Cliente sem identificador.");
-        const quedaParaSafety = await aplicarReducaoScoreEmpresa(
-          empresa.id,
-          criarAjusteTemporarioScore(regra.motivo, regra.valor, regra.dias, ocorrencia.id),
-          `dúvida registrada com o ${ocorrencia.departamento} reduziu o score em ${regra.valor} ponto por ${regra.dias} dias.`,
-        );
-        if (quedaParaSafety) await registrarMudancaScore(ocorrencia, quedaParaSafety);
-      } catch (error) {
-        console.error("Erro ao aplicar redução temporária de score:", error);
-        avisos.push("Ocorrência salva, mas não foi possível atualizar a redução de score. Confira o score do cliente.");
-      }
+    try {
+      await aplicarReducaoDuvida(ocorrencia, empresa);
+    } catch (error) {
+      console.error("Erro ao aplicar redução temporária de score:", error);
+      avisos.push("Ocorrência salva, mas não foi possível atualizar a redução de score. Confira o score do cliente.");
     }
   }
 

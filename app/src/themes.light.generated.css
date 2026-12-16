@@ -2883,6 +2883,11 @@ body.light-theme .pdf-clientes-dialog :focus-visible {
     outline: 2px solid #60a5fa
 }
 
+/* ── pages/Gamificacao/CalibrarPesosDistribuicaoModal.css ── */
+body.light-theme .pesos-faixa-remover:hover:not(:disabled) {
+    color: #dc2626
+}
+
 /* ── pages/Gamificacao/Gamificacao.css ── */
 body.light-theme .gamificacao-page {
     color: #0f172a
@@ -3620,6 +3625,18 @@ body.light-theme .btn-fechar-modal {
 body.light-theme .btn-fechar-modal:hover {
     background: #f1f5f9;
     color: #0f172a
+}
+body.light-theme .btn-calibrar-pesos {
+    border: 1px solid #d5dce5;
+    color: #4668f0
+}
+body.light-theme .btn-calibrar-pesos:hover {
+    background: #f1f5f9;
+    color: #0f172a
+}
+body.light-theme .btn-calibrar-pesos:focus-visible,
+body.light-theme .btn-fechar-modal:focus-visible {
+    outline: 2px solid #60a5fa
 }
 body.light-theme .distribuicao-modal-text {
     color: #475569

@@ -1,0 +1,44 @@
+/* Complementa EditarMetasPainelModal.css e ConfigurarPontuacoesModal.css (mesmas variáveis e tema). */
+.pesos-dialog { width: min(620px, calc(100% - 32px)); }
+.pesos-faixas { display: grid; gap: 8px; margin: 12px 0 0; }
+.pesos-faixa {
+  display: grid;
+  grid-template-columns: minmax(7.5em, auto) auto auto auto;
+  justify-content: start;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 8px 10px;
+  border: 1px solid var(--metas-borda);
+  border-radius: 10px;
+}
+.pesos-faixa-intervalo {
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--metas-suave);
+}
+.pesos-dialog .metas-painel-entrada input { width: 5.5em; min-height: 36px; }
+.pesos-faixa-rotulo-peso { font-size: 0.85rem; color: var(--metas-suave); }
+.pesos-faixa-remover {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--metas-suave);
+  cursor: pointer;
+}
+.pesos-faixa-remover:hover:not(:disabled) { border-color: var(--metas-borda); color: #dc2626; }
+body.dark-theme .pesos-faixa-remover:hover:not(:disabled) { color: #f87171; }
+.pesos-faixa-remover:disabled { opacity: 0.35; cursor: default; }
+.pesos-dialog .pesos-incluir { margin-top: 10px; }
+.pesos-dialog .pesos-incluir:disabled { opacity: 0.5; cursor: default; }
+.pesos-dialog .metas-painel-erro[role="alert"] { display: block; margin-top: 8px; }
+.pesos-acoes .pesos-restaurar { flex: 0 1 auto; margin-right: auto; }
+@media (max-width: 520px) {
+  .pesos-faixa { grid-template-columns: auto auto auto; }
+  .pesos-faixa-intervalo { grid-column: 1 / -1; }
+  .pesos-acoes .pesos-restaurar { flex: 1 1 100%; }
+}

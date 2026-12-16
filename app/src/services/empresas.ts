@@ -16,7 +16,11 @@ import { auth, db } from "./firebase";
 import type { AjustesAplicacaoTemas, Empresa } from "../types";
 import { normalizarTelefoneWhatsApp } from "../utils/telefone";
 import { sincronizarColecao } from "./sincronizacaoIncremental";
-import { descreverQuedaParaSafetyPorReducao, obterTipoEfetivo } from "../utils/score";
+import {
+  ajustesSemReducaoDuvidaDaOcorrencia,
+  descreverQuedaParaSafetyPorReducao,
+  obterTipoEfetivo,
+} from "../utils/score";
 
 const COLLECTION = "empresas";
 
@@ -78,6 +82,38 @@ export async function aplicarReducaoScoreEmpresa(
     cachedEmpresas = cachedEmpresas.map((e) => e.id === empresaId ? { ...e, ...resultado.dados } : e);
   }
   return resultado?.descricao ?? null;
+}
+
+/**
+ * Devolve ao cliente os pontos de score retirados por uma ocorrência de Dúvida que
+ * deixou de ser dúvida (ex.: reclassificada como Solicitação). Lê o documento atual
+ * na transação para não apagar reduções gravadas em paralelo e recalcula Fast/Safety.
+ * Retorna `true` quando havia redução vinculada e ela foi removida.
+ */
+export async function removerReducaoDuvidaDaOcorrencia(
+  empresaId: string,
+  ocorrenciaId: string,
+): Promise<boolean> {
+  const ref = doc(db, COLLECTION, empresaId);
+  const dados = await runTransaction(db, async (transaction) => {
+    const documento = await transaction.get(ref);
+    if (!documento.exists()) return null;
+    const atual = documento.data() as Empresa;
+    const anteriores = atual.scoreAjustesTemporarios ?? [];
+    const ajustes = ajustesSemReducaoDuvidaDaOcorrencia(anteriores, ocorrenciaId);
+    if (ajustes.length === anteriores.length) return null;
+    const novos = {
+      scoreAjustesTemporarios: ajustes,
+      tipo: obterTipoEfetivo({ ...atual, scoreAjustesTemporarios: ajustes }),
+      updatedAt: Date.now(),
+    };
+    transaction.update(ref, novos);
+    return novos;
+  });
+  if (dados && cachedEmpresas) {
+    cachedEmpresas = cachedEmpresas.map((e) => (e.id === empresaId ? { ...e, ...dados } : e));
+  }
+  return !!dados;
 }
 
 /**

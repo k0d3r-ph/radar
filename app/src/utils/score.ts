@@ -2,16 +2,194 @@ import type { ContadorPerdasScore, Empresa } from "../types";
 
 type RespostaSimNao = "Sim" | "Não" | "";
 
-/** Formato do questionário de score usado em Home e Histórico (estruturalmente idêntico nos dois). */
-export interface ScoreFormAnswers {
-  entraComputador: RespostaSimNao;
-  compartilhaTela: RespostaSimNao;
-  fazPerguntas: RespostaSimNao;
-  recordaTemas: RespostaSimNao;
-  faltouDoisDias: RespostaSimNao;
-  estruturaNecessaria: RespostaSimNao;
-  clienteReclamante: RespostaSimNao;
-  clienteSumido: RespostaSimNao;
+/** Score a partir do qual o cliente é Fast. */
+const LIMIAR_SCORE_FAST = 6;
+
+export type CriterioAprendizado =
+  | "participacao"
+  | "atencao"
+  | "compreensao"
+  | "aplicacao"
+  | "evolucao";
+
+/** 0 = sem evidência, 1 = evidência parcial, 2 = evidência consistente. */
+export type NotaAprendizado = 0 | 1 | 2;
+
+/** Notas da percepção do aprendizado; critério ausente = não avaliado (conta como 0). */
+export type NotasAprendizado = Partial<Record<CriterioAprendizado, NotaAprendizado>>;
+
+/** Primeira etapa do cálculo: critérios avaliados pelo treinador, todos opcionais. */
+export const CRITERIOS_APRENDIZADO: readonly {
+  chave: CriterioAprendizado;
+  rotulo: string;
+  definicao: string;
+  /** Leitura de cada nota, na ordem 0, 1 e 2. */
+  niveis: readonly [string, string, string];
+}[] = [
+  {
+    chave: "participacao",
+    rotulo: "Participação",
+    definicao: "Interação ativa, perguntas, respostas e contribuições observadas nas dinâmicas.",
+    niveis: [
+      "Sem participação observada durante o encontro.",
+      "Participação pontual ou reativa mediante estímulo.",
+      "Participação ativa, com perguntas e contribuições espontâneas.",
+    ],
+  },
+  {
+    chave: "atencao",
+    rotulo: "Atenção",
+    definicao: "Foco e acompanhamento das explicações, demonstrações e orientações do treinador.",
+    niveis: [
+      "Sem foco ou acompanhamento observado.",
+      "Atenção parcial, com momentos de dispersão.",
+      "Foco contínuo e acompanhamento atento durante o encontro.",
+    ],
+  },
+  {
+    chave: "compreensao",
+    rotulo: "Compreensão",
+    definicao: "Entendimento real dos conceitos, regras e fluxos trabalhados durante o encontro.",
+    niveis: [
+      "Sem evidência de entendimento dos conceitos.",
+      "Compreensão parcial; necessita de esclarecimentos adicionais.",
+      "Compreensão clara dos conceitos, regras e fluxos.",
+    ],
+  },
+  {
+    chave: "aplicacao",
+    rotulo: "Aplicação",
+    definicao: "Capacidade de colocar o conhecimento em prática em exercícios, cenários ou rotinas.",
+    niveis: [
+      "Não aplicou o conhecimento na prática.",
+      "Aplica com apoio ou em cenários simples com ajustes.",
+      "Aplica com autonomia em exercícios, cenários ou rotinas.",
+    ],
+  },
+  {
+    chave: "evolucao",
+    rotulo: "Evolução",
+    definicao: "Progresso demonstrado ao longo do treinamento, superando dúvidas e ajustes iniciais.",
+    niveis: [
+      "Sem progresso observado ao longo do treinamento.",
+      "Evolução moderada com avanços pontuais ao longo do tempo.",
+      "Evolução consistente, superando dúvidas e ajustes iniciais.",
+    ],
+  },
+];
+
+/** Soma máxima das notas da percepção do aprendizado (5 critérios × 2). */
+export const MAX_NOTA_APRENDIZADO = CRITERIOS_APRENDIZADO.length * 2;
+
+/** Quanto a percepção do aprendizado completa vale no score (1,2 por critério). */
+export const PESO_APRENDIZADO_NO_SCORE = 6;
+
+/** Evita resíduos de ponto flutuante (as notas valem múltiplos de 0,6). */
+const arredondar = (valor: number) => Math.round(valor * 10) / 10;
+
+/** Soma das notas marcadas (0 a 10) e quantos critérios ficaram sem avaliação. */
+export function resumirAprendizado(notas?: NotasAprendizado | null): {
+  nota: number;
+  semAvaliacao: number;
+  pontosScore: number;
+} {
+  let nota = 0;
+  let semAvaliacao = 0;
+  CRITERIOS_APRENDIZADO.forEach(({ chave }) => {
+    const valor = notas?.[chave];
+    if (valor === undefined) semAvaliacao += 1;
+    else nota += valor;
+  });
+  return {
+    nota,
+    semAvaliacao,
+    pontosScore: arredondar((nota / MAX_NOTA_APRENDIZADO) * PESO_APRENDIZADO_NO_SCORE),
+  };
+}
+
+/** Segunda etapa do cálculo: perguntas de Sim/Não, todas obrigatórias. */
+export type ChavePerguntaScore =
+  | "entraComputador"
+  | "compartilhaTela"
+  | "faltouDoisDias"
+  | "clienteReclamante";
+
+export const PERGUNTAS_QUESTIONARIO_SCORE: readonly {
+  chave: ChavePerguntaScore;
+  pergunta: string;
+  regra: string;
+  descSim: string;
+  descNao: string;
+}[] = [
+  {
+    chave: "entraComputador",
+    pergunta: "Cliente entra pelo computador?",
+    regra: "Sim = +1,0 e zera perda / Não: 1ª vez cancela o bônus, a partir da 2ª = −1,0",
+    descSim: "Entra pelo computador",
+    descNao: "Não entra pelo computador",
+  },
+  {
+    chave: "compartilhaTela",
+    pergunta: "Cliente compartilha a tela?",
+    regra: "Sim = +1,0 e zera perda / Não: 1ª vez cancela o bônus, a partir da 2ª = −1,0",
+    descSim: "Compartilha a tela",
+    descNao: "Não compartilha a tela",
+  },
+  {
+    chave: "faltouDoisDias",
+    pergunta: "Cliente faltou 2 dias seguidos?",
+    regra: "Sim = −1,0 / Não = +1,0",
+    descSim: "Faltou 2 dias seguidos",
+    descNao: "Não faltou 2 dias seguidos",
+  },
+  {
+    chave: "clienteReclamante",
+    pergunta: "Cliente reclama do sistema?",
+    regra: "Sim = −3,0 / Não = +1,0",
+    descSim: "Cliente reclama do sistema",
+    descNao: "Cliente não reclama do sistema",
+  },
+];
+
+/** Respostas do cálculo de score (percepção do aprendizado + perguntas), usadas em Home e Histórico. */
+export interface ScoreFormAnswers extends Record<ChavePerguntaScore, RespostaSimNao> {
+  aprendizado: NotasAprendizado;
+}
+
+/**
+ * Respostas como estão gravadas. Cálculos antigos não têm `aprendizado` e trazem quatro
+ * perguntas que saíram do questionário, ainda exibidas na jornada e no relatório.
+ */
+export type RespostasScoreSalvas = Partial<ScoreFormAnswers> & {
+  fazPerguntas?: RespostaSimNao;
+  recordaTemas?: RespostaSimNao;
+  estruturaNecessaria?: RespostaSimNao;
+  clienteSumido?: RespostaSimNao;
+};
+
+export const RESPOSTAS_SCORE_VAZIAS: ScoreFormAnswers = {
+  aprendizado: {},
+  entraComputador: "",
+  compartilhaTela: "",
+  faltouDoisDias: "",
+  clienteReclamante: "",
+};
+
+/** Respostas iniciais ao reabrir o cálculo, descartando as perguntas que saíram do questionário. */
+export function respostasScoreParaFormulario(
+  salvas?: RespostasScoreSalvas | null,
+): ScoreFormAnswers {
+  return {
+    aprendizado: { ...salvas?.aprendizado },
+    entraComputador: salvas?.entraComputador || "",
+    compartilhaTela: salvas?.compartilhaTela || "",
+    faltouDoisDias: salvas?.faltouDoisDias || "",
+    clienteReclamante: salvas?.clienteReclamante || "",
+  };
+}
+
+export function perguntasScoreSemResposta(respostas: ScoreFormAnswers): ChavePerguntaScore[] {
+  return PERGUNTAS_QUESTIONARIO_SCORE.map((p) => p.chave).filter((chave) => !respostas[chave]);
 }
 
 /**
@@ -26,46 +204,9 @@ const PERGUNTAS_PERDA_ESCALONADA = {
   compartilhaTela: { ganhoSim: 1.0, valorPorMarcacao: 1.0, maxMarcacoes: 2 },
 } as const;
 
-/** Perda da 1ª marcação de "Não" seguida em "Cliente se recorda de temas anteriores?". */
-const RECORDA_TEMAS_PERDA_NIVEL_1 = 2.0;
-/** Perda adicional da 2ª marcação de "Não" seguida (acima da do nível 1). */
-const RECORDA_TEMAS_PERDA_NIVEL_2 = 3.0;
-/** Bônus de "Sim" quando não há perda pendente para recuperar. */
-const RECORDA_TEMAS_GANHO_SIM = 2.0;
-
-const RECORDA_TEMAS_PERDA_MAX =
-  RECORDA_TEMAS_PERDA_NIVEL_1 + RECORDA_TEMAS_PERDA_NIVEL_2;
-
 /**
- * Calcula a contribuição ao score da pergunta "Cliente se recorda de temas anteriores?"
- * e a nova perda acumulada a persistir em {@link ContadorPerdasScore.recordaTemas}.
- *
- * "Não" na 1ª marcação seguida só cancela o bônus do "Sim" (contribui 0); a partir da
- * 2ª marcação seguida já pune de verdade com {@link RECORDA_TEMAS_PERDA_NIVEL_2}. "Sim"
- * dá o ganho cheio {@link RECORDA_TEMAS_GANHO_SIM} e zera o contador de perdas.
- */
-function calcularRecordaTemas(
-  resposta: RespostaSimNao,
-  perdaAnterior: number,
-): { contribuicao: number; perda: number } {
-  if (resposta === "Sim") {
-    return { contribuicao: RECORDA_TEMAS_GANHO_SIM, perda: 0 };
-  }
-
-  if (resposta === "Não") {
-    if (perdaAnterior <= 0) {
-      // 1ª marcação seguida só cancela o bônus do Sim (contribui 0).
-      return { contribuicao: 0, perda: RECORDA_TEMAS_PERDA_NIVEL_1 };
-    }
-    // A partir da 2ª marcação seguida já pune de verdade.
-    return { contribuicao: -RECORDA_TEMAS_PERDA_NIVEL_2, perda: RECORDA_TEMAS_PERDA_MAX };
-  }
-
-  return { contribuicao: 0, perda: perdaAnterior };
-}
-
-/**
- * Calcula score e tipo (Fast/Safety) a partir das respostas do questionário, aplicando
+ * Calcula score e tipo (Fast/Safety): a percepção do aprendizado vale até
+ * {@link PESO_APRENDIZADO_NO_SCORE} e as perguntas somam até 4, totalizando 10. Aplica
  * perda crescente nas perguntas de {@link PERGUNTAS_PERDA_ESCALONADA} conforme o histórico
  * de marcações em `contadoresAnteriores` (persistido em {@link Empresa.scoreContadoresPerda}).
  * Retorna os contadores já atualizados, para serem salvos junto com o score.
@@ -74,7 +215,7 @@ export function calcularPontuacaoScore(
   respostas: ScoreFormAnswers,
   contadoresAnteriores?: ContadorPerdasScore,
 ): { score: number; tipo: "Fast" | "Safety"; contadores: ContadorPerdasScore } {
-  let score = 0;
+  let score = resumirAprendizado(respostas.aprendizado).pontosScore;
   const contadores: ContadorPerdasScore = {};
 
   (Object.keys(PERGUNTAS_PERDA_ESCALONADA) as (keyof typeof PERGUNTAS_PERDA_ESCALONADA)[]).forEach(
@@ -95,119 +236,69 @@ export function calcularPontuacaoScore(
     },
   );
 
-  {
-    const { contribuicao, perda } = calcularRecordaTemas(
-      respostas.recordaTemas,
-      contadoresAnteriores?.recordaTemas || 0,
-    );
-    score += contribuicao;
-    contadores.recordaTemas = perda;
-  }
+  if (respostas.faltouDoisDias === "Sim") score -= 1.0;
+  else if (respostas.faltouDoisDias === "Não") score += 1.0;
 
-  if (respostas.fazPerguntas === "Sim") score += 2.0;
+  if (respostas.clienteReclamante === "Sim") score -= 3.0;
+  else if (respostas.clienteReclamante === "Não") score += 1.0;
 
-  if (respostas.faltouDoisDias === "Sim") {
-    score -= 1.0;
-  } else if (respostas.faltouDoisDias === "Não") {
-    score += 1.0;
-  }
-
-  if (respostas.estruturaNecessaria === "Sim") score += 1.0;
-
-  if (respostas.clienteReclamante === "Sim") {
-    score -= 3.0;
-  } else if (respostas.clienteReclamante === "Não") {
-    score += 2.0;
-  }
-
-  if (respostas.clienteSumido === "Sim") score -= 5.0;
-
-  const tipo = score >= 6 ? "Fast" : "Safety";
-  return { score, tipo, contadores };
+  score = arredondar(score);
+  return { score, tipo: score >= LIMIAR_SCORE_FAST ? "Fast" : "Safety", contadores };
 }
 
-/** Limite (para mais ou para menos) do ajuste manual por percepção do treinador. */
-export const LIMITE_AJUSTE_PERCEPCAO_SCORE = 2;
-
-/** Incremento do ajuste manual por percepção do treinador. */
-export const PASSO_AJUSTE_PERCEPCAO_SCORE = 0.5;
-
-/** Ajuste manual informado pelo treinador ao finalizar o cálculo do score. */
-export type AjustePercepcaoScore = NonNullable<Empresa["scoreAjustePercepcao"]>;
-
-/** Ajuste ainda em edição no questionário (antes de virar registro com responsável e data). */
-export interface AjustePercepcaoRascunho {
-  valor: number;
-  justificativa: string;
+/** "6/10" ou "não avaliada", quando nenhum critério foi marcado (inclui cálculos antigos). */
+export function descreverNotaAprendizado(notas?: NotasAprendizado | null): string {
+  const { nota, semAvaliacao } = resumirAprendizado(notas);
+  return semAvaliacao === CRITERIOS_APRENDIZADO.length
+    ? "não avaliada"
+    : `${nota}/${MAX_NOTA_APRENDIZADO}`;
 }
 
-export const AJUSTE_PERCEPCAO_VAZIO: AjustePercepcaoRascunho = {
-  valor: 0,
-  justificativa: "",
-};
+const descreverNota = (nota?: NotaAprendizado) => (nota === undefined ? "Não avaliado" : `${nota}/2`);
 
-/** O ajuste só pode ser confirmado com justificativa quando altera o score. */
-export function ajustePercepcaoValido(ajuste: AjustePercepcaoRascunho): boolean {
-  return ajuste.valor === 0 || ajuste.justificativa.trim().length > 0;
+function descreverResposta(
+  pergunta: (typeof PERGUNTAS_QUESTIONARIO_SCORE)[number],
+  resposta?: RespostaSimNao,
+): string {
+  if (resposta === "Sim") return pergunta.descSim;
+  if (resposta === "Não") return pergunta.descNao;
+  return "Não respondido";
 }
 
-/** Rascunho inicial ao abrir o questionário: o ajuste salvo no último cálculo, se houver. */
-export function rascunhoDoAjustePercepcao(
-  salvo?: AjustePercepcaoScore | null,
-): AjustePercepcaoRascunho {
-  if (!salvo || !salvo.valor) return AJUSTE_PERCEPCAO_VAZIO;
-  return { valor: salvo.valor, justificativa: salvo.justificativa || "" };
+const rotuloPergunta = (pergunta: string) => pergunta.replace(/\?$/, "");
+
+/** Linhas com todas as respostas, para a ocorrência do primeiro cálculo de score. */
+export function descreverRespostasScore(respostas: ScoreFormAnswers): string[] {
+  return [
+    `- Percepção do aprendizado: ${descreverNotaAprendizado(respostas.aprendizado)}`,
+    ...CRITERIOS_APRENDIZADO.map(
+      ({ chave, rotulo }) => `- ${rotulo}: "${descreverNota(respostas.aprendizado[chave])}"`,
+    ),
+    ...PERGUNTAS_QUESTIONARIO_SCORE.map(
+      (p) => `- ${rotuloPergunta(p.pergunta)}: "${descreverResposta(p, respostas[p.chave])}"`,
+    ),
+  ];
 }
 
-/**
- * Converte o rascunho no registro a gravar. Se o treinador manteve o mesmo ajuste
- * (valor e justificativa), preserva quem o fez e quando; caso contrário, registra o
- * usuário atual. Sem ajuste, devolve `null` para limpar o campo.
- */
-export function registrarAjustePercepcao(
-  rascunho: AjustePercepcaoRascunho,
-  anterior: AjustePercepcaoScore | null | undefined,
-  responsavel: string | undefined,
-  agora = Date.now(),
-): AjustePercepcaoScore | null {
-  const valor = normalizarValorAjustePercepcao(rascunho.valor);
-  if (valor === 0) return null;
-  const justificativa = rascunho.justificativa.trim();
-  if (anterior && anterior.valor === valor && anterior.justificativa === justificativa) {
-    return anterior;
-  }
-  return { valor, justificativa, responsavel: responsavel || undefined, criadoEm: agora };
-}
-
-/** Mantém o valor do ajuste dentro do limite e múltiplo do passo (evita 0,30000000000000004). */
-export function normalizarValorAjustePercepcao(valor: number): number {
-  if (!Number.isFinite(valor)) return 0;
-  const limitado = Math.max(
-    -LIMITE_AJUSTE_PERCEPCAO_SCORE,
-    Math.min(LIMITE_AJUSTE_PERCEPCAO_SCORE, valor),
-  );
-  return Math.round(limitado / PASSO_AJUSTE_PERCEPCAO_SCORE) * PASSO_AJUSTE_PERCEPCAO_SCORE;
-}
-
-/**
- * Aplica o ajuste por percepção do treinador sobre o score calculado pelo questionário
- * e recalcula o tipo (Fast/Safety). Sem ajuste (ou ajuste 0), devolve o resultado intacto.
- */
-export function aplicarAjustePercepcao<T extends { score: number; tipo: "Fast" | "Safety" }>(
-  resultado: T,
-  ajuste?: Pick<AjustePercepcaoScore, "valor"> | null,
-): T {
-  const valor = normalizarValorAjustePercepcao(ajuste?.valor ?? 0);
-  if (valor === 0) return resultado;
-  const score = resultado.score + valor;
-  return { ...resultado, score, tipo: score >= 6 ? "Fast" : "Safety" };
-}
-
-/** Linha descritiva do ajuste para o texto das ocorrências de "Mudança de score". */
-export function descreverAjustePercepcao(ajuste?: AjustePercepcaoScore | null): string {
-  if (!ajuste || ajuste.valor === 0) return "";
-  const sinal = ajuste.valor > 0 ? "+" : "−";
-  return `Ajuste por percepção do treinador: ${sinal}${formatarPontos(Math.abs(ajuste.valor))} (${ajuste.justificativa})`;
+/** Linhas só com o que mudou em relação ao cálculo anterior (que pode ser do questionário antigo). */
+export function descreverMudancasScore(
+  antigo: RespostasScoreSalvas,
+  novo: ScoreFormAnswers,
+): string[] {
+  return [
+    ...CRITERIOS_APRENDIZADO.filter(
+      ({ chave }) => antigo.aprendizado?.[chave] !== novo.aprendizado[chave],
+    ).map(
+      ({ chave, rotulo }) =>
+        `- ${rotulo}: de "${descreverNota(antigo.aprendizado?.[chave])}" para "${descreverNota(novo.aprendizado[chave])}"`,
+    ),
+    ...PERGUNTAS_QUESTIONARIO_SCORE.filter(
+      (p) => (antigo[p.chave] || "") !== novo[p.chave],
+    ).map(
+      (p) =>
+        `- ${rotuloPergunta(p.pergunta)}: de "${descreverResposta(p, antigo[p.chave])}" para "${descreverResposta(p, novo[p.chave])}"`,
+    ),
+  ];
 }
 
 /** Quantos dias uma redução de score por contato com o Suporte permanece ativa. */
@@ -308,10 +399,10 @@ export function obterTipoEfetivo(
 ): "Fast" | "Safety" | "" {
   const scoreEfetivo = calcularScoreEfetivo(empresa, agora);
   if (typeof scoreEfetivo !== "number") return empresa.tipo;
-  return scoreEfetivo >= 6 ? "Fast" : "Safety";
+  return scoreEfetivo >= LIMIAR_SCORE_FAST ? "Fast" : "Safety";
 }
 
-const formatarPontos = (valor: number) => valor.toLocaleString("pt-BR", { maximumFractionDigits: 1 });
+export const formatarPontos = (valor: number) => valor.toLocaleString("pt-BR", { maximumFractionDigits: 1 });
 
 /**
  * Descrição da ocorrência "Mudança de score" a registrar quando uma nova redução temporária

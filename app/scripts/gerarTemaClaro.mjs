@@ -126,7 +126,7 @@ function converterRegra(rule) {
  * novidades (a sombra que escurece a tela em volta do destaque não pode virar sombra clarinha)
  * e a barra de comparação "Antes/Agora", que fica sobre a captura.
  */
-const SELETOR_SEM_TEMA = /\.preview(?![\w-])|\.conversas-visualizador|\.tour-novidades-veu|\.tour-novidades-comparacao-(divisor|alca|rotulo)/;
+const SELETOR_SEM_TEMA = /\.preview(?![\w-])|\.calculo-score-painel|\.conversas-visualizador|\.tour-novidades-veu|\.tour-novidades-comparacao-(divisor|alca|rotulo)/;
 
 function prefixarSeletor(sel) {
   const s = sel.trim();

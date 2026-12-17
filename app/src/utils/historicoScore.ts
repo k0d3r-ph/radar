@@ -11,7 +11,8 @@ import {
   VALOR_REDUCAO_SCORE_SUPORTE,
   VALOR_REDUCAO_SCORE_TREINAMENTO,
   encontrarOcorrenciaDoAjuste,
-  type ScoreFormAnswers,
+  descreverNotaAprendizado,
+  type RespostasScoreSalvas,
 } from "./score";
 
 /**
@@ -32,8 +33,9 @@ const LIMIAR_FAST = 6;
 /** Distância máxima para tratar uma "Mudança de score" como o mesmo cálculo de uma ocorrência com `scoreCalculado`. */
 const JANELA_MESMO_CALCULO_MS = 10 * 60 * 1000;
 
+/** Perguntas de Sim/Não, inclusive as que saíram do questionário (cálculos antigos). */
 export const PERGUNTAS_SCORE: {
-  chave: keyof ScoreFormAnswers;
+  chave: Exclude<keyof RespostasScoreSalvas, "aprendizado">;
   rotulo: string;
   desfavoravel: "Sim" | "Não";
 }[] = [
@@ -56,7 +58,7 @@ const ROTULO_REDUCAO: Record<string, string> = {
 interface PontoBase {
   data: number;
   score: number | null;
-  respostas?: Partial<ScoreFormAnswers> | null;
+  respostas?: RespostasScoreSalvas | null;
   ocorrencia?: Ocorrencia;
   estimado: boolean;
 }
@@ -252,6 +254,9 @@ function causaDoCalculo(anterior: EstadoScore, atual: EstadoScore): CausaMudanca
     const desfavoraveis = PERGUNTAS_SCORE
       .filter((p) => novo.respostas?.[p.chave] === p.desfavoravel)
       .map((p) => `${p.rotulo}: ${p.desfavoravel}`);
+    if (novo.respostas?.aprendizado) {
+      desfavoraveis.unshift(`Percepção do aprendizado: ${descreverNotaAprendizado(novo.respostas.aprendizado)}`);
+    }
     return {
       natureza: "calculo",
       texto: `Primeiro cálculo de score: ${formatarScore(novo.score)}`,
@@ -259,9 +264,15 @@ function causaDoCalculo(anterior: EstadoScore, atual: EstadoScore): CausaMudanca
       ocorrencia: novo.ocorrencia,
     };
   }
+  // Pergunta ausente num dos cálculos (questionário antigo × atual) não é uma resposta alterada.
   const alteradas = PERGUNTAS_SCORE
-    .filter((p) => antigo.respostas && novo.respostas && antigo.respostas[p.chave] !== novo.respostas[p.chave])
+    .filter((p) => antigo.respostas?.[p.chave] && novo.respostas?.[p.chave] && antigo.respostas[p.chave] !== novo.respostas[p.chave])
     .map((p) => `${p.rotulo}: ${respostaTexto(antigo.respostas?.[p.chave])} → ${respostaTexto(novo.respostas?.[p.chave])}`);
+  if (antigo.respostas && novo.respostas) {
+    const antes = descreverNotaAprendizado(antigo.respostas.aprendizado);
+    const depois = descreverNotaAprendizado(novo.respostas.aprendizado);
+    if (antes !== depois) alteradas.unshift(`Percepção do aprendizado: ${antes} → ${depois}`);
+  }
   return {
     natureza: "calculo",
     texto: `Novo cálculo de score: ${formatarScore(antigo.score)} → ${formatarScore(novo.score)}`,

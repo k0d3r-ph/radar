@@ -14,7 +14,19 @@ O agendamento sozinho não conta como sessão concluída no diagnóstico. Quando
 
 ## Regra de score e suporte
 
-Ao finalizar o questionário (Home ou Histórico), o treinador ou master pode usar "± Ajustar pontos", ao lado de "Confirmar Cálculo", para somar ou descontar até 2 pontos, em passos de 0,5, conforme a própria percepção. A justificativa é obrigatória. O ajuste já entra no `score` gravado e no Fast/Safety, e fica registrado em `scoreAjustePercepcao` (cadastro e ocorrência) e na descrição da Mudança de score. Ao reabrir o questionário, o ajuste salvo volta preenchido e o motivo, o autor e a data aparecem acima do total, para o resultado bater com o cadastro. Ele continua valendo nos novos cálculos até ser alterado ou retirado. O próprio quadro tem a ação de retirar o ajuste ("Tirar pontos somados" ou "Devolver pontos descontados"), que pode ser desfeita até confirmar o cálculo e só é gravada no "Confirmar Cálculo" (`aplicarAjustePercepcao` e `registrarAjustePercepcao` em `utils/score.ts`).
+O cálculo do score (`components/CalculoScoreModal.tsx`, usado na Home e no Histórico) tem duas etapas e vai até 10 pontos; a regra fica em `utils/score.ts`:
+
+1. **Percepção do aprendizado** (opcional): Participação, Atenção, Compreensão, Aplicação e Evolução recebem de 0 a 2. A soma (0 a 10) vale até 6 pontos no score, ou seja, 0,6 por ponto marcado. Critério em branco conta como 0 e não é gravado em `scoreAnswers.aprendizado`.
+2. **Perguntas** (obrigatórias), até 4 pontos:
+
+| Pergunta | Sim | Não |
+|---|---|---|
+| Entra pelo computador? | +1 e zera a perda | 1ª vez seguida: 0; a partir da 2ª: −1 |
+| Compartilha a tela? | +1 e zera a perda | 1ª vez seguida: 0; a partir da 2ª: −1 |
+| Faltou 2 dias seguidos? | −1 | +1 |
+| Reclama do sistema? | −3 | +1 |
+
+Cálculos feitos com o questionário anterior mantêm o score gravado até um novo cálculo. Eles trazem quatro perguntas que saíram (faz perguntas, recorda temas, estrutura necessária e cliente sumiu), ainda exibidas na jornada e, enquanto houver clientes nessa situação, no relatório de score. O ajuste por percepção do treinador (`scoreAjustePercepcao`) deixou de existir: o valor antigo continua embutido no score gravado e um novo cálculo o limpa. As dúvidas em `duvidasTemasAnteriores` são preservadas, mas não há mais campo para incluir novas no cálculo do score.
 
 O score efetivo é o último cálculo menos as reduções temporárias vigentes. Uma dúvida com Suporte ou Treinamento reduz 1 ponto por 15 dias; o intervalo maior que 5 dias entre agendas mantém a regra já existente. Somente cruzar o limite de 6 pontos altera Fast/Safety. Ex.: score 6 com um desconto de 1 vira Safety 5 sem preencher outro questionário. Ao vencer o desconto, volta a Fast 6 se não houver outros descontos. O relatório reavalia os vencimentos a cada minuto enquanto permanece aberto, sem novas leituras do Firestore.
 

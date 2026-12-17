@@ -44,20 +44,14 @@ import { atuaComoTreinador } from "../../utils/perfis";
 import {
   calcularScoreEfetivo,
   calcularPontuacaoScore,
+  formatarPontos,
   obterAjustesAtivos,
   obterTipoEfetivo,
   encontrarOcorrenciaDoAjuste,
-  descreverMotivosReducaoAtiva,
-  aplicarAjustePercepcao,
-  rascunhoDoAjustePercepcao,
-  registrarAjustePercepcao,
-  AJUSTE_PERCEPCAO_VAZIO,
-  ajustePercepcaoValido,
-  type AjustePercepcaoRascunho,
+  respostasScoreParaFormulario,
+  type ScoreFormAnswers,
 } from "../../utils/score";
-import AjustePercepcaoScore, {
-  ResumoAjustePercepcao,
-} from "../../components/AjustePercepcaoScore";
+import CalculoScoreModal from "../../components/CalculoScoreModal";
 import { atribuirIdsOcorrencias } from "../../utils/empresaUtils";
 import {
   classificarGolCliente,
@@ -126,28 +120,6 @@ import {
   type ColumnDef,
 } from "../../hooks/useColumnPreferences";
 
-interface ScoreFormAnswers {
-  entraComputador: "Sim" | "Não" | "";
-  compartilhaTela: "Sim" | "Não" | "";
-  fazPerguntas: "Sim" | "Não" | "";
-  recordaTemas: "Sim" | "Não" | "";
-  faltouDoisDias: "Sim" | "Não" | "";
-  estruturaNecessaria: "Sim" | "Não" | "";
-  clienteReclamante: "Sim" | "Não" | "";
-  clienteSumido: "Sim" | "Não" | "";
-}
-
-const INITIAL_SCORE_ANSWERS: ScoreFormAnswers = {
-  entraComputador: "",
-  compartilhaTela: "",
-  fazPerguntas: "",
-  recordaTemas: "",
-  faltouDoisDias: "",
-  estruturaNecessaria: "",
-  clienteReclamante: "",
-  clienteSumido: "",
-};
-
 /** Cor do selo de produto na listagem, do plano mais simples ao mais completo. */
 const CORES_PRODUTO: Record<string, string> = {
   Start: "#64748b",
@@ -181,37 +153,10 @@ export default function Home() {
   );
 
   const [modalScoreHomeAberto, setModalScoreHomeAberto] = useState(false);
-  const [respostasScoreHome, setRespostasScoreHome] =
-    useState<ScoreFormAnswers>(INITIAL_SCORE_ANSWERS);
-  const [duvidasTemasHome, setDuvidasTemasHome] = useState<string[]>([]);
-  const [novaDuvidaTemaHome, setNovaDuvidaTemaHome] = useState("");
-  const [ajustePercepcaoHome, setAjustePercepcaoHome] =
-    useState<AjustePercepcaoRascunho>(AJUSTE_PERCEPCAO_VAZIO);
+  const [salvandoScoreHome, setSalvandoScoreHome] = useState(false);
 
   function abrirModalScoreHome() {
-    if (clienteSelecionado) {
-      setRespostasScoreHome(
-        clienteSelecionado.scoreAnswers || INITIAL_SCORE_ANSWERS,
-      );
-      setDuvidasTemasHome(clienteSelecionado.duvidasTemasAnteriores || []);
-      setNovaDuvidaTemaHome("");
-      // Reabre com o ajuste do treinador do último cálculo, para o total bater com o cadastro.
-      setAjustePercepcaoHome(
-        rascunhoDoAjustePercepcao(clienteSelecionado.scoreAjustePercepcao),
-      );
-      setModalScoreHomeAberto(true);
-    }
-  }
-
-  function adicionarDuvidaTemaHome() {
-    const texto = novaDuvidaTemaHome.trim();
-    if (!texto) return;
-    setDuvidasTemasHome((prev) => [...prev, texto]);
-    setNovaDuvidaTemaHome("");
-  }
-
-  function removerDuvidaTemaHome(index: number) {
-    setDuvidasTemasHome((prev) => prev.filter((_, i) => i !== index));
+    if (clienteSelecionado) setModalScoreHomeAberto(true);
   }
 
   async function removerReducaoAtivaHome(
@@ -249,7 +194,8 @@ export default function Home() {
   }
 
   async function confirmarScoreNeutroHome() {
-    if (!clienteSelecionado) return;
+    if (!clienteSelecionado || salvandoScoreHome) return;
+    setSalvandoScoreHome(true);
     try {
       const empresaAtualizada: Empresa = {
         ...clienteSelecionado,
@@ -271,53 +217,25 @@ export default function Home() {
     } catch (error) {
       console.error("Erro ao salvar score neutro do cliente:", error);
       toast.error("Erro ao registrar score neutro do cliente.");
+    } finally {
+      setSalvandoScoreHome(false);
     }
   }
 
-  async function confirmarCalculoScoreHome() {
-    if (!clienteSelecionado) return;
-
-    const possuiPerguntasNaoRespondidas =
-      respostasScoreHome.entraComputador === "" ||
-      respostasScoreHome.compartilhaTela === "" ||
-      respostasScoreHome.fazPerguntas === "" ||
-      respostasScoreHome.recordaTemas === "" ||
-      respostasScoreHome.faltouDoisDias === "" ||
-      respostasScoreHome.estruturaNecessaria === "" ||
-      respostasScoreHome.clienteReclamante === "" ||
-      respostasScoreHome.clienteSumido === "";
-
-    if (possuiPerguntasNaoRespondidas) {
-      toast.error(
-        "Por favor, responda a todas as perguntas para confirmar o cálculo do score.",
-      );
-      return;
-    }
-
-    if (!ajustePercepcaoValido(ajustePercepcaoHome)) {
-      toast.error("Informe a justificativa do ajuste de pontos.");
-      return;
-    }
-
+  async function confirmarCalculoScoreHome(respostas: ScoreFormAnswers) {
+    if (!clienteSelecionado || salvandoScoreHome) return;
+    setSalvandoScoreHome(true);
     try {
-      const res = aplicarAjustePercepcao(
-        calcularPontuacaoScore(
-          respostasScoreHome,
-          clienteSelecionado.scoreContadoresPerda,
-        ),
-        ajustePercepcaoHome,
+      const res = calcularPontuacaoScore(
+        respostas,
+        clienteSelecionado.scoreContadoresPerda,
       );
       const empresaAtualizada: Empresa = {
         ...clienteSelecionado,
         score: res.score,
-        scoreAnswers: respostasScoreHome,
+        scoreAnswers: respostas,
         scoreContadoresPerda: res.contadores,
-        scoreAjustePercepcao: registrarAjustePercepcao(
-          ajustePercepcaoHome,
-          clienteSelecionado.scoreAjustePercepcao,
-          userName || undefined,
-        ),
-        duvidasTemasAnteriores: duvidasTemasHome,
+        scoreAjustePercepcao: null,
         tipo: res.tipo,
         updatedAt: Date.now(),
       };
@@ -329,11 +247,13 @@ export default function Home() {
       setClienteSelecionado(empresaAtualizada);
       setModalScoreHomeAberto(false);
       toast.success(
-        `Score registrado com sucesso: ${res.score.toFixed(1)} (${res.tipo})`,
+        `Score registrado com sucesso: ${formatarPontos(res.score)} (${res.tipo})`,
       );
     } catch (error) {
       console.error("Erro ao salvar score do cliente:", error);
       toast.error("Erro ao registrar score do cliente.");
+    } finally {
+      setSalvandoScoreHome(false);
     }
   }
 
@@ -5801,583 +5721,37 @@ export default function Home() {
         </div>
       )}
 
-      {modalScoreHomeAberto && (
-        <div
-          className="home-score-modal-overlay"
-          onClick={() => setModalScoreHomeAberto(false)}
-        >
-          <div
-            className="home-score-modal-card"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="home-score-modal-header">
-              <h2>Calcular Score do Cliente</h2>
-              <button
-                className="home-score-modal-fechar"
-                onClick={() => setModalScoreHomeAberto(false)}
-              >
-                ✕
-              </button>
-            </div>
-
-            <div className="home-score-modal-body">
-              {/* Pergunta 1 */}
-              <div className="home-score-pergunta">
-                <label>
-                  Cliente entra pelo computador? *{" "}
-                  <span className="home-score-hint">
-                    (Sim = +1.0 e zera perda / Não: 1ª vez cancela o bônus, a
-                    partir da 2ª = -1.0)
-                  </span>
-                </label>
-                {!!clienteSelecionado?.scoreContadoresPerda
-                  ?.entraComputador && (
-                  <span
-                    className="home-score-hint"
-                    style={{ display: "block" }}
-                  >
-                    Perda salva (em relação ao bônus do Sim): -
-                    {(
-                      clienteSelecionado.scoreContadoresPerda.entraComputador *
-                      1.0
-                    ).toFixed(1)}
-                  </span>
-                )}
-                <div className="home-radio-group-score">
-                  <label>
-                    <input
-                      type="radio"
-                      name="entraComputador"
-                      value="Sim"
-                      checked={respostasScoreHome.entraComputador === "Sim"}
-                      onChange={() =>
-                        setRespostasScoreHome((prev) => ({
-                          ...prev,
-                          entraComputador: "Sim",
-                        }))
-                      }
-                    />
-                    Sim
-                  </label>
-                  <label>
-                    <input
-                      type="radio"
-                      name="entraComputador"
-                      value="Não"
-                      checked={respostasScoreHome.entraComputador === "Não"}
-                      onChange={() =>
-                        setRespostasScoreHome((prev) => ({
-                          ...prev,
-                          entraComputador: "Não",
-                        }))
-                      }
-                    />
-                    Não
-                  </label>
-                </div>
-              </div>
-
-              {/* Pergunta 2 */}
-              <div className="home-score-pergunta">
-                <label>
-                  Cliente compartilha a tela? *{" "}
-                  <span className="home-score-hint">
-                    (Sim = +1.0 e zera perda / Não: 1ª vez cancela o bônus, a
-                    partir da 2ª = -1.0)
-                  </span>
-                </label>
-                {!!clienteSelecionado?.scoreContadoresPerda
-                  ?.compartilhaTela && (
-                  <span
-                    className="home-score-hint"
-                    style={{ display: "block" }}
-                  >
-                    Perda salva (em relação ao bônus do Sim): -
-                    {(
-                      clienteSelecionado.scoreContadoresPerda.compartilhaTela *
-                      1.0
-                    ).toFixed(1)}
-                  </span>
-                )}
-                <div className="home-radio-group-score">
-                  <label>
-                    <input
-                      type="radio"
-                      name="compartilhaTela"
-                      value="Sim"
-                      checked={respostasScoreHome.compartilhaTela === "Sim"}
-                      onChange={() =>
-                        setRespostasScoreHome((prev) => ({
-                          ...prev,
-                          compartilhaTela: "Sim",
-                        }))
-                      }
-                    />
-                    Sim
-                  </label>
-                  <label>
-                    <input
-                      type="radio"
-                      name="compartilhaTela"
-                      value="Não"
-                      checked={respostasScoreHome.compartilhaTela === "Não"}
-                      onChange={() =>
-                        setRespostasScoreHome((prev) => ({
-                          ...prev,
-                          compartilhaTela: "Não",
-                        }))
-                      }
-                    />
-                    Não
-                  </label>
-                </div>
-              </div>
-
-              {/* Pergunta 3 */}
-              <div className="home-score-pergunta">
-                <label>
-                  Cliente faz perguntas? *{" "}
-                  <span className="home-score-hint">
-                    (Sim = +2.0 / Não = 0)
-                  </span>
-                </label>
-                <div className="home-radio-group-score">
-                  <label>
-                    <input
-                      type="radio"
-                      name="fazPerguntas"
-                      value="Sim"
-                      checked={respostasScoreHome.fazPerguntas === "Sim"}
-                      onChange={() =>
-                        setRespostasScoreHome((prev) => ({
-                          ...prev,
-                          fazPerguntas: "Sim",
-                        }))
-                      }
-                    />
-                    Sim
-                  </label>
-                  <label>
-                    <input
-                      type="radio"
-                      name="fazPerguntas"
-                      value="Não"
-                      checked={respostasScoreHome.fazPerguntas === "Não"}
-                      onChange={() =>
-                        setRespostasScoreHome((prev) => ({
-                          ...prev,
-                          fazPerguntas: "Não",
-                        }))
-                      }
-                    />
-                    Não
-                  </label>
-                </div>
-              </div>
-
-              {/* Pergunta 4 */}
-              <div className="home-score-pergunta">
-                <label>
-                  Cliente se recorda de temas anteriores? *{" "}
-                  <span className="home-score-hint">
-                    (Sim = +2.0 e zera perda / Não: 1ª vez cancela o bônus, a
-                    partir da 2ª = -3.0)
-                  </span>
-                </label>
-                {!!clienteSelecionado?.scoreContadoresPerda?.recordaTemas && (
-                  <span
-                    className="home-score-hint"
-                    style={{ display: "block" }}
-                  >
-                    Perda salva: -
-                    {clienteSelecionado.scoreContadoresPerda.recordaTemas.toFixed(
-                      1,
-                    )}
-                  </span>
-                )}
-                <div className="home-radio-group-score">
-                  <label>
-                    <input
-                      type="radio"
-                      name="recordaTemas"
-                      value="Sim"
-                      checked={respostasScoreHome.recordaTemas === "Sim"}
-                      onChange={() =>
-                        setRespostasScoreHome((prev) => ({
-                          ...prev,
-                          recordaTemas: "Sim",
-                        }))
-                      }
-                    />
-                    Sim
-                  </label>
-                  <label>
-                    <input
-                      type="radio"
-                      name="recordaTemas"
-                      value="Não"
-                      checked={respostasScoreHome.recordaTemas === "Não"}
-                      onChange={() =>
-                        setRespostasScoreHome((prev) => ({
-                          ...prev,
-                          recordaTemas: "Não",
-                        }))
-                      }
-                    />
-                    Não
-                  </label>
-                </div>
-                {respostasScoreHome.recordaTemas === "Não" && (
-                  <div className="home-duvidas-temas">
-                    <label>Dúvidas do cliente sobre temas anteriores:</label>
-                    <div style={{ display: "flex", gap: "8px" }}>
-                      <input
-                        type="text"
-                        value={novaDuvidaTemaHome}
-                        onChange={(e) => setNovaDuvidaTemaHome(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") {
-                            e.preventDefault();
-                            adicionarDuvidaTemaHome();
-                          }
-                        }}
-                        placeholder="Descreva a dúvida do cliente"
-                        style={{ flex: 1 }}
-                      />
-                      <button
-                        type="button"
-                        className="btn-secondary"
-                        onClick={adicionarDuvidaTemaHome}
-                      >
-                        Adicionar
-                      </button>
-                    </div>
-                    {duvidasTemasHome.length > 0 && (
-                      <ul className="home-duvidas-temas-lista">
-                        {duvidasTemasHome.map((duvida, index) => (
-                          <li key={index}>
-                            {duvida}
-                            <button
-                              type="button"
-                              className="home-duvida-tema-remover"
-                              onClick={() => removerDuvidaTemaHome(index)}
-                              title="Remover"
-                            >
-                              ×
-                            </button>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-                )}
-              </div>
-
-              {/* Pergunta 5 */}
-              <div className="home-score-pergunta">
-                <label>
-                  Cliente faltou 2 dias seguidos? *{" "}
-                  <span className="home-score-hint">
-                    (Sim = -1.0 / Não = +1.0)
-                  </span>
-                </label>
-                <div className="home-radio-group-score">
-                  <label>
-                    <input
-                      type="radio"
-                      name="faltouDoisDias"
-                      value="Sim"
-                      checked={respostasScoreHome.faltouDoisDias === "Sim"}
-                      onChange={() =>
-                        setRespostasScoreHome((prev) => ({
-                          ...prev,
-                          faltouDoisDias: "Sim",
-                        }))
-                      }
-                    />
-                    Sim
-                  </label>
-                  <label>
-                    <input
-                      type="radio"
-                      name="faltouDoisDias"
-                      value="Não"
-                      checked={respostasScoreHome.faltouDoisDias === "Não"}
-                      onChange={() =>
-                        setRespostasScoreHome((prev) => ({
-                          ...prev,
-                          faltouDoisDias: "Não",
-                        }))
-                      }
-                    />
-                    Não
-                  </label>
-                </div>
-              </div>
-
-              {/* Pergunta 6 */}
-              <div className="home-score-pergunta">
-                <label>
-                  Cliente possui estrutura necessária? *{" "}
-                  <span className="home-score-hint">
-                    (Sim = +1.0 / Não = 0)
-                  </span>
-                </label>
-                <div className="home-radio-group-score">
-                  <label>
-                    <input
-                      type="radio"
-                      name="estruturaNecessaria"
-                      value="Sim"
-                      checked={respostasScoreHome.estruturaNecessaria === "Sim"}
-                      onChange={() =>
-                        setRespostasScoreHome((prev) => ({
-                          ...prev,
-                          estruturaNecessaria: "Sim",
-                        }))
-                      }
-                    />
-                    Sim
-                  </label>
-                  <label>
-                    <input
-                      type="radio"
-                      name="estruturaNecessaria"
-                      value="Não"
-                      checked={respostasScoreHome.estruturaNecessaria === "Não"}
-                      onChange={() =>
-                        setRespostasScoreHome((prev) => ({
-                          ...prev,
-                          estruturaNecessaria: "Não",
-                        }))
-                      }
-                    />
-                    Não
-                  </label>
-                </div>
-              </div>
-
-              {/* Pergunta 7 */}
-              <div className="home-score-pergunta">
-                <label>
-                  Cliente reclama do sistema? *{" "}
-                  <span className="home-score-hint">
-                    (Sim = -3.0 / Não = +2.0)
-                  </span>
-                </label>
-                <div className="home-radio-group-score">
-                  <label>
-                    <input
-                      type="radio"
-                      name="clienteReclamante"
-                      value="Sim"
-                      checked={respostasScoreHome.clienteReclamante === "Sim"}
-                      onChange={() =>
-                        setRespostasScoreHome((prev) => ({
-                          ...prev,
-                          clienteReclamante: "Sim",
-                        }))
-                      }
-                    />
-                    Sim
-                  </label>
-                  <label>
-                    <input
-                      type="radio"
-                      name="clienteReclamante"
-                      value="Não"
-                      checked={respostasScoreHome.clienteReclamante === "Não"}
-                      onChange={() =>
-                        setRespostasScoreHome((prev) => ({
-                          ...prev,
-                          clienteReclamante: "Não",
-                        }))
-                      }
-                    />
-                    Não
-                  </label>
-                </div>
-              </div>
-
-              {/* Pergunta 8 */}
-              <div className="home-score-pergunta">
-                <label>
-                  Cliente sumiu? *{" "}
-                  <span className="home-score-hint">
-                    (Sim = -5.0 / Não = 0)
-                  </span>
-                </label>
-                <div className="home-radio-group-score">
-                  <label>
-                    <input
-                      type="radio"
-                      name="clienteSumido"
-                      value="Sim"
-                      checked={respostasScoreHome.clienteSumido === "Sim"}
-                      onChange={() =>
-                        setRespostasScoreHome((prev) => ({
-                          ...prev,
-                          clienteSumido: "Sim",
-                        }))
-                      }
-                    />
-                    Sim
-                  </label>
-                  <label>
-                    <input
-                      type="radio"
-                      name="clienteSumido"
-                      value="Não"
-                      checked={respostasScoreHome.clienteSumido === "Não"}
-                      onChange={() =>
-                        setRespostasScoreHome((prev) => ({
-                          ...prev,
-                          clienteSumido: "Não",
-                        }))
-                      }
-                    />
-                    Não
-                  </label>
-                </div>
-              </div>
-
-            {/* Reduções e pontos somados rolam junto com as perguntas: fora da área
-                rolável, eles espremiam a lista de perguntas no limite de altura do modal. */}
-            {clienteSelecionado &&
-              obterAjustesAtivos(clienteSelecionado).length > 0 && (
-                <div className="home-score-deducoes-ativas">
-                  <span className="home-score-deducoes-titulo">
-                    Reduções ativas no score deste cliente:
-                  </span>
-                  <ul>
-                    {obterAjustesAtivos(clienteSelecionado).map((a, idx) => {
-                      const ocorrenciasDaEmpresa = historicoComIds.filter(
-                        (o) =>
-                          o.empresa.trim().toLowerCase() ===
-                          clienteSelecionado.nomeEmpresa.trim().toLowerCase(),
-                      );
-                      const ocorrenciaRef = encontrarOcorrenciaDoAjuste(
-                        a,
-                        ocorrenciasDaEmpresa,
-                      );
-                      return (
-                        <li key={idx}>
-                          -{a.valor} ponto{a.valor !== 1 ? "s" : ""}
-                          {ocorrenciaRef?.idSeqFormatted && (
-                            <>
-                              {" "}
-                              (
-                              <button
-                                type="button"
-                                className="home-score-deducao-ocorrencia-link"
-                                onClick={() =>
-                                  navigate(
-                                    `/historico?empresa=${encodeURIComponent(clienteSelecionado.nomeEmpresa)}&ocorrencia=${ocorrenciaRef.id}`,
-                                  )
-                                }
-                                title="Ver ocorrência"
-                              >
-                                {ocorrenciaRef.idSeqFormatted}
-                              </button>
-                              )
-                            </>
-                          )}{" "}
-                          — {a.motivo}
-                          {role === "master" && (
-                            <button
-                              type="button"
-                              className="home-score-deducao-remover"
-                              onClick={() => removerReducaoAtivaHome(a)}
-                              title="Remover apenas esta redução (mantém a ocorrência)"
-                            >
-                              ×
-                            </button>
-                          )}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </div>
-              )}
-
-            <ResumoAjustePercepcao
-              ajuste={ajustePercepcaoHome}
-              onChange={
-                atuaComoTreinador(role) ? setAjustePercepcaoHome : undefined
-              }
-              salvo={clienteSelecionado?.scoreAjustePercepcao}
-            />
-            </div>
-
-            <div className="home-score-modal-footer">
-              <div className="home-score-calculo-previo">
-                {(() => {
-                  const resBase = calcularPontuacaoScore(
-                    respostasScoreHome,
-                    clienteSelecionado?.scoreContadoresPerda,
-                  );
-                  const res = aplicarAjustePercepcao(
-                    resBase,
-                    ajustePercepcaoHome,
-                  );
-                  const ajustesAtivos = clienteSelecionado
-                    ? obterAjustesAtivos(clienteSelecionado)
-                    : [];
-                  const deducaoAtiva = ajustesAtivos.reduce(
-                    (soma, a) => soma + a.valor,
-                    0,
-                  );
-                  const totalComDeducao = res.score - deducaoAtiva;
-                  return (
-                    <span>
-                      Total Parcial:{" "}
-                      <strong>{totalComDeducao.toFixed(1)}</strong> ({res.tipo})
-                      {ajustePercepcaoHome.valor !== 0 && (
-                        <span className="score-ajuste-percepcao-inline">
-                          {" "}
-                          (questionário {resBase.score.toFixed(1)}{" "}
-                          {ajustePercepcaoHome.valor > 0 ? "+" : "−"}{" "}
-                          {Math.abs(ajustePercepcaoHome.valor).toFixed(1)} por
-                          percepção)
-                        </span>
-                      )}
-                      {deducaoAtiva > 0 && (
-                        <span className="home-score-deducao-inline">
-                          {" "}
-                          ({res.score.toFixed(1)} - {deducaoAtiva.toFixed(1)}{" "}
-                          por {descreverMotivosReducaoAtiva(ajustesAtivos)})
-                        </span>
-                      )}
-                    </span>
-                  );
-                })()}
-              </div>
-              <div style={{ display: "flex", gap: "10px" }}>
-                <button
-                  type="button"
-                  onClick={confirmarScoreNeutroHome}
-                  className="btn-score-neutro"
-                >
-                  Neutro
-                </button>
-                {atuaComoTreinador(role) && (
-                  <AjustePercepcaoScore
-                    ajuste={ajustePercepcaoHome}
-                    onChange={setAjustePercepcaoHome}
-                  />
-                )}
-                <button
-                  type="button"
-                  className="btn-primary"
-                  onClick={confirmarCalculoScoreHome}
-                  style={{ width: "auto", margin: 0, padding: "0.6rem 1.2rem" }}
-                >
-                  Confirmar Cálculo
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
+      {modalScoreHomeAberto && clienteSelecionado && (
+        <CalculoScoreModal
+          nomeCliente={clienteSelecionado.nomeEmpresa}
+          respostasIniciais={respostasScoreParaFormulario(
+            clienteSelecionado.scoreAnswers,
+          )}
+          contadores={clienteSelecionado.scoreContadoresPerda}
+          reducoes={obterAjustesAtivos(clienteSelecionado).map((ajuste) => ({
+            ajuste,
+            ocorrencia: encontrarOcorrenciaDoAjuste(
+              ajuste,
+              historicoComIds.filter(
+                (o) =>
+                  o.empresa.trim().toLowerCase() ===
+                  clienteSelecionado.nomeEmpresa.trim().toLowerCase(),
+              ),
+            ),
+          }))}
+          salvando={salvandoScoreHome}
+          onAbrirOcorrencia={(ocorrencia) =>
+            navigate(
+              `/historico?empresa=${encodeURIComponent(clienteSelecionado.nomeEmpresa)}&ocorrencia=${ocorrencia.id}`,
+            )
+          }
+          onRemoverReducao={
+            role === "master" ? removerReducaoAtivaHome : undefined
+          }
+          onNeutro={confirmarScoreNeutroHome}
+          onConfirmar={confirmarCalculoScoreHome}
+          onFechar={() => setModalScoreHomeAberto(false)}
+        />
       )}
 
       <GestaoNotificacaoModal

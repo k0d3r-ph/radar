@@ -9,10 +9,11 @@ export type ContadorPerdasScore = {
   entraComputador?: number;
   compartilhaTela?: number;
   /**
+   * Só em cálculos antigos: a pergunta saiu do questionário.
    * Perda acumulada (em pontos) de "Cliente se recorda de temas anteriores?", não a
    * quantidade de marcações. Anda em degraus: 0 → 2 (1ª marcação de "Não") → 5 (2ª
    * marcação seguida); "Sim" desfaz os degraus na mesma ordem, recuperando 2 pontos
-   * na 1ª vez e 3 na 2ª. Ver {@link calcularPontuacaoScore} em `utils/score.ts`.
+   * na 1ª vez e 3 na 2ª.
    */
   recordaTemas?: number;
 };
@@ -182,8 +183,8 @@ export type Empresa = {
   /**
    * Pontos somados (positivo) ou descontados (negativo) pelo treinador, por percepção
    * própria, no último cálculo do questionário. Já está incluído em `score`; fica
-   * registrado para explicar a diferença em relação às respostas. Cada novo cálculo
-   * começa sem ajuste. Ver {@link aplicarAjustePercepcao} em `utils/score.ts`.
+   * registrado para explicar a diferença em relação às respostas. Só em cálculos
+   * antigos: o ajuste deixou de existir e um novo cálculo grava `null`.
    */
   scoreAjustePercepcao?: {
     valor: number;
@@ -192,8 +193,9 @@ export type Empresa = {
     criadoEm: number;
   } | null;
   /**
-   * Dúvidas do cliente sobre temas anteriores, preenchidas ao marcar "Não" em
-   * "Cliente se recorda de temas anteriores?" no questionário de score.
+   * Dúvidas do cliente sobre temas anteriores, preenchidas na pergunta "Cliente se
+   * recorda de temas anteriores?", que saiu do questionário de score. As já gravadas
+   * são mantidas e continuam no ranking de dúvidas do Histórico.
    */
   duvidasTemasAnteriores?: string[];
   /**

@@ -53,122 +53,6 @@ body.light-theme {
     --lt-texto-ffffff: #0f172a;
 }
 
-/* ── components/AjustePercepcaoScore.css ── */
-body.light-theme .btn-ajuste-percepcao {
-    background-color: #f1f5f9;
-    border: 1px solid #d5dce5;
-    color: #334155
-}
-body.light-theme .btn-ajuste-percepcao:hover {
-    background-color: #e2e8f0;
-    color: #0f172a
-}
-body.light-theme .btn-ajuste-percepcao--ativo {
-    border-color: #f59e0b;
-    color: #ab630e
-}
-body.light-theme .btn-ajuste-percepcao:focus-visible,
-body.light-theme .ajuste-percepcao-painel button:focus-visible,
-body.light-theme .ajuste-percepcao-textarea:focus-visible {
-    outline: 2px solid #60a5fa
-}
-body.light-theme .ajuste-percepcao-painel {
-    background: #ffffff;
-    border: 1px solid #d5dce5;
-    box-shadow: 0 12px 32px rgba(15, 23, 42, 0.099)
-}
-body.light-theme .ajuste-percepcao-titulo {
-    color: #0f172a
-}
-body.light-theme .ajuste-percepcao-hint {
-    color: #475569
-}
-body.light-theme .ajuste-percepcao-stepper button {
-    border: 1px solid #d5dce5;
-    background: #f8fafc;
-    color: #0f172a
-}
-body.light-theme .ajuste-percepcao-stepper button:hover:not(:disabled) {
-    background: #e2e8f0
-}
-body.light-theme .ajuste-percepcao-valor {
-    color: #0f172a
-}
-body.light-theme .ajuste-percepcao-valor.positivo {
-    color: #18823e
-}
-body.light-theme .ajuste-percepcao-valor.negativo {
-    color: #e61313
-}
-body.light-theme .ajuste-percepcao-valor-rotulo {
-    color: #475569
-}
-body.light-theme .ajuste-percepcao-label {
-    color: #334155
-}
-body.light-theme .ajuste-percepcao-textarea {
-    border: 1px solid #d5dce5;
-    background: #f8fafc;
-    color: #0f172a
-}
-body.light-theme .ajuste-percepcao-textarea[aria-invalid="true"] {
-    border-color: #f87171
-}
-body.light-theme .ajuste-percepcao-erro {
-    color: #e61313
-}
-body.light-theme .ajuste-percepcao-remover {
-    color: #e61313
-}
-body.light-theme .ajuste-percepcao-cancelar {
-    border: 1px solid #d5dce5;
-    color: #334155
-}
-body.light-theme .ajuste-percepcao-aplicar {
-    background: #2563eb;
-    border: 1px solid #2563eb;
-    color: #ffffff
-}
-body.light-theme .ajuste-percepcao-aplicar:hover {
-    background: #1d4ed8
-}
-body.light-theme .score-ajuste-percepcao-inline {
-    color: #ab630e
-}
-body.light-theme .ajuste-percepcao-resumo {
-    border-left: 3px solid #f59e0b;
-    background: rgba(245, 158, 11, 0.08);
-    color: #334155
-}
-body.light-theme .ajuste-percepcao-resumo.positivo {
-    border-left-color: #4ade80;
-    background: rgba(74, 222, 128, 0.08)
-}
-body.light-theme .ajuste-percepcao-resumo.negativo {
-    border-left-color: #f87171;
-    background: rgba(248, 113, 113, 0.08)
-}
-body.light-theme .ajuste-percepcao-resumo-titulo strong {
-    color: #0f172a
-}
-body.light-theme .ajuste-percepcao-resumo-autor {
-    color: #475569
-}
-body.light-theme .ajuste-percepcao-resumo.removido {
-    border-left-color: #cbd5e1;
-    background: rgba(148, 163, 184, 0.08)
-}
-body.light-theme .ajuste-percepcao-resumo-acao {
-    border: 1px solid #d5dce5;
-    color: #0f172a
-}
-body.light-theme .ajuste-percepcao-resumo-acao:hover {
-    background: #e2e8f0
-}
-body.light-theme .ajuste-percepcao-resumo-acao:focus-visible {
-    outline: 2px solid #60a5fa
-}
-
 /* ── components/AvatarUsuario.css ── */
 body.light-theme .avatar-usuario {
     border: 1px solid #cbd5e1;
@@ -225,6 +109,138 @@ body.light-theme .aviso-integracao-abrir:hover {
 body.light-theme .aviso-integracao-fechar:focus-visible,
 body.light-theme .aviso-integracao-ciente:focus-visible,
 body.light-theme .aviso-integracao-abrir:focus-visible {
+    outline: 2px solid #60a5fa
+}
+
+/* ── components/CalculoScoreModal.css ── */
+body.light-theme .calculo-score-overlay {
+    background: rgba(15, 23, 42, 0.4)
+}
+body.light-theme .calculo-score-cartao {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    box-shadow: 0 25px 60px rgba(15, 23, 42, 0.1);
+    color: #334155
+}
+body.light-theme .calculo-score-cabecalho h2 {
+    color: #0f172a
+}
+body.light-theme .calculo-score-etapa {
+    background: rgba(16, 185, 129, 0.14);
+    color: #1d845f
+}
+body.light-theme .calculo-score-cliente {
+    color: #475569
+}
+body.light-theme .calculo-score-fechar {
+    color: #475569
+}
+body.light-theme .calculo-score-fechar:hover {
+    background: #f1f5f9;
+    color: #0f172a
+}
+body.light-theme .calculo-score-intro p {
+    color: #475569
+}
+body.light-theme .calculo-score-criterio {
+    border: 1px solid #e2e8f0;
+    background: #ffffff
+}
+body.light-theme .calculo-score-criterio-titulo strong {
+    color: #0f172a
+}
+body.light-theme .calculo-score-criterio-pontos {
+    background: rgba(59, 130, 246, 0.16);
+    color: #1271db
+}
+body.light-theme .calculo-score-criterio-texto p {
+    color: #475569
+}
+body.light-theme .calculo-score-notas button {
+    border: 1px solid #d5dce5;
+    background: #f8fafc;
+    color: #334155
+}
+body.light-theme .calculo-score-notas button:hover {
+    border-color: #3b82f6
+}
+body.light-theme .calculo-score-notas button[aria-pressed="true"] {
+    border-color: #2563eb;
+    background: #2563eb;
+    color: #ffffff
+}
+body.light-theme .calculo-score-legenda {
+    color: #475569
+}
+body.light-theme .calculo-score-legenda strong {
+    color: #0f172a
+}
+body.light-theme .calculo-score-resumo-aprendizado {
+    background: rgba(16, 185, 129, 0.12);
+    color: #334155
+}
+body.light-theme .calculo-score-resumo-aprendizado strong {
+    color: #0f172a
+}
+body.light-theme .calculo-score-pergunta {
+    border: 1px solid #e2e8f0;
+    background: #ffffff
+}
+body.light-theme .calculo-score-pergunta--erro {
+    border-color: #f87171
+}
+body.light-theme .calculo-score-pergunta legend {
+    color: #0f172a
+}
+body.light-theme .calculo-score-pergunta legend span,
+body.light-theme .calculo-score-perda {
+    color: #475569
+}
+body.light-theme .calculo-score-opcoes label {
+    color: #334155
+}
+body.light-theme .calculo-score-erro {
+    color: #e61313
+}
+body.light-theme .calculo-score-reducoes {
+    border: 1px solid rgba(248, 113, 113, 0.3);
+    background: rgba(248, 113, 113, 0.08);
+    color: #eb1313
+}
+body.light-theme .calculo-score-link,
+body.light-theme .calculo-score-remover {
+    color: #e61313
+}
+body.light-theme .calculo-score-rodape {
+    border-top: 1px solid #e2e8f0
+}
+body.light-theme .calculo-score-situacao {
+    color: #475569
+}
+body.light-theme .calculo-score-situacao strong {
+    color: #0f172a
+}
+body.light-theme .calculo-score-situacao em {
+    color: #e61313
+}
+body.light-theme .calculo-score-botao {
+    border: 1px solid #d5dce5;
+    background: #ffffff;
+    color: #334155
+}
+body.light-theme .calculo-score-botao:hover:not(:disabled) {
+    border-color: #3b82f6
+}
+body.light-theme .calculo-score-botao--principal {
+    border-color: #2563eb;
+    background: #2563eb;
+    color: #ffffff
+}
+body.light-theme .calculo-score-botao--principal:hover:not(:disabled) {
+    background: #1d4ed8
+}
+body.light-theme .calculo-score-cartao button:focus-visible,
+body.light-theme .calculo-score-cartao input:focus-visible {
     outline: 2px solid #60a5fa
 }
 
@@ -4347,33 +4363,8 @@ body.light-theme .whatsapp-previa > summary:focus-visible {
 body.light-theme .score-modal-body::-webkit-scrollbar-thumb {
     background: #cbd5e1
 }
-body.light-theme .score-pergunta {
-    background: #f8fafc;
-    border: 1px solid #e2e8f0
-}
-body.light-theme .checkbox-label-score {
-    color: #334155
-}
-body.light-theme .score-pergunta label {
-    color: #334155
-}
 body.light-theme .radio-group-score label {
     color: #475569
-}
-body.light-theme .hist-duvidas-temas label {
-    color: #334155
-}
-body.light-theme .hist-duvidas-temas input[type="text"] {
-    background: #ffffff;
-    border: 1px solid #cbd5e1;
-    color: #1e293b
-}
-body.light-theme .hist-duvidas-temas-lista li {
-    background: #f1f5f9;
-    color: #334155
-}
-body.light-theme .hist-duvida-tema-remover {
-    color: #dc2626
 }
 body.light-theme .hist-duvidas-cliente-item {
     background: #f8fafc;
@@ -4394,34 +4385,8 @@ body.light-theme .hist-duvidas-cliente-contagem {
     background: #eef2ff;
     color: #4338ca
 }
-body.light-theme .score-deducoes-ativas {
-    background: #fef2f2;
-    border: 1px solid #fecaca;
-    color: #7f1d1d
-}
 body.light-theme .score-modal-footer {
     border-top: 1px solid #f1f5f9
-}
-body.light-theme .score-calculo-previo {
-    color: #475569
-}
-body.light-theme .score-calculo-previo strong {
-    color: #0f2a5e
-}
-body.light-theme .score-deducao-inline {
-    color: #dc2626
-}
-body.light-theme .score-deducao-ocorrencia-link {
-    color: #b91c1c
-}
-body.light-theme .score-deducao-ocorrencia-link:hover {
-    color: #7f1d1d
-}
-body.light-theme .score-deducao-remover {
-    color: #991b1b
-}
-body.light-theme .score-deducao-remover:hover {
-    color: #450a0a
 }
 body.light-theme .checkbox-label {
     color: #334155
@@ -5302,87 +5267,6 @@ body.light-theme .btn-fechar-modal:hover {
 body.light-theme .btn-cancelar-modal:hover {
     background: #f1f5f9 !important;
     border-color: #d5dce5 !important
-}
-body.light-theme .home-score-modal-overlay {
-    background: rgba(15, 23, 42, 0.4)
-}
-body.light-theme .home-score-modal-card {
-    background: #f8fafc;
-    border: 1px solid #e2e8f0;
-    box-shadow: 0 25px 60px rgba(15, 23, 42, 0.1)
-}
-body.light-theme .home-score-modal-header {
-    border-bottom: 1px solid #e2e8f0
-}
-body.light-theme .home-score-modal-header h2 {
-    color: #0f172a
-}
-body.light-theme .home-score-modal-fechar {
-    color: #475569
-}
-body.light-theme .home-score-modal-fechar:hover {
-    background: #f1f5f9;
-    color: #0f172a
-}
-body.light-theme .home-score-modal-body::-webkit-scrollbar-thumb {
-    background: #e2e8f0
-}
-body.light-theme .home-score-pergunta {
-    background: #ffffff;
-    border: 1px solid #e8edf3
-}
-body.light-theme .home-score-pergunta label {
-    color: #334155
-}
-body.light-theme .home-score-hint {
-    color: #64748b
-}
-body.light-theme .home-radio-group-score label {
-    color: #334155
-}
-body.light-theme .home-duvidas-temas label {
-    color: #334155
-}
-body.light-theme .home-duvidas-temas input[type="text"] {
-    background: #f1f5f9;
-    border: 1px solid #e2e8f0;
-    color: #0f172a
-}
-body.light-theme .home-duvidas-temas-lista li {
-    background: #f1f5f9;
-    color: #334155
-}
-body.light-theme .home-duvida-tema-remover {
-    color: #e61313
-}
-body.light-theme .home-score-deducoes-ativas {
-    background: rgba(239, 68, 68, 0.1);
-    border: 1px solid rgba(239, 68, 68, 0.3);
-    color: #eb1313
-}
-body.light-theme .home-score-modal-footer {
-    border-top: 1px solid #e2e8f0
-}
-body.light-theme .home-score-calculo-previo {
-    color: #475569
-}
-body.light-theme .home-score-calculo-previo strong {
-    color: #0f172a
-}
-body.light-theme .home-score-deducao-inline {
-    color: #eb1313
-}
-body.light-theme .home-score-deducao-ocorrencia-link {
-    color: #e61313
-}
-body.light-theme .home-score-deducao-ocorrencia-link:hover {
-    color: #eb1313
-}
-body.light-theme .home-score-deducao-remover {
-    color: #e61313
-}
-body.light-theme .home-score-deducao-remover:hover {
-    color: #eb1313
 }
 body.light-theme .cliente-pendencias {
     border: 1px solid #f59e0b
@@ -6672,6 +6556,12 @@ body.light-theme .sem-score-badge {
 }
 body.light-theme .sem-score-badge:hover {
     background: rgba(245, 158, 11, 0.25)
+}
+body.light-theme .criterios-barra {
+    background: rgba(148, 163, 184, 0.25)
+}
+body.light-theme .criterios-barra span {
+    background: #10a37f
 }
 
 /* ── pages/RelatorioValidacaoConhecimento/RelatorioValidacaoConhecimento.css ── */

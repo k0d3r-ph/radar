@@ -242,16 +242,6 @@ body.dark-theme .hist-detail-fechar:hover {
   color: #ffffff !important;
 }
 
-body.dark-theme .score-pergunta {
-  background: #0f172a !important;
-  border-color: rgba(255, 255, 255, 0.08) !important;
-}
-
-body.dark-theme .hist-duvidas-temas-lista li {
-  background: #0f172a !important;
-  color: #f1f5f9 !important;
-}
-
 body.dark-theme .hist-duvidas-cliente-item {
   background: #0f172a !important;
   border-color: rgba(255, 255, 255, 0.08) !important;
@@ -276,17 +266,7 @@ body.dark-theme .hist-duvidas-cliente-contagem {
   color: #c7d2fe !important;
 }
 
-body.dark-theme .score-pergunta label,
-body.dark-theme .home-score-pergunta label {
-  color: #f1f5f9 !important;
-}
-
-body.dark-theme .radio-group-score label,
-body.dark-theme .home-score-pergunta .radio-group-score label {
-  color: #cbd5e1 !important;
-}
-
-body.dark-theme .checkbox-label-score {
+body.dark-theme .radio-group-score label {
   color: #cbd5e1 !important;
 }
 
@@ -294,16 +274,7 @@ body.dark-theme .score-modal-footer {
   border-top-color: rgba(255, 255, 255, 0.08) !important;
 }
 
-body.dark-theme .score-calculo-previo {
-  color: #cbd5e1 !important;
-}
-
-body.dark-theme .score-calculo-previo strong {
-  color: #ffffff !important;
-}
-
-body.dark-theme .score-hint,
-body.dark-theme .home-score-hint {
+body.dark-theme .score-hint {
   color: #94a3b8 !important;
 }
 

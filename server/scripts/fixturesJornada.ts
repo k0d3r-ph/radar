@@ -8,10 +8,11 @@ export function criarExemplosJornada(agora = Date.now(), treinador = 'Clarice Pe
   const hoje = Date.parse(`${parte('year')}-${parte('month')}-${parte('day')}T09:00:00-03:00`);
   const dia = (n: number) => hoje + n * 86_400_000;
   const iso = (n: number) => new Date(dia(n)).toISOString().slice(0, 10);
-  const boas: ScoreFormAnswers = { entraComputador: 'Sim', compartilhaTela: 'Sim', fazPerguntas: 'Sim', recordaTemas: 'Sim', faltouDoisDias: 'Não', estruturaNecessaria: 'Sim', clienteReclamante: 'Não', clienteSumido: 'Não' };
-  const sete: ScoreFormAnswers = { ...boas, fazPerguntas: 'Não', estruturaNecessaria: 'Não' };
+  const boas: ScoreFormAnswers = { aprendizado: { participacao: 2, atencao: 2, compreensao: 2, aplicacao: 2, evolucao: 2 },
+    entraComputador: 'Sim', compartilhaTela: 'Sim', faltouDoisDias: 'Não', clienteReclamante: 'Não' };
+  const sete: ScoreFormAnswers = { ...boas, aprendizado: { participacao: 1, atencao: 1, compreensao: 1, aplicacao: 1, evolucao: 1 } };
   const seis: ScoreFormAnswers = { ...sete, compartilhaTela: 'Não' };
-  const cinco: ScoreFormAnswers = { ...sete, recordaTemas: 'Não' };
+  const cinco: ScoreFormAnswers = { ...sete, faltouDoisDias: 'Sim' };
   const empresas: Empresa[] = [];
   const ocorrencias: Ocorrencia[] = [];
   const novo = (chave: string, nome: string, inicio = -35): Empresa => {

@@ -60,6 +60,16 @@ const EQUIPE: PerfilNovidade[] = ["master", "treinador", "cs", "suporte"];
 
 export const NOVIDADES: Novidade[] = [
   {
+    id: "2026-12-17-01",
+    data: "2026-12-17",
+    area: "Score",
+    tipo: "novidade",
+    titulo: "Cálculo de score com a percepção do aprendizado",
+    descricao:
+      "\"Calcular Score do Cliente\" agora tem duas etapas. Na primeira, dê de 0 a 2 pontos para Participação, Atenção, Compreensão, Aplicação e Evolução; o preenchimento é opcional, critério em branco conta como 0 e o total vale até 6 pontos no score. Na segunda, responda se o cliente entra pelo computador, compartilha a tela, faltou 2 dias seguidos e reclama do sistema, que somam até 4 pontos (não reclamar do sistema passou de 2 para 1 ponto). O score continua indo até 10, com Fast a partir de 6. As outras quatro perguntas e o \"± Ajustar pontos\" deixaram de existir. Os scores já calculados não mudam até um novo cálculo.",
+    perfis: EQUIPE,
+  },
+  {
     id: "2026-12-16-02",
     data: "2026-12-16",
     area: "Gamificação",

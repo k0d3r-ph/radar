@@ -68,6 +68,21 @@ test('novo cálculo explica as respostas que mudaram', () => {
   assert.equal(mudanca.estimado, false);
 });
 
+test('do questionário antigo para o atual, só aponta o que realmente mudou', () => {
+  const atuais = {
+    aprendizado: { participacao: 1, atencao: 1 }, entraComputador: 'Sim', compartilhaTela: 'Sim',
+    faltouDoisDias: 'Sim', clienteReclamante: 'Não',
+  };
+  const linha = construir(empresa, [calculo(0, 7), calculo(10, 3.2, atuais)], dia(0), dia(20));
+  assert.deepEqual(linha.mudancas[0].causas[0].detalhes, [
+    'Percepção do aprendizado: não avaliada → 2/10', 'Faltou 2 dias seguidos: Não → Sim',
+  ]);
+  const primeiro = construir({ nomeEmpresa: 'Cliente', tipo: '' }, [calculo(4, 3.2, atuais)], dia(0), dia(10));
+  assert.deepEqual(primeiro.mudancas[0].causas[0].detalhes, [
+    'Percepção do aprendizado: 2/10', 'Faltou 2 dias seguidos: Sim',
+  ]);
+});
+
 test('redução gravada no cadastro é exata e não é contada de novo pela ocorrência', () => {
   const comAjuste = {
     ...empresa,

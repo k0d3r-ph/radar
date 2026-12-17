@@ -11,37 +11,38 @@ import {
 } from "lucide-react";
 import { listarEmpresas } from "../../services/empresas";
 import type { Empresa } from "../../types";
-import { calcularScoreEfetivo } from "../../utils/score";
+import {
+  CRITERIOS_APRENDIZADO,
+  PERGUNTAS_QUESTIONARIO_SCORE,
+  calcularScoreEfetivo,
+  type RespostasScoreSalvas,
+} from "../../utils/score";
 import "./RelatorioScore.css";
 
-interface ScoreFormAnswers {
-  entraComputador: "Sim" | "Não" | "";
-  compartilhaTela: "Sim" | "Não" | "";
-  fazPerguntas: "Sim" | "Não" | "";
-  recordaTemas: "Sim" | "Não" | "";
-  faltouDoisDias: "Sim" | "Não" | "";
-  estruturaNecessaria: "Sim" | "Não" | "";
-  clienteReclamante: "Sim" | "Não" | "";
-  clienteSumido: "Sim" | "Não" | "";
-}
-
 interface ScoreQuestionMeta {
-  key: keyof ScoreFormAnswers;
+  key: Exclude<keyof RespostasScoreSalvas, "aprendizado">;
   label: string;
   descSim: string;
   descNao: string;
 }
 
-const SCORE_QUESTIONS: ScoreQuestionMeta[] = [
-  { key: "entraComputador", label: "Cliente entra pelo computador?", descSim: "Entra pelo computador", descNao: "Não entra pelo computador" },
-  { key: "compartilhaTela", label: "Cliente compartilha a tela?", descSim: "Compartilha a tela", descNao: "Não compartilha a tela" },
-  { key: "fazPerguntas", label: "Cliente faz perguntas?", descSim: "Faz perguntas", descNao: "Não faz perguntas" },
-  { key: "recordaTemas", label: "Cliente se recorda de temas anteriores?", descSim: "Se recorda de temas", descNao: "Não se recorda de temas" },
-  { key: "faltouDoisDias", label: "Cliente faltou 2 dias seguidos?", descSim: "Faltou 2 dias seguidos", descNao: "Não faltou 2 dias seguidos" },
-  { key: "estruturaNecessaria", label: "Cliente possui estrutura necessária?", descSim: "Possui estrutura necessária", descNao: "Não possui estrutura necessária" },
-  { key: "clienteReclamante", label: "Cliente reclama do sistema?", descSim: "Cliente reclama do sistema", descNao: "Cliente não reclama do sistema" },
-  { key: "clienteSumido", label: "Cliente sumiu?", descSim: "Cliente sumiu", descNao: "Cliente não sumiu" },
+const SCORE_QUESTIONS: ScoreQuestionMeta[] = PERGUNTAS_QUESTIONARIO_SCORE.map((p) => ({
+  key: p.chave,
+  label: p.pergunta,
+  descSim: p.descSim,
+  descNao: p.descNao,
+}));
+
+/** Saíram do questionário; aparecem só enquanto houver cliente com o cálculo antigo. */
+const PERGUNTAS_ANTIGAS: ScoreQuestionMeta[] = [
+  { key: "fazPerguntas", label: "Cliente faz perguntas? (questionário anterior)", descSim: "Faz perguntas", descNao: "Não faz perguntas" },
+  { key: "recordaTemas", label: "Cliente se recorda de temas anteriores? (questionário anterior)", descSim: "Se recorda de temas", descNao: "Não se recorda de temas" },
+  { key: "estruturaNecessaria", label: "Cliente possui estrutura necessária? (questionário anterior)", descSim: "Possui estrutura necessária", descNao: "Não possui estrutura necessária" },
+  { key: "clienteSumido", label: "Cliente sumiu? (questionário anterior)", descSim: "Cliente sumiu", descNao: "Cliente não sumiu" },
 ];
+
+const formatarMedia = (valor: number) =>
+  valor.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
 export const RelatorioScore: React.FC = () => {
   const [empresasList, setEmpresasList] = useState<Empresa[]>([]);
@@ -80,12 +81,14 @@ export const RelatorioScore: React.FC = () => {
     const somaScores = empresasComScore.reduce((acc, curr) => acc + (calcularScoreEfetivo(curr) ?? 0), 0);
     const mediaScore = totalCalculados > 0 ? somaScores / totalCalculados : 0;
 
-    const statsPerQuestion = SCORE_QUESTIONS.map((q) => {
+    const statsPerQuestion = [...SCORE_QUESTIONS, ...PERGUNTAS_ANTIGAS].map((q) => {
       const simList = empresasComScore.filter((e) => e.scoreAnswers[q.key] === "Sim");
       const naoList = empresasComScore.filter((e) => e.scoreAnswers[q.key] === "Não");
 
-      const pctSim = totalCalculados > 0 ? (simList.length / totalCalculados) * 100 : 0;
-      const pctNao = totalCalculados > 0 ? (naoList.length / totalCalculados) * 100 : 0;
+      // Sobre quem respondeu: cada cálculo só tem as perguntas do questionário da sua época.
+      const respondidas = simList.length + naoList.length;
+      const pctSim = respondidas > 0 ? (simList.length / respondidas) * 100 : 0;
+      const pctNao = respondidas > 0 ? (naoList.length / respondidas) * 100 : 0;
 
       return {
         ...q,
@@ -96,6 +99,18 @@ export const RelatorioScore: React.FC = () => {
         simClients: simList.map((e) => e.nomeEmpresa).sort(),
         naoClients: naoList.map((e) => e.nomeEmpresa).sort(),
       };
+    }).filter((q) => !PERGUNTAS_ANTIGAS.some((a) => a.key === q.key) || q.simCount + q.naoCount > 0);
+
+    const criterios = CRITERIOS_APRENDIZADO.map(({ chave, rotulo }) => {
+      const notas = empresasComScore
+        .map((e) => (e.scoreAnswers as RespostasScoreSalvas).aprendizado?.[chave])
+        .filter((nota) => nota !== undefined);
+      return {
+        chave,
+        rotulo,
+        avaliados: notas.length,
+        media: notas.length > 0 ? notas.reduce<number>((soma, n) => soma + n, 0) / notas.length : null,
+      };
     });
 
     return {
@@ -105,11 +120,12 @@ export const RelatorioScore: React.FC = () => {
       clientesSemScore: empresasSemScore.map((e) => e.nomeEmpresa).sort(),
       mediaScore,
       questions: statsPerQuestion,
+      criterios,
     };
   }, [empresasList]);
 
   const exportarRelatorioTXT = () => {
-    const { totalClientes, totalCalculados, totalSemScore, clientesSemScore, mediaScore, questions } = reportData;
+    const { totalClientes, totalCalculados, totalSemScore, clientesSemScore, mediaScore, questions, criterios } = reportData;
     const now = new Date();
     const dataFormatada = now.toLocaleDateString("pt-BR");
     const horaFormatada = now.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
@@ -124,6 +140,11 @@ RESUMO GERAL:
 - Clientes com score calculado: ${totalCalculados} (${totalClientes > 0 ? ((totalCalculados / totalClientes) * 100).toFixed(1) : 0}%)
 - Clientes sem score calculado: ${totalSemScore} (${totalClientes > 0 ? ((totalSemScore / totalClientes) * 100).toFixed(1) : 0}%)
 - Média dos scores calculados: ${mediaScore.toFixed(2)}
+
+--------------------------------------------------
+PERCEPÇÃO DO APRENDIZADO (média por critério, de 0 a 2):
+--------------------------------------------------
+${criterios.map((c) => `- ${c.rotulo}: ${c.media === null ? "sem avaliação" : `${formatarMedia(c.media)} (${c.avaliados} cliente(s) avaliado(s))`}`).join("\n")}
 
 --------------------------------------------------
 ESTATÍSTICAS POR PERGUNTA:
@@ -263,6 +284,26 @@ ${clientesSemScore.length > 0 ? clientesSemScore.map(name => ` - ${name}`).join(
               )}
             </div>
           )}
+
+          {/* Percepção do aprendizado */}
+          <div className="relatorio-card criterios-card">
+            <h3 className="question-title">Percepção do aprendizado (média de 0 a 2)</h3>
+            <ul className="criterios-lista">
+              {reportData.criterios.map((c) => (
+                <li key={c.chave}>
+                  <span className="criterios-rotulo">{c.rotulo}</span>
+                  <span className="criterios-barra" aria-hidden="true">
+                    <span style={{ width: `${((c.media ?? 0) / 2) * 100}%` }} />
+                  </span>
+                  <span className="criterios-valor">
+                    {c.media === null
+                      ? "Sem avaliação"
+                      : `${formatarMedia(c.media)} · ${c.avaliados} ${c.avaliados === 1 ? "cliente" : "clientes"}`}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
 
           {/* Listagem de Perguntas */}
           <div className="relatorio-questions-grid">
